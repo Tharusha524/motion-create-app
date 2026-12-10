@@ -1,0 +1,175 @@
+#include "core/settings/AppSettings.h"
+
+#include "core/Version.h"
+
+#include <QDir>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QStorageInfo>
+
+#include <algorithm>
+
+namespace cf {
+
+namespace {
+namespace key {
+const QString theme = QStringLiteral("ui/theme");
+const QString level = QStringLiteral("ui/interfaceLevel");
+const QString autosave = QStringLiteral("project/autosaveMinutes");
+const QString projectsDir = QStringLiteral("project/defaultDirectory");
+const QString width = QStringLiteral("project/defaultWidth");
+const QString height = QStringLiteral("project/defaultHeight");
+const QString fps = QStringLiteral("project/defaultFps");
+const QString recent = QStringLiteral("recent/projects");
+const QString geometry = QStringLiteral("window/geometry");
+const QString state = QStringLiteral("window/state");
+} // namespace key
+
+QString normalizePath(const QString& path) { return QDir::cleanPath(QDir(path).absolutePath()); }
+} // namespace
+
+std::unique_ptr<AppSettings> AppSettings::createDefault()
+{
+    return std::unique_ptr<AppSettings>(new AppSettings(std::make_unique<QSettings>(
+        QSettings::IniFormat, QSettings::UserScope, app::organization(), app::name())));
+}
+
+std::unique_ptr<AppSettings> AppSettings::createAt(const QString& iniPath)
+{
+    return std::unique_ptr<AppSettings>(new AppSettings(std::make_unique<QSettings>(iniPath, QSettings::IniFormat)));
+}
+
+AppSettings::AppSettings(std::unique_ptr<QSettings> settings)
+    : m_settings(std::move(settings))
+{
+}
+
+AppSettings::~AppSettings() { m_settings->sync(); }
+
+QString AppSettings::filePath() const { return m_settings->fileName(); }
+
+ThemeId AppSettings::theme() const
+{
+    return m_settings->value(key::theme).toString() == QStringLiteral("light") ? ThemeId::Light : ThemeId::Dark;
+}
+
+void AppSettings::setTheme(ThemeId theme)
+{
+    if (theme == this->theme() && m_settings->contains(key::theme))
+        return;
+    m_settings->setValue(key::theme, theme == ThemeId::Light ? QStringLiteral("light") : QStringLiteral("dark"));
+    emit themeChanged(theme);
+}
+
+InterfaceLevel AppSettings::interfaceLevel() const
+{
+    return m_settings->value(key::level).toString() == QStringLiteral("advanced") ? InterfaceLevel::Advanced
+                                                                                  : InterfaceLevel::Beginner;
+}
+
+void AppSettings::setInterfaceLevel(InterfaceLevel level)
+{
+    if (level == interfaceLevel() && m_settings->contains(key::level))
+        return;
+    m_settings->setValue(key::level,
+                         level == InterfaceLevel::Advanced ? QStringLiteral("advanced") : QStringLiteral("beginner"));
+    emit interfaceLevelChanged(level);
+}
+
+int AppSettings::autosaveIntervalMinutes() const
+{
+    bool ok = false;
+    const int value = m_settings->value(key::autosave, kDefaultAutosaveMinutes).toInt(&ok);
+    return ok ? std::clamp(value, 0, kMaxAutosaveMinutes) : kDefaultAutosaveMinutes;
+}
+
+void AppSettings::setAutosaveIntervalMinutes(int minutes)
+{
+    const int clamped = std::clamp(minutes, 0, kMaxAutosaveMinutes);
+    if (clamped == autosaveIntervalMinutes() && m_settings->contains(key::autosave))
+        return;
+    m_settings->setValue(key::autosave, clamped);
+    emit autosaveIntervalChanged(clamped);
+}
+
+QString AppSettings::builtInProjectsDirectory()
+{
+    const QStorageInfo d(QStringLiteral("D:/"));
+    if (d.isValid() && d.isReady() && !d.isReadOnly())
+        return QStringLiteral("D:/CartoonForge/Projects");
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return QDir(docs).filePath(QStringLiteral("CartoonForge Projects"));
+}
+
+QString AppSettings::defaultProjectsDirectory() const
+{
+    const QString stored = m_settings->value(key::projectsDir).toString();
+    return stored.isEmpty() ? builtInProjectsDirectory() : stored;
+}
+
+void AppSettings::setDefaultProjectsDirectory(const QString& path)
+{
+    m_settings->setValue(key::projectsDir, path.isEmpty() ? QString() : normalizePath(path));
+    emit defaultsChanged();
+}
+
+VideoSettings AppSettings::defaultVideoSettings() const
+{
+    VideoSettings v;
+    v.width = m_settings->value(key::width, v.width).toInt();
+    v.height = m_settings->value(key::height, v.height).toInt();
+    v.fps = m_settings->value(key::fps, v.fps).toInt();
+    return validateVideoSettings(v).ok() ? v : VideoSettings{};
+}
+
+void AppSettings::setDefaultVideoSettings(const VideoSettings& video)
+{
+    if (!validateVideoSettings(video).ok())
+        return;
+    m_settings->setValue(key::width, video.width);
+    m_settings->setValue(key::height, video.height);
+    m_settings->setValue(key::fps, video.fps);
+    emit defaultsChanged();
+}
+
+QStringList AppSettings::recentProjects() const { return m_settings->value(key::recent).toStringList(); }
+
+void AppSettings::writeRecent(const QStringList& list)
+{
+    m_settings->setValue(key::recent, list);
+    emit recentProjectsChanged();
+}
+
+void AppSettings::addRecentProject(const QString& projectRoot)
+{
+    const QString path = normalizePath(projectRoot);
+    QStringList list = recentProjects();
+    list.removeIf([&](const QString& p) { return p.compare(path, Qt::CaseInsensitive) == 0; });
+    list.prepend(path);
+    while (list.size() > kMaxRecentProjects)
+        list.removeLast();
+    writeRecent(list);
+}
+
+void AppSettings::removeRecentProject(const QString& projectRoot)
+{
+    const QString path = normalizePath(projectRoot);
+    QStringList list = recentProjects();
+    if (list.removeIf([&](const QString& p) { return p.compare(path, Qt::CaseInsensitive) == 0; }) > 0)
+        writeRecent(list);
+}
+
+void AppSettings::clearRecentProjects() { writeRecent({}); }
+
+QByteArray AppSettings::windowGeometry() const { return m_settings->value(key::geometry).toByteArray(); }
+QByteArray AppSettings::windowState() const { return m_settings->value(key::state).toByteArray(); }
+
+void AppSettings::setWindowLayout(const QByteArray& geometry, const QByteArray& state)
+{
+    m_settings->setValue(key::geometry, geometry);
+    m_settings->setValue(key::state, state);
+}
+
+void AppSettings::sync() { m_settings->sync(); }
+
+} // namespace cf

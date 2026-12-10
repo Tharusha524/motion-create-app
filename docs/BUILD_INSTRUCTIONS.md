@@ -1,0 +1,75 @@
+# Build Instructions
+
+## Requirements
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Windows | 10/11 x64 | |
+| Visual Studio 2022 Build Tools | 17.14, MSVC 14.44 | "Desktop development with C++" workload, Windows SDK 10.0.26100 |
+| CMake | 3.25 or newer (3.31.6 bundled with VS) | |
+| Ninja | bundled with VS | |
+| Qt | 6.8.3, `msvc2022_64` kit | Modules: Core, Gui, Widgets, Sql, Svg, Concurrent, Test |
+| GoogleTest | 1.15.2 | Fetched by CMake; test-only |
+
+The developer machine has these under `D:\devtools\` (Qt in
+`D:\devtools\Qt\6.8.3\msvc2022_64`, Build Tools in `D:\devtools\VSBuildTools`).
+Everything lives on D: because C: has very little free space.
+
+FFmpeg, OpenCV, ONNX Runtime and whisper.cpp are **not** needed yet. They
+will be added as optional components in later phases.
+
+## Build and test
+
+```bat
+scripts\build.bat                 :: RelWithDebInfo build + all tests
+scripts\build.bat msvc-debug      :: Debug build + tests
+scripts\build.bat msvc-release notest
+```
+
+If your tools are installed elsewhere, set these environment variables before
+running the script:
+
+```bat
+set CF_QT_DIR=C:\Qt\6.8.3\msvc2022_64
+set CF_VS_DIR=C:\Program Files\Microsoft Visual Studio\2022\BuildTools
+set CF_GTEST_ARCHIVE=C:\downloads\googletest-1.15.2.zip   :: optional, avoids a download
+```
+
+The GoogleTest archive is verified against a pinned SHA-256 in
+`tests/CMakeLists.txt`.
+
+## Outputs
+
+`build\<preset>\bin\` contains:
+
+- `CartoonForgeStudio.exe` — the application
+- `cf_core_tests.exe`, `cf_ui_tests.exe` — test runners
+- Qt DLLs and plugins, copied there by `windeployqt` after each build
+
+## Running tests manually
+
+```bat
+ctest --preset msvc-release                          :: everything
+build\msvc-release\bin\cf_core_tests.exe --gtest_filter=Project.*
+set CF_SCREENSHOT_DIR=D:\shots & build\msvc-release\bin\cf_ui_tests.exe
+```
+
+`CF_SCREENSHOT_DIR` makes the UI tests save screenshots of the main screens
+for visual review. The UI tests create windows but never show them. They
+were run in a normal desktop session; on a headless machine set
+`QT_QPA_PLATFORM=offscreen` (not yet verified).
+
+Test data is written to `build\<preset>\tests\tmp`, not `%TEMP%`.
+
+## Project layout
+
+```
+CMakeLists.txt, CMakePresets.json
+cmake/            build helpers (Qt deployment)
+scripts/          build.bat
+src/core/         cf_core: projects, database, assets, settings (no widgets)
+src/ui/           cf_ui: main window, workspaces, dialogs, theme, resources
+src/app/          main.cpp → CartoonForgeStudio.exe
+tests/            GoogleTest suites (core + ui)
+docs/             documentation
+```

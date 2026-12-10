@@ -1,0 +1,68 @@
+# Automated tests (GoogleTest). GoogleTest is a build/test-only dependency
+# (BSD-3-Clause) and is never shipped with the application.
+
+include(FetchContent)
+
+# QSignalSpy (Qt Test) is used alongside GoogleTest; test-only.
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+set(CF_GTEST_URL "https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip")
+set(CF_GTEST_SHA256 "f179ec217f9b3b3f3c6e8b02d3e7eda997b49e4ce26d6b235c9053bec9c0bf9f")
+set(CF_GTEST_ARCHIVE "" CACHE FILEPATH "Optional local copy of googletest-1.15.2.zip (avoids a download)")
+
+if(CF_GTEST_ARCHIVE AND EXISTS "${CF_GTEST_ARCHIVE}")
+    set(_cf_gtest_source "${CF_GTEST_ARCHIVE}")
+else()
+    set(_cf_gtest_source "${CF_GTEST_URL}")
+endif()
+
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(googletest
+    URL "${_cf_gtest_source}"
+    URL_HASH SHA256=${CF_GTEST_SHA256}
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(googletest)
+
+include(GoogleTest)
+
+set(CF_TEST_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+file(MAKE_DIRECTORY "${CF_TEST_TMP_DIR}")
+
+# ---- Core tests (no widgets) ----------------------------------------------
+add_executable(cf_core_tests
+    support/TestSupport.h       support/TestSupport.cpp
+    core/core_test_main.cpp
+    core/FileUtilsTests.cpp
+    core/ProjectManifestTests.cpp
+    core/ProjectDatabaseTests.cpp
+    core/ProjectTests.cpp
+    core/AutosaveRecoveryTests.cpp
+    core/ProjectManagerTests.cpp
+    core/AssetManagerTests.cpp
+    core/ThumbnailCacheTests.cpp
+    core/AppSettingsTests.cpp
+    core/MemoryMonitorTests.cpp
+    core/PerformanceSmokeTests.cpp
+)
+target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
+target_link_libraries(cf_core_tests PRIVATE cf_core Qt6::Test GTest::gtest)
+set_target_properties(cf_core_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+cf_deploy_qt(cf_core_tests)
+gtest_discover_tests(cf_core_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
+
+# ---- UI tests ---------------------------------------------------------------
+add_executable(cf_ui_tests
+    support/TestSupport.h       support/TestSupport.cpp
+    ui/ui_test_main.cpp
+    ui/MainWindowTests.cpp
+    ui/ThemeTests.cpp
+)
+target_include_directories(cf_ui_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(cf_ui_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
+target_link_libraries(cf_ui_tests PRIVATE cf_ui Qt6::Test GTest::gtest)
+set_target_properties(cf_ui_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+cf_deploy_qt(cf_ui_tests)
+gtest_discover_tests(cf_ui_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

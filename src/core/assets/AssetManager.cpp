@@ -1,0 +1,441 @@
+#include "core/assets/AssetManager.h"
+
+#include "core/project/ProjectDatabase.h"
+#include "core/project/ProjectFormat.h"
+#include "core/util/FileUtils.h"
+#include "core/util/Logging.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QUuid>
+
+namespace cf {
+
+namespace {
+
+const QString kColumns = QStringLiteral(
+    "id, name, category, rel_path, sha256, size_bytes, source_path, imported_utc, favorite, tags");
+
+struct ExtensionMap {
+    QString extension;
+    AssetCategory category;
+};
+
+const QList<ExtensionMap>& extensionMap()
+{
+    static const QList<ExtensionMap> map = {
+        {QStringLiteral("png"), AssetCategory::Image},  {QStringLiteral("jpg"), AssetCategory::Image},
+        {QStringLiteral("jpeg"), AssetCategory::Image}, {QStringLiteral("bmp"), AssetCategory::Image},
+        {QStringLiteral("gif"), AssetCategory::Image},  {QStringLiteral("svg"), AssetCategory::Vector},
+        {QStringLiteral("wav"), AssetCategory::Audio},  {QStringLiteral("mp3"), AssetCategory::Audio},
+        {QStringLiteral("ogg"), AssetCategory::Audio},  {QStringLiteral("flac"), AssetCategory::Audio},
+        {QStringLiteral("mp4"), AssetCategory::Video},  {QStringLiteral("mov"), AssetCategory::Video},
+        {QStringLiteral("webm"), AssetCategory::Video}, {QStringLiteral("mkv"), AssetCategory::Video},
+    };
+    return map;
+}
+
+QString folderFor(AssetCategory category)
+{
+    switch (category) {
+    case AssetCategory::Image: return QStringLiteral("images");
+    case AssetCategory::Vector: return QStringLiteral("vector");
+    case AssetCategory::Audio: return QStringLiteral("audio");
+    case AssetCategory::Video: return QStringLiteral("video");
+    }
+    return QStringLiteral("other");
+}
+
+QString dbError(const QSqlQuery& q)
+{
+    return QStringLiteral("Asset database error: %1").arg(q.lastError().text());
+}
+
+AssetRecord recordFromQuery(const QSqlQuery& q)
+{
+    AssetRecord r;
+    r.id = q.value(0).toString();
+    r.name = q.value(1).toString();
+    r.category = categoryFromString(q.value(2).toString()).value_or(AssetCategory::Image);
+    r.relativePath = q.value(3).toString();
+    r.sha256 = q.value(4).toString();
+    r.sizeBytes = q.value(5).toLongLong();
+    r.sourcePath = q.value(6).toString();
+    r.importedUtc = QDateTime::fromString(q.value(7).toString(), Qt::ISODateWithMs).toUTC();
+    r.favorite = q.value(8).toInt() != 0;
+    const QString tags = q.value(9).toString();
+    r.tags = tags.isEmpty() ? QStringList() : tags.split(QLatin1Char(','));
+    return r;
+}
+
+QString escapeLike(QString text)
+{
+    text.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    text.replace(QLatin1Char('%'), QStringLiteral("\\%"));
+    text.replace(QLatin1Char('_'), QStringLiteral("\\_"));
+    return QLatin1Char('%') + text + QLatin1Char('%');
+}
+
+QString native(const QString& p) { return QDir::toNativeSeparators(p); }
+
+} // namespace
+
+AssetManager::AssetManager(QString projectRoot, ProjectDatabase& database)
+    : m_root(std::move(projectRoot))
+    , m_db(database)
+{
+}
+
+std::optional<AssetCategory> AssetManager::categoryForFile(const QString& fileName)
+{
+    const QString suffix = QFileInfo(fileName).suffix().toLower();
+    for (const auto& entry : extensionMap()) {
+        if (entry.extension == suffix)
+            return entry.category;
+    }
+    return std::nullopt;
+}
+
+QStringList AssetManager::supportedExtensions()
+{
+    QStringList out;
+    for (const auto& entry : extensionMap())
+        out << entry.extension;
+    return out;
+}
+
+QString AssetManager::fileDialogFilter()
+{
+    QStringList all;
+    QStringList groups;
+    for (AssetCategory c : allAssetCategories()) {
+        QStringList patterns;
+        for (const auto& entry : extensionMap()) {
+            if (entry.category == c)
+                patterns << QStringLiteral("*.") + entry.extension;
+        }
+        all << patterns;
+        groups << QStringLiteral("%1 (%2)").arg(displayName(c), patterns.join(QLatin1Char(' ')));
+    }
+    return QStringLiteral("Supported files (%1);;%2").arg(all.join(QLatin1Char(' ')), groups.join(QStringLiteral(";;")));
+}
+
+QStringList AssetManager::normalizeTags(const QStringList& tags)
+{
+    QStringList out;
+    for (QString tag : tags) {
+        tag.remove(QLatin1Char(','));
+        tag = tag.simplified().toLower();
+        if (!tag.isEmpty() && !out.contains(tag))
+            out << tag;
+    }
+    return out;
+}
+
+QString AssetManager::absolutePath(const AssetRecord& record) const
+{
+    if (record.relativePath.isEmpty())
+        return {};
+    const QString abs = QDir::cleanPath(QDir(m_root).filePath(record.relativePath));
+    return fs::isPathInside(m_root, abs) ? abs : QString();
+}
+
+bool AssetManager::isMissing(const AssetRecord& record) const
+{
+    const QString abs = absolutePath(record);
+    return abs.isEmpty() || !QFileInfo(abs).isFile();
+}
+
+Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCategory category) const
+{
+    const QFileInfo src(sourcePath);
+    const QString destDir =
+        QDir(m_root).filePath(format::kImportedAssetsDir + QLatin1Char('/') + folderFor(category));
+    if (auto st = fs::ensureDir(destDir); !st.ok())
+        return st;
+
+    QString base = fs::sanitizeFileName(src.completeBaseName());
+    if (base.isEmpty())
+        base = QStringLiteral("asset");
+    const QString suffix = src.suffix().toLower();
+
+    QString candidate = QDir(destDir).filePath(base + QLatin1Char('.') + suffix);
+    for (int i = 2; QFileInfo::exists(candidate); ++i)
+        candidate = QDir(destDir).filePath(QStringLiteral("%1_%2.%3").arg(base).arg(i).arg(suffix));
+
+    if (!QFile::copy(src.absoluteFilePath(), candidate)) {
+        return Status::failure(QStringLiteral("Could not copy \"%1\" into the project. Check free disk space and "
+                                              "permissions.")
+                                   .arg(native(src.absoluteFilePath())));
+    }
+    QFile copied(candidate);
+    copied.setPermissions(copied.permissions() | QFileDevice::WriteOwner | QFileDevice::ReadOwner);
+    return candidate;
+}
+
+Result<ImportResult> AssetManager::importFile(const QString& sourcePath)
+{
+    const QFileInfo src(sourcePath);
+    if (!src.exists())
+        return Status::failure(QStringLiteral("File not found: \"%1\".").arg(native(sourcePath)));
+    if (!src.isFile())
+        return Status::failure(QStringLiteral("\"%1\" is not a file.").arg(native(sourcePath)));
+
+    const auto category = categoryForFile(src.fileName());
+    if (!category) {
+        return Status::failure(QStringLiteral("\"%1\" has an unsupported file type. Supported types: %2.")
+                                   .arg(src.fileName(), supportedExtensions().join(QStringLiteral(", "))));
+    }
+
+    auto hash = fs::sha256OfFile(src.absoluteFilePath());
+    if (!hash.ok())
+        return hash.status();
+
+    auto existing = findBySha256(hash.value());
+    if (!existing.ok())
+        return existing.status();
+
+    if (existing.value().has_value()) {
+        ImportResult result;
+        result.record = *existing.value();
+        result.duplicate = true;
+        if (isMissing(result.record)) {
+            const QString target = absolutePath(result.record);
+            if (target.isEmpty())
+                return Status::failure(QStringLiteral("The existing asset record has an invalid path."));
+            if (auto st = fs::ensureDir(QFileInfo(target).absolutePath()); !st.ok())
+                return st;
+            if (!QFile::copy(src.absoluteFilePath(), target))
+                return Status::failure(QStringLiteral("Could not restore the missing file \"%1\".").arg(native(target)));
+            result.restoredMissingFile = true;
+            qCInfo(lcAssets) << "Restored missing asset file" << target;
+        }
+        return result;
+    }
+
+    auto copied = copyIntoProject(src.absoluteFilePath(), *category);
+    if (!copied.ok())
+        return copied.status();
+
+    AssetRecord record;
+    record.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    record.name = src.completeBaseName().isEmpty() ? src.fileName() : src.completeBaseName();
+    record.category = *category;
+    record.relativePath = QDir(m_root).relativeFilePath(copied.value());
+    record.sha256 = hash.value();
+    record.sizeBytes = src.size();
+    record.sourcePath = src.absoluteFilePath();
+    record.importedUtc = QDateTime::currentDateTimeUtc();
+
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("INSERT INTO assets (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(kColumns));
+    q.addBindValue(record.id);
+    q.addBindValue(record.name);
+    q.addBindValue(toString(record.category));
+    q.addBindValue(record.relativePath);
+    q.addBindValue(record.sha256);
+    q.addBindValue(record.sizeBytes);
+    q.addBindValue(record.sourcePath);
+    q.addBindValue(record.importedUtc.toString(Qt::ISODateWithMs));
+    q.addBindValue(0);
+    q.addBindValue(QStringLiteral("")); // a null QString would bind as SQL NULL
+    if (!q.exec()) {
+        const QString error = dbError(q);
+        QFile::remove(copied.value());
+        return Status::failure(error);
+    }
+
+    qCInfo(lcAssets) << "Imported asset" << record.name << "->" << record.relativePath;
+    return ImportResult{record, false, false};
+}
+
+Result<QList<AssetRecord>> AssetManager::list(const AssetFilter& filter) const
+{
+    QString sql = QStringLiteral("SELECT %1 FROM assets WHERE 1 = 1").arg(kColumns);
+    if (filter.category)
+        sql += QStringLiteral(" AND category = :category");
+    if (filter.favoritesOnly)
+        sql += QStringLiteral(" AND favorite = 1");
+    const QString text = filter.text.trimmed();
+    if (!text.isEmpty())
+        sql += QStringLiteral(" AND (name LIKE :t1 ESCAPE '\\' OR tags LIKE :t2 ESCAPE '\\')");
+    sql += QStringLiteral(" ORDER BY name COLLATE NOCASE, imported_utc");
+
+    QSqlQuery q(m_db.connection());
+    q.prepare(sql);
+    if (filter.category)
+        q.bindValue(QStringLiteral(":category"), toString(*filter.category));
+    if (!text.isEmpty()) {
+        q.bindValue(QStringLiteral(":t1"), escapeLike(text));
+        q.bindValue(QStringLiteral(":t2"), escapeLike(text));
+    }
+    if (!q.exec())
+        return Status::failure(dbError(q));
+
+    QList<AssetRecord> out;
+    while (q.next())
+        out << recordFromQuery(q);
+    return out;
+}
+
+Result<std::optional<AssetRecord>> AssetManager::find(const QString& id) const
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("SELECT %1 FROM assets WHERE id = ?").arg(kColumns));
+    q.addBindValue(id);
+    if (!q.exec())
+        return Status::failure(dbError(q));
+    if (!q.next())
+        return std::optional<AssetRecord>();
+    return std::optional<AssetRecord>(recordFromQuery(q));
+}
+
+Result<std::optional<AssetRecord>> AssetManager::findBySha256(const QString& sha256) const
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("SELECT %1 FROM assets WHERE sha256 = ? LIMIT 1").arg(kColumns));
+    q.addBindValue(sha256);
+    if (!q.exec())
+        return Status::failure(dbError(q));
+    if (!q.next())
+        return std::optional<AssetRecord>();
+    return std::optional<AssetRecord>(recordFromQuery(q));
+}
+
+Result<int> AssetManager::count() const
+{
+    QSqlQuery q(m_db.connection());
+    if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM assets")) || !q.next())
+        return Status::failure(dbError(q));
+    return q.value(0).toInt();
+}
+
+Status AssetManager::remove(const QString& id)
+{
+    auto found = find(id);
+    if (!found.ok())
+        return found.status();
+    if (!found.value())
+        return Status::failure(QStringLiteral("The asset no longer exists."));
+
+    const AssetRecord& record = *found.value();
+    const QString path = absolutePath(record);
+    if (!path.isEmpty() && QFileInfo::exists(path) && !QFile::remove(path)) {
+        return Status::failure(QStringLiteral("Could not delete \"%1\". It may be open in another program.")
+                                   .arg(native(path)));
+    }
+
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("DELETE FROM assets WHERE id = ?"));
+    q.addBindValue(id);
+    if (!q.exec())
+        return Status::failure(dbError(q));
+    qCInfo(lcAssets) << "Removed asset" << record.name;
+    return Status::success();
+}
+
+Result<QList<AssetRecord>> AssetManager::findMissing() const
+{
+    auto all = list();
+    if (!all.ok())
+        return all.status();
+    QList<AssetRecord> missing;
+    for (const AssetRecord& r : all.value()) {
+        if (isMissing(r))
+            missing << r;
+    }
+    return missing;
+}
+
+Status AssetManager::relocate(const QString& id, const QString& newSourcePath)
+{
+    auto found = find(id);
+    if (!found.ok())
+        return found.status();
+    if (!found.value())
+        return Status::failure(QStringLiteral("The asset no longer exists."));
+    const AssetRecord record = *found.value();
+
+    const QFileInfo src(newSourcePath);
+    if (!src.isFile())
+        return Status::failure(QStringLiteral("File not found: \"%1\".").arg(native(newSourcePath)));
+    const auto category = categoryForFile(src.fileName());
+    if (category != record.category) {
+        return Status::failure(QStringLiteral("The replacement must be a file of the same kind (%1).")
+                                   .arg(displayName(record.category).toLower()));
+    }
+
+    auto hash = fs::sha256OfFile(src.absoluteFilePath());
+    if (!hash.ok())
+        return hash.status();
+    auto other = findBySha256(hash.value());
+    if (!other.ok())
+        return other.status();
+    if (other.value() && other.value()->id != id) {
+        return Status::failure(
+            QStringLiteral("This file is already in the library as \"%1\".").arg(other.value()->name));
+    }
+
+    auto copied = copyIntoProject(src.absoluteFilePath(), *category);
+    if (!copied.ok())
+        return copied.status();
+
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("UPDATE assets SET rel_path = ?, sha256 = ?, size_bytes = ?, source_path = ? WHERE id = ?"));
+    q.addBindValue(QDir(m_root).relativeFilePath(copied.value()));
+    q.addBindValue(hash.value());
+    q.addBindValue(src.size());
+    q.addBindValue(src.absoluteFilePath());
+    q.addBindValue(id);
+    if (!q.exec()) {
+        const QString error = dbError(q);
+        QFile::remove(copied.value());
+        return Status::failure(error);
+    }
+
+    // The previous file is replaced; delete it if it still exists.
+    const QString oldPath = absolutePath(record);
+    if (!oldPath.isEmpty() && QFileInfo::exists(oldPath) && !QFile::remove(oldPath))
+        qCWarning(lcAssets) << "Relocated asset but could not delete the previous file" << oldPath;
+
+    qCInfo(lcAssets) << "Relocated asset" << record.name << "to" << copied.value();
+    return Status::success();
+}
+
+Status AssetManager::updateRow(const QString& id, const QString& column, const QVariant& value)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(QStringLiteral("UPDATE assets SET %1 = ? WHERE id = ?").arg(column));
+    q.addBindValue(value);
+    q.addBindValue(id);
+    if (!q.exec())
+        return Status::failure(dbError(q));
+    if (q.numRowsAffected() == 0)
+        return Status::failure(QStringLiteral("The asset no longer exists."));
+    return Status::success();
+}
+
+Status AssetManager::setFavorite(const QString& id, bool favorite)
+{
+    return updateRow(id, QStringLiteral("favorite"), favorite ? 1 : 0);
+}
+
+Status AssetManager::setTags(const QString& id, const QStringList& tags)
+{
+    const QString joined = normalizeTags(tags).join(QLatin1Char(','));
+    // A null QString binds as SQL NULL, which the NOT NULL column rejects.
+    return updateRow(id, QStringLiteral("tags"), joined.isNull() ? QStringLiteral("") : joined);
+}
+
+Status AssetManager::rename(const QString& id, const QString& newName)
+{
+    const QString name = newName.simplified();
+    if (name.isEmpty())
+        return Status::failure(QStringLiteral("An asset name cannot be empty."));
+    return updateRow(id, QStringLiteral("name"), name);
+}
+
+} // namespace cf

@@ -1,0 +1,58 @@
+@echo off
+rem ---------------------------------------------------------------------------
+rem CartoonForge Studio - configure, build and test.
+rem
+rem Usage:  scripts\build.bat [preset] [notest]
+rem         preset = msvc-release (default) or msvc-debug
+rem
+rem Override tool locations with environment variables if yours differ:
+rem   CF_QT_DIR        Qt 6 MSVC kit       (default D:\devtools\Qt\6.8.3\msvc2022_64)
+rem   CF_VS_DIR        VS / Build Tools    (default D:\devtools\VSBuildTools)
+rem   CF_GTEST_ARCHIVE local googletest zip (optional, avoids a download)
+rem ---------------------------------------------------------------------------
+setlocal
+
+if "%CF_QT_DIR%"=="" set "CF_QT_DIR=D:\devtools\Qt\6.8.3\msvc2022_64"
+if "%CF_VS_DIR%"=="" set "CF_VS_DIR=D:\devtools\VSBuildTools"
+if "%CF_GTEST_ARCHIVE%"=="" if exist "D:\devtools\downloads\googletest\googletest-1.15.2.zip" set "CF_GTEST_ARCHIVE=D:\devtools\downloads\googletest\googletest-1.15.2.zip"
+
+set "PRESET=%~1"
+if "%PRESET%"=="" set "PRESET=msvc-release"
+
+if not exist "%CF_VS_DIR%\VC\Auxiliary\Build\vcvars64.bat" (
+    echo [build] Visual Studio not found at "%CF_VS_DIR%". Set CF_VS_DIR.
+    exit /b 1
+)
+if not exist "%CF_QT_DIR%\bin\windeployqt.exe" (
+    echo [build] Qt 6 not found at "%CF_QT_DIR%". Set CF_QT_DIR.
+    exit /b 1
+)
+
+call "%CF_VS_DIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
+if errorlevel 1 exit /b 1
+
+set "PATH=%CF_VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%CF_VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%CF_QT_DIR%\bin;%PATH%"
+
+pushd "%~dp0.."
+echo [build] Configuring (%PRESET%)...
+cmake --preset %PRESET%
+if errorlevel 1 goto :fail
+
+echo [build] Building...
+cmake --build --preset %PRESET%
+if errorlevel 1 goto :fail
+
+if /i "%~2"=="notest" goto :done
+echo [build] Running tests...
+ctest --preset %PRESET%
+if errorlevel 1 goto :fail
+
+:done
+popd
+echo [build] OK
+exit /b 0
+
+:fail
+popd
+echo [build] FAILED
+exit /b 1

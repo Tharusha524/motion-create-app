@@ -1,0 +1,18 @@
+# Known Issues
+
+| ID | Severity | Issue | Plan |
+|---|---|---|---|
+| KI-001 | Medium | Asset import (hashing + copying) runs on the UI thread. Fine for images (about 2 ms each), but importing a large video file freezes the window until the copy finishes. | Move import to a worker with progress and cancel (Phase 3, before video assets matter). |
+| KI-002 | Medium | No undo/redo yet. The only editable state in Phase 1 is project metadata and asset metadata. | Command-based undo stack arrives with the first editor (Phase 2). |
+| KI-003 | Low | Autosave and recovery cover project metadata only, because that is all the unsaved state Phase 1 has. | Each editor adds its documents to the snapshot (Phase 2+). |
+| KI-004 | Low | On the D: HDD, creating a project takes about 0.9 s and saving about 0.5 s. No progress indicator is shown (wait cursor only). | Acceptable for now; revisit if documents grow. |
+| KI-005 | Low | Renaming a project does not rename its folder. This is deliberate, but it may surprise users. Explained in a tooltip. | Consider "Rename folder too" later. |
+| KI-006 | Low | Beginner/Advanced currently only toggles technical details (memory monitor, asset hashes and paths). | Gains meaning when rigging and keyframe tools exist. |
+| KI-007 | Low | No first-run wizard, sample projects or tutorials yet. | Phase 9 (samples need original artwork first). |
+| KI-008 | Low | `windeployqt` copies more than needed: Qt6Network, TLS plugins, `dxcompiler.dll`, `dxil.dll`, and the unused ODBC/PostgreSQL/Mimer SQL drivers. Version 6.8.3 ignores `--exclude-plugins` for sqldrivers (verified). Unused files are never loaded, but they enlarge the deployment. | Trim during installer work (Phase 9). |
+| KI-009 | Low | The executable has no embedded `.ico` (the window icon is set at runtime). | Add during packaging. |
+| KI-010 | Info | Headless UI tests (`QT_QPA_PLATFORM=offscreen`) and the Debug preset have not been run yet. | Run before Phase 2 is closed. |
+| KI-011 | Info | Locking (`QLockFile`) on network drives is untested. | Document projects on network drives as unsupported, or test. |
+| KI-012 | Info | The FFmpeg build on the dev machine contains OpenH264 compiled in, which Cisco's patent licence does not cover. | Do not ship it; see TD-008 (Phase 5). |
+| KI-014 | Info | The linker occasionally fails with `LNK1104: cannot open file ...exe` right after a clean build. No process was holding the file; running the build again succeeds. Probably antivirus scanning the freshly written executable (not confirmed). | Rerun the build. Consider excluding `build\` from real-time scanning on the dev machine. |
+| KI-013 | Info | Settings and logs are on C:, which has only about 0.8 GB free. They are small (settings < 10 KB, logs ≤ 4 MB). | None needed. Large data is on D: by design. |

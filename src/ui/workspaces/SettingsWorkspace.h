@@ -1,0 +1,41 @@
+#pragma once
+
+#include "ui/workspaces/Workspace.h"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QSpinBox;
+
+namespace cf {
+class AppSettings;
+}
+
+namespace cf::ui {
+
+/// Application preferences. Every change is applied and saved immediately.
+class SettingsWorkspace : public Workspace {
+    Q_OBJECT
+
+public:
+    explicit SettingsWorkspace(AppSettings& settings, QWidget* parent = nullptr);
+    void activated() override;
+
+private:
+    void loadFromSettings();
+    void saveDefaultVideo();
+
+    AppSettings& m_settings;
+    QComboBox* m_theme = nullptr;
+    QComboBox* m_level = nullptr;
+    QSpinBox* m_autosave = nullptr;
+    QLineEdit* m_projectsDir = nullptr;
+    QSpinBox* m_width = nullptr;
+    QSpinBox* m_height = nullptr;
+    QSpinBox* m_fps = nullptr;
+    QLabel* m_videoError = nullptr;
+    QLabel* m_settingsFile = nullptr;
+    bool m_loading = false;
+};
+
+} // namespace cf::ui

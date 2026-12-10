@@ -1,0 +1,82 @@
+#pragma once
+
+#include "core/project/ProjectManifest.h"
+
+#include <QByteArray>
+#include <QObject>
+#include <QStringList>
+
+#include <memory>
+
+class QSettings;
+
+namespace cf {
+
+enum class ThemeId { Dark, Light };
+enum class InterfaceLevel { Beginner, Advanced };
+
+/// Application-wide user preferences, stored in an INI file.
+/// Every setter persists immediately and emits a change signal.
+class AppSettings : public QObject {
+    Q_OBJECT
+
+public:
+    static constexpr int kMaxRecentProjects = 10;
+    static constexpr int kMaxAutosaveMinutes = 60;
+    static constexpr int kDefaultAutosaveMinutes = 2;
+
+    /// Settings in the per-user location (%APPDATA%\CartoonForge\...).
+    static std::unique_ptr<AppSettings> createDefault();
+    /// Settings in a specific INI file (used by tests).
+    static std::unique_ptr<AppSettings> createAt(const QString& iniPath);
+
+    ~AppSettings() override;
+
+    QString filePath() const;
+
+    ThemeId theme() const;
+    void setTheme(ThemeId theme);
+
+    InterfaceLevel interfaceLevel() const;
+    void setInterfaceLevel(InterfaceLevel level);
+
+    /// Minutes between autosaves; 0 = disabled. Clamped to 0..60.
+    int autosaveIntervalMinutes() const;
+    void setAutosaveIntervalMinutes(int minutes);
+
+    /// Where new projects are created by default. Prefers D:\CartoonForge\Projects
+    /// when a D: drive exists, otherwise Documents\CartoonForge Projects.
+    QString defaultProjectsDirectory() const;
+    void setDefaultProjectsDirectory(const QString& path);
+    static QString builtInProjectsDirectory();
+
+    VideoSettings defaultVideoSettings() const;
+    void setDefaultVideoSettings(const VideoSettings& video);
+
+    /// Most recent first, at most kMaxRecentProjects, no duplicates.
+    QStringList recentProjects() const;
+    void addRecentProject(const QString& projectRoot);
+    void removeRecentProject(const QString& projectRoot);
+    void clearRecentProjects();
+
+    QByteArray windowGeometry() const;
+    QByteArray windowState() const;
+    void setWindowLayout(const QByteArray& geometry, const QByteArray& state);
+
+    void sync();
+
+signals:
+    void themeChanged(cf::ThemeId theme);
+    void interfaceLevelChanged(cf::InterfaceLevel level);
+    void autosaveIntervalChanged(int minutes);
+    void recentProjectsChanged();
+    void defaultsChanged();
+
+private:
+    explicit AppSettings(std::unique_ptr<QSettings> settings);
+    void writeRecent(const QStringList& list);
+
+    std::unique_ptr<QSettings> m_settings;
+};
+
+} // namespace cf
