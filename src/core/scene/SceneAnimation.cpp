@@ -182,6 +182,71 @@ Scene sceneAtFrame(const Scene& scene, double frame)
     return s;
 }
 
+Camera restCamera(const Scene& base) { return base.animation.isEmpty() ? base.camera : sceneAtFrame(base, 0).camera; }
+
+namespace {
+
+/// Scale k and the layer's camera centre for a depth.
+std::pair<double, QPointF> parallaxOf(double depth, const Camera& camera, const Camera& rest)
+{
+    const double z = std::max(kMinCameraZoom, camera.zoom);
+    const double zr = std::max(kMinCameraZoom, rest.zoom);
+    const double layerZoom = zr * std::pow(z / zr, depth);
+    const QPointF layerCenter = rest.center + (camera.center - rest.center) * depth;
+    return {layerZoom / z, layerCenter};
+}
+
+bool hasParallax(double depth, const Camera& camera, const Camera& rest)
+{
+    return depth != 1.0 && camera != rest;
+}
+
+} // namespace
+
+QTransform parallaxTransform(double depth, const Camera& camera, const Camera& rest)
+{
+    if (!hasParallax(depth, camera, rest))
+        return {};
+    // drawn = c + k (p − layerCenter)
+    const auto [k, layerCenter] = parallaxOf(depth, camera, rest);
+    QTransform t;
+    t.translate(camera.center.x(), camera.center.y());
+    t.scale(k, k);
+    t.translate(-layerCenter.x(), -layerCenter.y());
+    return t;
+}
+
+Scene withParallax(Scene s, const Camera& rest)
+{
+    for (SceneObject& o : s.objects) {
+        if (!hasParallax(o.depth, s.camera, rest))
+            continue;
+        const auto [k, layerCenter] = parallaxOf(o.depth, s.camera, rest);
+        o.position = s.camera.center + (o.position - layerCenter) * k;
+        o.scale *= k;
+    }
+    return s;
+}
+
+SceneObject withoutParallax(SceneObject o, const Camera& camera, const Camera& rest)
+{
+    if (!hasParallax(o.depth, camera, rest))
+        return o;
+    const auto [k, layerCenter] = parallaxOf(o.depth, camera, rest);
+    if (k <= 0)
+        return o;
+    o.position = layerCenter + (o.position - camera.center) / k;
+    o.scale /= k;
+    return o;
+}
+
+Scene sceneToDraw(const Scene& base, double frame)
+{
+    if (base.animation.isEmpty())
+        return base;
+    return withParallax(sceneAtFrame(base, frame), restCamera(base));
+}
+
 Scene applyObjectEdit(const Scene& base, const SceneObject& edited, int frame, bool autoKey)
 {
     Scene out = base;

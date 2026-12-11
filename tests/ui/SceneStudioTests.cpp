@@ -317,7 +317,9 @@ TEST(SceneStudio, PropertiesEditObjectAndCamera)
     f.child<QDoubleSpinBox>(QStringLiteral("ObjectOpacity"))->setValue(40);
     f.child<QCheckBox>(QStringLiteral("ObjectFlip"))->setChecked(true);
     f.child<QDoubleSpinBox>(QStringLiteral("ObjectWidth"))->setValue(222);
+    f.child<QDoubleSpinBox>(QStringLiteral("ObjectDepth"))->setValue(0.4);
     const SceneObject& o = *f.current().object(id);
+    EXPECT_DOUBLE_EQ(o.depth, 0.4);
     EXPECT_DOUBLE_EQ(o.position.x(), 123);
     EXPECT_DOUBLE_EQ(o.rotation, 45);
     EXPECT_DOUBLE_EQ(o.scale, 1.5);

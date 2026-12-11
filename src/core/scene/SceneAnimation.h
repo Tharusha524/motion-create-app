@@ -2,6 +2,8 @@
 
 #include "core/scene/Scene.h"
 
+#include <QTransform>
+
 namespace cf::scene {
 
 /// Reads / writes one animatable value of an object. Pose values of
@@ -20,6 +22,21 @@ QList<anim::Property> animatableProperties(const SceneObject& object);
 /// The scene as it looks at a frame: every track applied to a copy.
 /// Values without a track keep the scene's own (base) value.
 Scene sceneAtFrame(const Scene& scene, double frame);
+
+/// Parallax (TD-029). The rest camera is the camera at frame 0: there every
+/// object is drawn where it was placed. When the camera moves away from it,
+/// an object of depth d is drawn as if seen by a camera that moved d times
+/// as far (and zoomed by the d-th power), so far layers drift slowly.
+Camera restCamera(const Scene& base);
+/// Where an object of this depth is drawn: scene → drawn scene coordinates.
+QTransform parallaxTransform(double depth, const Camera& camera, const Camera& rest);
+/// The scene as drawn: objects moved and scaled for their depth.
+Scene withParallax(Scene shown, const Camera& rest);
+/// The opposite of withParallax for one object (an object dragged on the
+/// canvas back to its real position and scale).
+SceneObject withoutParallax(SceneObject drawn, const Camera& camera, const Camera& rest);
+/// What the camera shows at a frame: sceneAtFrame + withParallax.
+Scene sceneToDraw(const Scene& base, double frame);
 
 /// Turns an edit made while looking at `frame` into a new base scene.
 ///

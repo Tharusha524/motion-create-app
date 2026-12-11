@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.8.0
+    VERSION 0.8.1
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 

@@ -29,6 +29,8 @@ inline constexpr double kMaxCoordinate = 100000.0;
 inline constexpr double kMaxObjectSize = 20000.0;
 inline constexpr double kMinCameraZoom = 0.1;
 inline constexpr double kMaxCameraZoom = 10.0;
+inline constexpr double kMinDepth = 0.0; ///< Parallax: fixed to the camera (sky)
+inline constexpr double kMaxDepth = 3.0; ///< Parallax: close to the camera
 
 enum class SceneObjectKind { Character, Image, Shape };
 enum class ShapeType { Rectangle, RoundedRect, Ellipse, Triangle };
@@ -57,6 +59,10 @@ struct SceneObject {
     double opacity = 1.0;
     bool visible = true;
     bool locked = false;
+    /// Parallax (TD-029): how much the object follows a camera move.
+    /// 1 = normal; 0 = stays where it is in the picture (sky); between =
+    /// far away (moves and zooms less); above 1 = in front (moves more).
+    double depth = 1.0;
 
     // Character
     QString expressionId; ///< Empty = the character's default expression

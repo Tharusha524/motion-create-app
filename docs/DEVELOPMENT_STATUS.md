@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.0_
+_Last updated: 2026-12-12 — version 0.8.1_
 
 ## Current phase: Phase 8 — Advanced (started)
 
@@ -10,8 +10,10 @@ _Last updated: 2026-12-12 — version 0.8.0_
 | Mouth shapes in lip sync (0.8.0) | ✅ Done | Lip sync shapes the mouth from the words of the line (English spelling rules) as well as the loudness |
 | Blink / Look around motions | ✅ Done | 14 motions in all |
 | Story scenes come alive | ✅ Done | Built characters blink every 2.5–5 s (repeatable) and look at whoever speaks |
-| Parallax, lighting and shadows, smarter scene building, 3D module | Planned | |
-| Tests | ✅ 316/316 | Core 243, UI 73. See TEST_REPORT |
+| Parallax (0.8.1) | ✅ Done | **Depth** per object in the Scene Studio (TD-029); far layers move and zoom less when the camera moves; built-in backgrounds have depths and wider ground |
+| Camera moves (0.8.1) | ✅ Done | Pan left / right, zoom in / out, slow drift in the Motions list |
+| Lighting and shadows, smarter scene building, 3D module | Planned | |
+| Tests | ✅ 321/322 | Core 247/248 (the optional real-model AI writer test timed out on a slow machine, see TEST_REPORT), UI 74/74 |
 
 ## Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
 

@@ -492,3 +492,34 @@ lines without Latin letters only open and close (KI-053). Old builds ignore
 the new properties and pose keys (no format change). Characters made from
 imported artwork have no face to animate.
 
+## TD-029 — Parallax: a depth per object, measured from the first frame's camera (2026-12-12)
+
+**Decision:** Every scene object has a **depth** (0–3, default 1). The
+camera at frame 0 is the *rest camera*: there every object is drawn exactly
+where it was placed, so the Scene Studio (which shows frame 0) is not
+affected. When the camera moves away from it during the animation, an
+object of depth *d* is drawn as if its own camera had moved *d* times as far
+and zoomed by the *d*-th power of the zoom change: depth 0 stays put in the
+picture (sky), 0.2–0.8 drifts slowly (hills, mountains, the sea), 1 is
+normal, above 1 moves faster (things close to the lens). This is a
+per-object similarity transform (`parallaxTransform`) applied to position
+and scale after the animation (`sceneToDraw` = `sceneAtFrame` +
+`withParallax`); the export and the Animation Studio canvas use it, and
+edits made by dragging on the canvas are turned back into real positions
+(`withoutParallax`). The built-in backgrounds come with depths and wider,
+taller ground and wall layers, and five **camera moves** (pan left/right,
+zoom in/out, slow drift) are offered next to the character motions.
+
+**Why:** a depth number is the simplest control a beginner can understand,
+needs no separate layer system, and keeps parallax out of the stored
+animation (keys hold real positions, so turning depth off restores the
+original layout). Anchoring to frame 0 means scenes without camera moves
+look exactly as before.
+
+**Consequences:** depth is not animated. Objects with depth other than 1
+are placed in the Scene Studio as seen at frame 0; in the Animation Studio
+they are shown where the camera at that frame sees them. A far layer must
+be wide enough for the camera's travel; the user's own backgrounds may show
+their edges on long pans (KI-055). Old builds ignore `depth` and draw
+without parallax (no format change).
+

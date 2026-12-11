@@ -521,4 +521,82 @@ Scene keyLook(Scene s, const QString& objectId, int frame, double lookX, double 
     return s;
 }
 
+QList<AnimationPreset> cameraMoves()
+{
+    return {
+        {QStringLiteral("camera-pan-left"), QStringLiteral("Camera: pan left"),
+         QStringLiteral("The camera slides left by a quarter of the picture."), 3.0},
+        {QStringLiteral("camera-pan-right"), QStringLiteral("Camera: pan right"),
+         QStringLiteral("The camera slides right by a quarter of the picture."), 3.0},
+        {QStringLiteral("camera-zoom-in"), QStringLiteral("Camera: zoom in"),
+         QStringLiteral("The camera moves closer (1.4×)."), 2.0},
+        {QStringLiteral("camera-zoom-out"), QStringLiteral("Camera: zoom out"),
+         QStringLiteral("The camera moves back (1 / 1.4×)."), 2.0},
+        {QStringLiteral("camera-drift"), QStringLiteral("Camera: slow drift"),
+         QStringLiteral("A slow, gentle pan and push-in for a calm shot."), 6.0},
+    };
+}
+
+bool isCameraMove(const QString& id) { return id.startsWith(QLatin1String("camera-")); }
+
+Result<Scene> applyCameraMove(const Scene& scene, const QString& moveId, int startFrame, int frames,
+                              const QSizeF& videoSize)
+{
+    if (frames < 1)
+        return Status::failure(QStringLiteral("The camera move needs at least one frame."));
+    if (startFrame < 0 || startFrame + frames > anim::kMaxDurationFrames)
+        return Status::failure(QStringLiteral("The camera move does not fit in the timeline."));
+    const Camera from = sceneAtFrame(scene, startFrame).camera;
+    const double width = cameraRect(from, videoSize).width();
+    Camera to = from;
+    Interpolation curve = Interpolation::EaseInOut;
+    if (moveId == QLatin1String("camera-pan-left"))
+        to.center.rx() -= 0.25 * width;
+    else if (moveId == QLatin1String("camera-pan-right"))
+        to.center.rx() += 0.25 * width;
+    else if (moveId == QLatin1String("camera-zoom-in"))
+        to.zoom = from.zoom * 1.4;
+    else if (moveId == QLatin1String("camera-zoom-out"))
+        to.zoom = from.zoom / 1.4;
+    else if (moveId == QLatin1String("camera-drift")) {
+        to.center.rx() += 0.08 * width;
+        to.zoom = from.zoom * 1.06;
+        curve = Interpolation::Linear;
+    } else
+        return Status::failure(QStringLiteral("Unknown camera move \"%1\".").arg(moveId));
+    to.zoom = std::clamp(to.zoom, kMinCameraZoom, kMaxCameraZoom);
+    to.center.setX(std::clamp(to.center.x(), -kMaxCoordinate, kMaxCoordinate));
+
+    Scene out = scene;
+    const int endFrame = startFrame + frames;
+    for (Property p : {Property::CameraX, Property::CameraY, Property::CameraZoom}) {
+        const double a = cameraValue(from, p);
+        const double b = cameraValue(to, p);
+        const bool isNew = out.animation.track(anim::kCameraTarget, p) == nullptr;
+        if (isNew && a == b)
+            continue; // this value does not move
+        anim::Track& track = out.animation.ensureTrack(anim::kCameraTarget, p);
+        if (isNew && startFrame > 0) {
+            anim::Keyframe hold;
+            hold.frame = 0;
+            hold.value = a;
+            hold.interpolation = Interpolation::Step;
+            track.setKey(hold);
+        }
+        track.keys.removeIf([&](const anim::Keyframe& k) { return k.frame >= startFrame && k.frame <= endFrame; });
+        anim::Keyframe k;
+        k.frame = startFrame;
+        k.value = a;
+        k.interpolation = curve;
+        track.setKey(k);
+        k.frame = endFrame;
+        k.value = b;
+        track.setKey(k);
+    }
+    out.animation.durationFrames = std::max(out.animation.durationFrames, endFrame + 1);
+    if (auto st = validateScene(out); !st.ok())
+        return st;
+    return out;
+}
+
 } // namespace cf::scene

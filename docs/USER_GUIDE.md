@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.0. This version covers projects, the Character Studio, the
+_Version 0.8.1. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -191,6 +191,17 @@ hand or foot handle and the arm or leg bends to reach it.
 **The camera:** drag the edge of the camera frame. With
 Auto-key on (or once the camera has keys) this animates the camera — for a
 pan or a zoom-in.
+
+**Camera moves** (at the end of the Motions list): *Pan left*, *Pan
+right*, *Zoom in*, *Zoom out* and *Slow drift*. They need no selection and
+start from where the camera is at the playhead.
+
+**Parallax (depth):** when the camera moves, things far away should move
+less than things close by. In the **Scene Studio**, give an object a
+**Depth**: 1 = normal, 0 = stays put in the picture (sky), 0.2–0.8 = far
+away (hills, mountains), above 1 = right in front of the camera. The
+built-in backgrounds already have depths. Depth only shows when the camera
+moves during the animation; at frame 0 everything is where you placed it.
 
 **Motions** tab: ready-made moves for characters — *Idle, Walk, Run, Jump,
 Sit, Stand, Fall, Wave, Dance, Talk, Cry, Laugh, Blink* (blinks every few

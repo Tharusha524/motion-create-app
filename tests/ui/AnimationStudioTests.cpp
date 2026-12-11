@@ -302,6 +302,54 @@ TEST(AnimationStudio, FaceControlsKeyMouthShapeBlinkAndLook)
     EXPECT_EQ(f.track(f.characterObjectId, Property::LookX)->valueAt(12), -0.5);
 }
 
+TEST(AnimationStudio, CameraMovesAndParallax)
+{
+    AnimFixture f;
+    // The box is far away: it should drift at half the camera's speed.
+    Scene far = f.scene();
+    far.object(f.shapeObjectId)->depth = 0.5;
+    ASSERT_TRUE(f.lib().update(far, QStringLiteral("Depth")).ok());
+    f.undo().clear();
+
+    // A camera move needs no selection.
+    f.studio->selectObject(QString());
+    auto* list = f.child<QListWidget>(QStringLiteral("PresetList"));
+    QListWidgetItem* pan = nullptr;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->data(Qt::UserRole + 1).toString() == QStringLiteral("camera-pan-right"))
+            pan = list->item(i);
+    ASSERT_NE(pan, nullptr);
+    list->setCurrentItem(pan);
+    EXPECT_TRUE(f.child<QPushButton>(QStringLiteral("ApplyPresetButton"))->isEnabled());
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("camera-pan-right"), 2.0));
+    const anim::Track* cx = f.track(anim::kCameraTarget, Property::CameraX);
+    ASSERT_NE(cx, nullptr);
+    const double moved = cx->valueAt(48) - cx->valueAt(0);
+    EXPECT_NEAR(moved, 0.25 * 1280 / f.scene().camera.zoom, 1.0);
+
+    // The canvas draws the far box half-way along; the character normally.
+    f.studio->setCurrentFrame(48);
+    const Scene& drawn = *f.studio->canvas()->scene();
+    const QPointF real = f.scene().object(f.shapeObjectId)->position;
+    EXPECT_NEAR(drawn.object(f.shapeObjectId)->position.x(), real.x() + moved / 2, 0.01);
+    EXPECT_EQ(drawn.object(f.characterObjectId)->position, f.scene().object(f.characterObjectId)->position);
+
+    // Dragging it on the canvas stores its real position, not the drawn one.
+    SceneObject dragged = *drawn.object(f.shapeObjectId);
+    dragged.position.rx() += 30;
+    emit f.studio->canvas()->objectEdited(dragged, QStringLiteral("Move"), 0);
+    EXPECT_NEAR(f.scene().object(f.shapeObjectId)->position.x(), real.x() + 30, 0.01);
+    f.screenshot(QStringLiteral("phase8-parallax"));
+
+    // Without changes there are no stray keys.
+    f.undo().undo();
+    SceneObject same = *f.studio->canvas()->scene()->object(f.shapeObjectId);
+    same.rotation = 10;
+    emit f.studio->canvas()->objectEdited(same, QStringLiteral("Rotate"), 0);
+    EXPECT_EQ(f.track(f.shapeObjectId, Property::PositionX), nullptr);
+    EXPECT_DOUBLE_EQ(f.scene().object(f.shapeObjectId)->position.x(), real.x());
+}
+
 TEST(AnimationStudio, PresetWritesKeysForCharacters)
 {
     AnimFixture f;

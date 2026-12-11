@@ -50,7 +50,7 @@ const QSize kPaletteIcon(56, 56);
 // Merge keys: consecutive edits of the same field of the same object form
 // one undo step (e.g. holding a spin box arrow).
 enum Field { FieldX = 1, FieldY, FieldRotation, FieldScale, FieldOpacity, FieldWidth, FieldHeight, FieldCamX,
-             FieldCamY, FieldCamZoom };
+             FieldCamY, FieldCamZoom, FieldDepth };
 
 int mergeKeyFor(const QString& objectId, Field field)
 {
@@ -553,6 +553,11 @@ QWidget* SceneStudioWorkspace::buildObjectProperties(QWidget* parent)
     m_objScale->setSingleStep(5);
     m_objOpacity = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("ObjectOpacity"));
     m_objOpacity->setSingleStep(5);
+    m_objDepth = makeSpin(page, kMinDepth, kMaxDepth, 2, QString(), QStringLiteral("ObjectDepth"));
+    m_objDepth->setSingleStep(0.1);
+    m_objDepth->setToolTip(tr("Parallax: how much the object follows the camera when it moves during the "
+                              "animation.\n1 = normal, 0 = stays put (sky), 0.2–0.8 = far away (moves less), "
+                              "above 1 = close in front (moves more)."));
 
     auto numeric = [this](QDoubleSpinBox* spin, Field field, const QString& text,
                           std::function<void(SceneObject&, double)> apply) {
@@ -568,6 +573,7 @@ QWidget* SceneStudioWorkspace::buildObjectProperties(QWidget* parent)
     numeric(m_objRotation, FieldRotation, tr("Rotate object"), [](SceneObject& o, double v) { o.rotation = v; });
     numeric(m_objScale, FieldScale, tr("Resize object"), [](SceneObject& o, double v) { o.scale = v / 100.0; });
     numeric(m_objOpacity, FieldOpacity, tr("Change opacity"), [](SceneObject& o, double v) { o.opacity = v / 100.0; });
+    numeric(m_objDepth, FieldDepth, tr("Change depth"), [](SceneObject& o, double v) { o.depth = v; });
 
     auto* posRow = new QHBoxLayout();
     posRow->addWidget(m_objX);
@@ -576,6 +582,7 @@ QWidget* SceneStudioWorkspace::buildObjectProperties(QWidget* parent)
     form->addRow(tr("Rotation"), m_objRotation);
     form->addRow(tr("Scale"), m_objScale);
     form->addRow(tr("Opacity"), m_objOpacity);
+    form->addRow(tr("Depth"), m_objDepth);
 
     m_objFlip = new QCheckBox(tr("Mirror horizontally"), page);
     m_objFlip->setObjectName(QStringLiteral("ObjectFlip"));
@@ -1008,6 +1015,7 @@ void SceneStudioWorkspace::refreshProperties()
         m_objRotation->setValue(o->rotation);
         m_objScale->setValue(o->scale * 100);
         m_objOpacity->setValue(o->opacity * 100);
+        m_objDepth->setValue(o->depth);
         m_objFlip->setChecked(o->flipped);
 
         const bool isCharacter = o->kind == SceneObjectKind::Character;

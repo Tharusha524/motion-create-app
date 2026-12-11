@@ -52,3 +52,4 @@
 | KI-052 | Info | No language model is included; the user adds a GGUF model (about 2.5–5 GB) to the story models folder. `cf_llm.exe` is built only when `CF_LLAMA_DIR` is set. | Offer a model download page with licences (Phase 9). |
 | KI-053 | Info | Mouth shapes come from English spelling, not from the sound: words not said the way they are written get a near shape, and lines without Latin letters (e.g. Sinhala) only open and close with the loudness. | Phoneme timing from speech recognition later. |
 | KI-054 | Info | Automatic eye looks in story scenes follow who speaks only; characters do not look at props or follow someone walking past. | Smarter staging later in Phase 8. |
+| KI-055 | Info | Parallax layers do not repeat: a long pan can show the edge of a background picture or shape that is not wide enough (the built-in backgrounds cover half a picture of panning and a 1.4× zoom-out). Depth cannot be animated. | Repeating (tiled) layers later. |

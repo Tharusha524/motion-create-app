@@ -95,6 +95,8 @@ QJsonObject objectToJson(const SceneObject& o)
     j[QStringLiteral("opacity")] = o.opacity;
     j[QStringLiteral("visible")] = o.visible;
     j[QStringLiteral("locked")] = o.locked;
+    if (o.depth != 1.0)
+        j[QStringLiteral("depth")] = o.depth;
     switch (o.kind) {
     case SceneObjectKind::Character:
         if (!o.expressionId.isEmpty())
@@ -133,6 +135,7 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
     o.opacity = std::clamp(finiteOr(j.value(QStringLiteral("opacity")), 1.0), 0.0, 1.0);
     o.visible = j.value(QStringLiteral("visible")).toBool(true);
     o.locked = j.value(QStringLiteral("locked")).toBool(false);
+    o.depth = std::clamp(finiteOr(j.value(QStringLiteral("depth")), 1.0), kMinDepth, kMaxDepth);
     o.expressionId = j.value(QStringLiteral("expression")).toString();
     o.pose = character::poseFromJson(j.value(QStringLiteral("pose")).toObject());
     const QJsonArray size = j.value(QStringLiteral("size")).toArray();
@@ -149,7 +152,7 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
         QStringLiteral("position"), QStringLiteral("rotation"), QStringLiteral("scale"),    QStringLiteral("flipped"),
         QStringLiteral("opacity"), QStringLiteral("visible"),  QStringLiteral("locked"),   QStringLiteral("expression"),
         QStringLiteral("pose"),    QStringLiteral("size"),     QStringLiteral("shape"),    QStringLiteral("fill"),
-        QStringLiteral("fill2")};
+        QStringLiteral("fill2"),   QStringLiteral("depth")};
     for (auto it = j.constBegin(); it != j.constEnd(); ++it) {
         if (!known.contains(it.key()))
             o.unknownFields.insert(it.key(), it.value());

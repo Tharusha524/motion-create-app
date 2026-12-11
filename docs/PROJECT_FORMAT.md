@@ -199,6 +199,7 @@ unique name.
     { "id": "…", "name": "Mia", "kind": "character", "ref": "<character id>",
       "position": [480, 640], "rotation": 0, "scale": 0.99, "flipped": false,
       "opacity": 1, "visible": true, "locked": false,
+      "depth": 0.4,                  // optional (0.8.1): parallax 0–3, absent = 1
       "expression": "happy",         // optional; empty = character's default
       "pose": { "rightShoulder": 90, "bodyOffset": [0, 0] } },   // optional, non-zero joints only
     { "id": "…", "name": "Tree", "kind": "image", "ref": "<asset id>",
@@ -275,6 +276,10 @@ Rules:
     `blink` (0–1) and `lookX` / `lookY` (−1–1); only non-default values are
     written. Bad values are corrected on load. Older builds ignore these
     keys and the new properties (no format change).
+- **Depth (0.8.1, TD-029).** An object's optional `depth` (0–3, default 1,
+  written only when not 1) sets how much it follows camera moves away from
+  the camera at frame 0. Values outside 0–3 are clamped on load. Older
+  builds ignore it (no format change).
   - Limits: 5000 tracks, 20000 keys per track, one key per frame. Tracks
     whose object was deleted are removed with it.
 - **Audio (format 3).** Tracks are mixed together (clip volume × track

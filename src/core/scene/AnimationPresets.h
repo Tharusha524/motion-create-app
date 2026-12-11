@@ -23,6 +23,15 @@ QList<AnimationPreset> animationPresets();
 Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, const QString& presetId,
                                    int startFrame, int frames, double fps, const character::Character* character);
 
+/// Ready-made camera moves (TD-029): ids start with "camera-". They show
+/// off parallax: far layers drift slower than near ones.
+QList<AnimationPreset> cameraMoves();
+bool isCameraMove(const QString& id);
+/// Writes camera keys from startFrame for `frames` frames, starting from
+/// the camera at startFrame. Camera keys in that range are replaced.
+Result<Scene> applyCameraMove(const Scene& scene, const QString& moveId, int startFrame, int frames,
+                              const QSizeF& videoSize);
+
 /// Natural blinks for a character from `from` to `to` (TD-028): one every
 /// 2.5–5 s (varied by seed), each closing the eyes for about 0.15 s.
 /// Blink keys already in that time are replaced.

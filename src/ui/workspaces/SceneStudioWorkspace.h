@@ -142,6 +142,7 @@ private:
     QDoubleSpinBox* m_objRotation = nullptr;
     QDoubleSpinBox* m_objScale = nullptr;
     QDoubleSpinBox* m_objOpacity = nullptr;
+    QDoubleSpinBox* m_objDepth = nullptr;
     QCheckBox* m_objFlip = nullptr;
     QWidget* m_characterRow = nullptr;
     QComboBox* m_objExpression = nullptr;

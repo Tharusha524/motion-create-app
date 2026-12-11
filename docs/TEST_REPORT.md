@@ -1,5 +1,30 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (parallax), version 0.8.1
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`, `CF_TEST_STORY_MODEL`) | **247 / 248 passed** — `StoryWriter.RealModelWritesAScript` (optional, real Qwen 4B model) timed out at 300 s, also when run alone |
+| Release UI | `cf_ui_tests` | **74 / 74 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.1, close via window | Responding, exit code 0, private memory 69.4 MB |
+
+The real-model failure is the machine, not the code: `cf_llm.exe` on its
+own took 4 min 30 s to load the model and write 4 tokens (50 s for a whole
+script on 2026-12-11). Nothing in the AI writer changed in this version.
+
+New tests (6):
+
+| Test | Covers |
+|---|---|
+| Parallax.DepthIsSavedAndChecked | `depth` written only when not 1, round trip, clamped to 0–3 on load |
+| Parallax.FarLayersMoveAndZoomLess | Depth 1 unchanged, 0 fixed on screen (move and zoom), 0.5 half the move and √ of the zoom, 2 twice the move; transform = moved objects; withoutParallax gives back real values; nothing moves at the rest camera |
+| Parallax.RestCameraIsTheFirstFrame | Still scenes and frame 0 drawn as placed; after a pan the sky stays on screen and the bench does not move |
+| Parallax.CameraMoves | Five moves; pan by a quarter picture; held before the start; untouched values get no track; moves chain; bad input refused |
+| Parallax.TemplatesStayCoveredWhenTheCameraMoves | Every built-in background has far layers and shows no gaps after half a picture of panning and a 1.4× zoom-out |
+| AnimationStudio.CameraMovesAndParallax | Camera move with nothing selected; the canvas draws a depth-0.5 box half-way along; **dragging it stores its real position**; an edit without moving makes no stray position change |
+
+Changed: SceneStudio.PropertiesEditObjectAndCamera also sets **Depth**.
+
 ## Run: 2026-12-12 — Phase 8 (facial animation), version 0.8.0
 
 | Run | Command | Result |

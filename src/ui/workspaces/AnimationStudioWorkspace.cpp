@@ -199,9 +199,23 @@ AnimationStudioWorkspace::AnimationStudioWorkspace(QWidget* parent)
         refreshObjectPanel();
     });
     connect(m_canvas, &SceneCanvas::objectEdited, this,
-            [this](const SceneObject& after, const QString& text, int mergeKey) {
-                if (const Scene* s = current())
-                    applyScene(applyObjectEdit(*s, after, m_frame, m_autoKey), text, mergeKey);
+            [this](const SceneObject& drawn, const QString& text, int mergeKey) {
+                const Scene* s = current();
+                if (!s)
+                    return;
+                // The canvas shows objects moved for their depth (parallax);
+                // edits go back to real positions. Values that only moved by
+                // rounding keep their exact value, so no stray keys appear.
+                SceneObject after = withoutParallax(drawn, m_shown.camera, restCamera(*s));
+                if (const SceneObject* real = m_shown.object(after.id)) {
+                    if (std::abs(after.position.x() - real->position.x()) < 1e-6)
+                        after.position.setX(real->position.x());
+                    if (std::abs(after.position.y() - real->position.y()) < 1e-6)
+                        after.position.setY(real->position.y());
+                    if (std::abs(after.scale - real->scale) < 1e-9)
+                        after.scale = real->scale;
+                }
+                applyScene(applyObjectEdit(*s, after, m_frame, m_autoKey), text, mergeKey);
             });
     connect(m_canvas, &SceneCanvas::cameraEdited, this, [this](const Camera& camera, const QString& text) {
         if (const Scene* s = current())
@@ -455,6 +469,12 @@ QWidget* AnimationStudioWorkspace::buildPresetPage(QWidget* parent)
         item->setToolTip(p.description);
         item->setData(Qt::UserRole + 2, p.defaultSeconds);
     }
+    for (const AnimationPreset& p : cameraMoves()) {
+        auto* item = new QListWidgetItem(p.name, m_presetList);
+        item->setData(kPresetIdRole, p.id);
+        item->setToolTip(p.description);
+        item->setData(Qt::UserRole + 2, p.defaultSeconds);
+    }
     connect(m_presetList, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* item) {
         if (item) {
             m_presetSeconds->setValue(item->data(Qt::UserRole + 2).toDouble());
@@ -479,14 +499,16 @@ QWidget* AnimationStudioWorkspace::buildPresetPage(QWidget* parent)
     l->addLayout(form);
     m_applyPreset = new QPushButton(tr("Apply at Playhead"), page);
     m_applyPreset->setObjectName(QStringLiteral("ApplyPresetButton"));
-    m_applyPreset->setToolTip(tr("Adds the motion's keyframes to the selected character, starting at the playhead"));
+    m_applyPreset->setToolTip(tr("Adds the motion's keyframes to the selected character (camera moves: to the "
+                                 "camera), starting at the playhead"));
     connect(m_applyPreset, &QPushButton::clicked, this, [this] {
         if (QListWidgetItem* item = m_presetList->currentItem())
             applyPreset(item->data(kPresetIdRole).toString(), m_presetSeconds->value());
     });
     l->addWidget(m_applyPreset);
     auto* tip = new QLabel(tr("Motions write normal keyframes, so you can change them afterwards. They start from "
-                              "the character's pose at the playhead, so you can chain them."),
+                              "the character's pose at the playhead, so you can chain them. Camera moves need no "
+                              "selection; objects with a Depth below 1 (set in the Scene Studio) move less."),
                            page);
     tip->setObjectName(QStringLiteral("Muted"));
     tip->setWordWrap(true);
@@ -660,7 +682,7 @@ void AnimationStudioWorkspace::refreshFrame()
     if (s) {
         m_shown = sceneAtFrame(*s, m_frame);
         if (!m_canvas->isInteracting())
-            m_canvas->setScene(m_shown);
+            m_canvas->setScene(withParallax(m_shown, restCamera(*s)));
     } else {
         m_shown = Scene{};
         m_canvas->setScene(std::nullopt);
@@ -720,9 +742,11 @@ void AnimationStudioWorkspace::refreshObjectPanel()
         }
     }
     const bool character = o && o->kind == SceneObjectKind::Character && !o->locked;
-    m_applyPreset->setEnabled(character && m_presetList->currentItem());
+    const QListWidgetItem* chosen = m_presetList->currentItem();
+    const bool camera = chosen && isCameraMove(chosen->data(kPresetIdRole).toString());
+    m_applyPreset->setEnabled(chosen && (camera ? current() != nullptr : character));
     m_presetHint->setVisible(true);
-    if (!character && m_presetList->currentItem())
+    if (!character && !camera && chosen)
         m_presetHint->setText(tr("Select a character to apply a motion."));
     else if (QListWidgetItem* item = m_presetList->currentItem())
         m_presetHint->setText(item->toolTip());
@@ -993,6 +1017,8 @@ bool AnimationStudioWorkspace::deleteKeysForSelected()
 bool AnimationStudioWorkspace::applyPreset(const QString& presetId, double seconds)
 {
     const Scene* s = current();
+    if (s && isCameraMove(presetId))
+        return applyCameraPreset(presetId, seconds);
     const SceneObject* o = s ? s->object(selectedObjectId()) : nullptr;
     if (!o || o->kind != SceneObjectKind::Character) {
         emit statusMessage(tr("Select a character first."));
@@ -1015,6 +1041,29 @@ bool AnimationStudioWorkspace::applyPreset(const QString& presetId, double secon
             name = p.name;
     }
     if (!applyScene(r.value(), tr("%1 motion for \"%2\"").arg(name, o->name)))
+        return false;
+    emit statusMessage(tr("Added \"%1\" from frame %2 to %3.").arg(name).arg(m_frame).arg(m_frame + frames));
+    return true;
+}
+
+bool AnimationStudioWorkspace::applyCameraPreset(const QString& moveId, double seconds)
+{
+    const Scene* s = current();
+    if (!s || !m_project)
+        return false;
+    const int frames = std::max(1, int(std::lround(seconds * fps())));
+    const VideoSettings& v = m_project->manifest().video;
+    auto r = applyCameraMove(*s, moveId, m_frame, frames, QSizeF(v.width, v.height));
+    if (!r.ok()) {
+        QMessageBox::warning(this, tr("Animation Studio"), r.error());
+        return false;
+    }
+    QString name = moveId;
+    for (const AnimationPreset& p : cameraMoves()) {
+        if (p.id == moveId)
+            name = p.name;
+    }
+    if (!applyScene(r.value(), name))
         return false;
     emit statusMessage(tr("Added \"%1\" from frame %2 to %3.").arg(name).arg(m_frame).arg(m_frame + frames));
     return true;
