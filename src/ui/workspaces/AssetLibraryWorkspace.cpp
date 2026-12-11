@@ -1,6 +1,8 @@
 #include "ui/workspaces/AssetLibraryWorkspace.h"
 
+#include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
+#include "core/character/CharacterLibrary.h"
 #include "core/assets/ThumbnailCache.h"
 #include "core/project/Project.h"
 #include "core/settings/AppSettings.h"
@@ -548,12 +550,19 @@ void AssetLibraryWorkspace::onRemoveClicked()
     const auto record = selectedRecord();
     if (!record || !m_project)
         return;
-    const auto answer = QMessageBox::question(
-        this, tr("Remove Asset"),
-        tr("Remove \"%1\" from this project?\n\nThe copy inside the project folder will be deleted. The original "
-           "file you imported from is not touched.")
-            .arg(record->name),
-        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    QString message = tr("Remove \"%1\" from this project?\n\nThe copy inside the project folder will be deleted. "
+                         "The original file you imported from is not touched.")
+                          .arg(record->name);
+    const QStringList users = m_project->characters().charactersUsingAsset(record->id);
+    if (!users.isEmpty()) {
+        message += tr("\n\nWarning: this image is used by %n character(s): %1. They will show a placeholder "
+                      "instead. Removing an asset cannot be undone.",
+                      nullptr, int(users.size()))
+                       .arg(users.join(QStringLiteral(", ")));
+    }
+    const auto answer =
+        QMessageBox::question(this, tr("Remove Asset"), message, QMessageBox::Yes | QMessageBox::Cancel,
+                              QMessageBox::Cancel);
     if (answer != QMessageBox::Yes)
         return;
     if (auto st = m_project->assets().remove(record->id); !st.ok()) {
@@ -561,6 +570,7 @@ void AssetLibraryWorkspace::onRemoveClicked()
         return;
     }
     m_thumbnails.remove(record->id);
+    m_project->assetImages().invalidate(record->id);
     emit statusMessage(tr("Removed \"%1\"").arg(record->name));
     reload();
 }
@@ -586,6 +596,7 @@ void AssetLibraryWorkspace::onRelocateClicked()
         return;
     }
     m_thumbnails.remove(record->id);
+    m_project->assetImages().invalidate(record->id);
     emit statusMessage(tr("Relocated \"%1\"").arg(record->name));
     reload();
 }

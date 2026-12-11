@@ -1,0 +1,96 @@
+#pragma once
+
+#include "core/character/CharacterRenderer.h"
+#include "ui/workspaces/Workspace.h"
+
+#include <QHash>
+#include <QIcon>
+#include <QPointer>
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+class QStackedWidget;
+
+namespace cf::ui {
+
+class CharacterCanvas;
+class CharacterEditorPanel;
+
+/// Character Studio: the project's character library and editor.
+///
+/// Every change is an undoable step on the project's undo stack and is
+/// written to disk on Save.
+class CharacterStudioWorkspace : public Workspace {
+    Q_OBJECT
+
+public:
+    explicit CharacterStudioWorkspace(QWidget* parent = nullptr);
+
+    void setProject(Project* project) override;
+
+    QString currentCharacterId() const;
+    void selectCharacter(const QString& id);
+    int visibleCharacterCount() const;
+
+    /// Creates a character from parts with a default look and selects it.
+    QString createPartsCharacter(const QString& name = {});
+    /// Creates an image-based character with one layer per asset.
+    QString createImageCharacter(const QStringList& assetIds, const QString& name = {});
+    /// Adds image layers to the current (image-based) character.
+    bool addLayers(const QStringList& assetIds);
+
+    CharacterEditorPanel* editor() const { return m_editor; }
+    CharacterCanvas* canvas() const { return m_canvas; }
+    QListWidget* characterList() const { return m_list; }
+    QLineEdit* nameEdit() const { return m_name; }
+
+signals:
+    void statusMessage(const QString& text);
+
+private:
+    QWidget* buildLibraryPanel(QWidget* parent);
+    QWidget* buildCenter(QWidget* parent);
+
+    void reloadList();
+    void refreshCurrent();
+    void updateThumbnail(const QString& id);
+    void applyEdit(const character::Character& after, const QString& undoText, int mergeKey);
+    void showPreviewExpression(const QString& id);
+    character::ImageResolver resolver() const;
+    const character::Character* current() const;
+
+    void onNewFromImages();
+    void onDuplicate();
+    void onDelete();
+    void onImport();
+    void onExport();
+    void onAddLayers();
+
+    QPointer<Project> m_project;
+    QString m_currentId;
+    QString m_previewExpressionId;
+    bool m_updating = false;
+    QHash<QString, QIcon> m_thumbnails; ///< key: id + modified time
+
+    QStackedWidget* m_stack = nullptr;
+    QLineEdit* m_search = nullptr;
+    QComboBox* m_categoryFilter = nullptr;
+    QListWidget* m_list = nullptr;
+    QLabel* m_countLabel = nullptr;
+    QPushButton* m_duplicate = nullptr;
+    QPushButton* m_delete = nullptr;
+    QPushButton* m_export = nullptr;
+
+    QLineEdit* m_name = nullptr;
+    QComboBox* m_category = nullptr;
+    QComboBox* m_previewExpression = nullptr;
+    QComboBox* m_previewPose = nullptr;
+    QLabel* m_missingImages = nullptr;
+    CharacterCanvas* m_canvas = nullptr;
+    CharacterEditorPanel* m_editor = nullptr;
+};
+
+} // namespace cf::ui

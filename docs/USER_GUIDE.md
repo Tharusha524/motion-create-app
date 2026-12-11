@@ -1,7 +1,8 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.1.0. This early version covers projects, the Asset Library and
-Settings. The other studios will arrive in later versions._
+_Version 0.2.0. This version covers projects, the Character Studio, the
+Asset Library and Settings. The other studios will arrive in later
+versions._
 
 ## The window
 
@@ -31,6 +32,13 @@ to `D:\CartoonForge\Projects` unless you choose another place.
 When there are unsaved changes, the window title shows `*`, and closing asks
 whether to save.
 
+### Undo and redo
+
+**Edit → Undo** (**Ctrl+Z**) and **Redo** (**Ctrl+Y** or **Ctrl+Shift+Z**)
+work for character edits and project properties. The menu shows what will
+be undone, for example "Undo Change hair colour". Undoing everything back to
+the last save removes the `*`. Importing or removing assets cannot be undone.
+
 ### Autosave and recovery
 
 While you have unsaved changes, CartoonForge writes a recovery copy every
@@ -40,6 +48,53 @@ replaces your own save.
 If the app closes unexpectedly, opening the project again asks:
 **Recover** restores the unsaved changes (then press Ctrl+S to keep them),
 and **Discard** throws them away.
+
+## Character Studio
+
+Design the characters of your cartoon (**Ctrl+2**).
+
+**Create a character**
+
+- **New Character** builds one from ready-made cartoon parts. Give it a
+  name and, if you like, a category (for example *Heroes*).
+- **From Images…** builds one from your own artwork (PNG or SVG works best,
+  with a transparent background). Pick images already in the Asset Library
+  or use **Import Images…** in the picker.
+
+**Change the look** (characters built from parts) with the tabs on the
+right:
+
+| Tab | Options |
+|---|---|
+| Body | head shape, body shape, leg length, hands, skin colour |
+| Face | eyes and eye colour, eyebrows, nose, mouth size |
+| Hair & Clothes | hair style and colour, top, bottom, shoes, each with a colour |
+| Extras | glasses, cap, hair bow, necklace, accessory colour |
+
+Click a colour dot, or **…** to choose any colour. **Randomize Look** picks
+random parts and colours (Ctrl+Z brings the previous look back).
+
+**Expressions:** every character has 10 built-in expressions (neutral,
+happy, sad, angry, surprised, scared, laughing, crying, confused, sleeping).
+In the **Expressions** tab click one to preview it, **New…** to make your own
+from it, and **Use as Default Expression** to choose the face used when the
+character is placed in a scene. The **Preview** boxes under the picture also
+let you try a few poses (waving, cheering, …). Poses are only a preview
+until the Animation Studio arrives.
+
+**Image characters:** the **Layers** tab lists the images, back to front.
+Add more with **Add Images…**, reorder them with the arrow buttons, and
+move or resize the selected layer with *Left / right*, *Up / down* and
+*Size* (100 % = normal character height). If a layer's image is removed from
+the Asset Library, the layer shows a red placeholder and a warning.
+
+**Library:** search by name or category, filter by category,
+**Duplicate**, **Delete** (undoable), **Export…** a character to a `.cfchar`
+file and **Import…** it into another project. Exported files include the
+character's images.
+
+Characters are saved with the project (**Ctrl+S**) and are included in
+autosave and crash recovery.
 
 ## Asset Library
 
@@ -58,7 +113,7 @@ Use it to bring your own pictures and sounds into a project.
   icon. Tick **Missing files** to list those, then use **Relocate…** to pick
   a replacement, or import the original file again.
 - **Remove** deletes the copy inside the project. Your original file is not
-  touched.
+  touched. If characters use the image, you are warned first.
 
 ## Settings
 

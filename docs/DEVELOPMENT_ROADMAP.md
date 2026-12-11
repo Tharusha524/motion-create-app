@@ -6,7 +6,7 @@ and documented, and it has no critical failures (development rules 22–23).
 | Phase | Scope | Key deliverables |
 |---|---|---|
 | **1 — Foundation** ✅ | Shell and data | CMake/Qt app, dashboard, theme, project manager, SQLite, autosave/recovery, asset manager, settings |
-| **2 — Character Studio** | Characters | Undo framework; character model; original part library; face/body/clothing customization; expressions; character library; PNG/SVG import and export |
+| **2 — Character Studio** ✅ | Characters | Undo framework; character model; original part library; face/body/clothing customization; expressions; character library; PNG/SVG import and export |
 | **3 — Scene Studio** | Composition | 2D canvas (QGraphicsView or custom QPainter); layers (lock/hide/order); objects and backgrounds; drag-and-drop from the library; camera basics; scene save; background asset import worker (KI-001) |
 | **4 — Animation Engine** | Motion | Frame-based timeline; tracks/clips/keyframes; linear, ease and Bézier interpolation; 2D bones with hierarchy and IK; presets (idle, walk, run, jump, sit, stand, fall, wave, dance, talk, cry, laugh); preview playback with quality levels |
 | **5 — Audio & Production** | Sound and export | miniaudio playback and recording; tracks, trim, fades and volume; FFmpeg LGPL export (MP4 via `h264_mf`/`h264_qsv`, GIF, PNG sequence, WAV); background rendering with progress, estimate, cancel and logs |

@@ -6,17 +6,33 @@
 #include <QDateTime>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <memory>
 #include <optional>
 
 class QLockFile;
+class QUndoStack;
 
 namespace cf {
 
+class AssetImageCache;
 class AssetManager;
 class ProjectDatabase;
 class ThumbnailCache;
+
+namespace character {
+class CharacterLibrary;
+}
+
+/// Project properties that can be edited (and undone) as a unit.
+struct ProjectMetadata {
+    QString name;
+    QString description;
+    VideoSettings video;
+
+    friend bool operator==(const ProjectMetadata&, const ProjectMetadata&) = default;
+};
 
 /// An open CartoonForge project folder.
 ///
@@ -49,15 +65,32 @@ public:
     const ProjectManifest& manifest() const { return m_manifest; }
     QString name() const { return m_manifest.name; }
 
+    // Metadata edits are undoable steps on undoStack().
     void setName(const QString& name);
     void setDescription(const QString& description);
     Status setVideoSettings(const VideoSettings& video);
+    ProjectMetadata metadata() const;
+    /// Changes all metadata as one undo step (used by the Properties dialog).
+    Status setMetadata(const ProjectMetadata& metadata, const QString& undoText);
 
-    /// True when metadata changed since the last save.
-    bool isDirty() const { return m_dirty; }
+    /// True when there are changes that have not been saved. Undoing back to
+    /// the saved state makes the project clean again.
+    bool isDirty() const { return m_lastDirty; }
 
-    /// Writes project.json atomically, keeps the previous version as
-    /// project.json.bak, backs up project.db and clears autosave data.
+    /// Undo history of everything saved with "Save" (metadata, characters).
+    /// Asset imports are written immediately and are not part of it.
+    QUndoStack* undoStack() const { return m_undo; }
+
+    character::CharacterLibrary& characters() { return *m_characters; }
+    const character::CharacterLibrary& characters() const { return *m_characters; }
+
+    /// Problems found while opening (e.g. damaged character files that were
+    /// skipped). Empty when everything loaded.
+    QStringList openWarnings() const { return m_openWarnings; }
+
+    /// Writes characters and project.json atomically, keeps the previous
+    /// manifest as project.json.bak, backs up project.db and clears autosave
+    /// data.
     Status save();
 
     /// Copies the project (including unsaved changes) to a new folder with
@@ -69,7 +102,8 @@ public:
     Status writeAutosave();
     bool hasRecoverableAutosave() const;
     std::optional<QDateTime> autosaveTimestampUtc() const;
-    /// Replaces in-memory metadata with the autosaved version (marks dirty).
+    /// Replaces in-memory metadata and characters with the autosaved version
+    /// (marks dirty and clears the undo history).
     Status recoverFromAutosave();
     void discardAutosave();
 
@@ -77,6 +111,7 @@ public:
     AssetManager& assets() { return *m_assets; }
     const AssetManager& assets() const { return *m_assets; }
     const ThumbnailCache& thumbnails() const { return *m_thumbnails; }
+    AssetImageCache& assetImages() { return *m_assetImages; }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -84,11 +119,16 @@ signals:
     void saved();
 
 private:
+    friend class ProjectMetadataCommand;
+
     Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFile> lock,
             std::unique_ptr<ProjectDatabase> db);
 
     static Result<std::unique_ptr<QLockFile>> acquireLock(const QString& root);
-    void setDirty(bool dirty);
+    void updateDirty();
+    void applyMetadata(const ProjectMetadata& metadata);
+    void pushMetadata(const ProjectMetadata& metadata, const QString& text);
+    QString autosaveCharactersPath() const;
 
     QString m_root;
     ProjectManifest m_manifest;
@@ -96,7 +136,12 @@ private:
     std::unique_ptr<ProjectDatabase> m_db;
     std::unique_ptr<AssetManager> m_assets;
     std::unique_ptr<ThumbnailCache> m_thumbnails;
-    bool m_dirty = false;
+    std::unique_ptr<AssetImageCache> m_assetImages;
+    QUndoStack* m_undo = nullptr; // child QObject
+    std::unique_ptr<character::CharacterLibrary> m_characters;
+    QStringList m_openWarnings;
+    bool m_forcedDirty = false; ///< Set by recovery: unsaved even with an empty undo history
+    bool m_lastDirty = false;
 };
 
 } // namespace cf

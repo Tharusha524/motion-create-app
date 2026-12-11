@@ -47,7 +47,8 @@ include any `QtWidgets` header.
 |---|---|---|
 | `util/` | Errors and file helpers | `Status`, `Result<T>`, `fs::writeFileAtomic`, `fs::sha256OfFile`, `fs::copyDirectory`, `fs::sanitizeFileName` |
 | `project/` | Project format, lifecycle and recovery | `ProjectManifest`, `ProjectDatabase`, `Project`, `ProjectManager`, `AutosaveService` |
-| `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache` |
+| `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache`, `AssetImageCache` (decoded images for drawing, LRU, ≤ 256 MB) |
+| `character/` | Character model, drawing and library | `Character`, `CharacterDesign`, `Expression`, `Pose`, `CharacterLibrary` (undoable edits, save, snapshot, `.cfchar`), `paintCharacter()` / `renderCharacter()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -64,8 +65,31 @@ operation continues. Exceptions are not used for control flow.
 - `ProjectManager` owns at most one `Project` (`std::unique_ptr`).
   Before destroying it, it emits `projectAboutToClose`, and every workspace
   drops its pointer.
-- `Project` owns its `QLockFile`, `ProjectDatabase`, `AssetManager` and
-  `ThumbnailCache`, and destroys them in dependency order.
+- `Project` owns its `QLockFile`, `ProjectDatabase`, `AssetManager`,
+  `ThumbnailCache`, `AssetImageCache`, `QUndoStack` and `CharacterLibrary`,
+  and destroys them in dependency order (the undo stack is cleared before
+  the library its commands point to).
+
+### Undo and dirty state (TD-011)
+
+Every change that is written by **Save** goes through the project's
+`QUndoStack` as a `QUndoCommand` (`ProjectMetadataCommand`,
+`Add/Remove/UpdateCharacterCommand`). Commands store whole before/after
+values, which keeps them simple and correct; continuous edits (spin boxes)
+merge into one step with a merge key. "Unsaved changes" is
+`!undoStack.isClean() || recoveredFromAutosave`. `MainWindow` puts the
+current project's stack in a `QUndoGroup` that drives Edit → Undo/Redo.
+
+### Characters (TD-012)
+
+Characters built from parts are drawn procedurally with `QPainter` in
+"character units" (origin = ground point between the feet, about 400 units
+tall). Each body part, face feature and expression state is a small drawing
+function; there are no bitmap parts. A `Pose` (joint angles for head,
+shoulders, elbows, hips and knees) is applied while drawing, so the
+animation engine (Phase 4) can animate characters without changing the
+model. Image-based characters draw `ImageLayer`s through an
+`ImageResolver` callback (the UI passes `AssetImageCache`).
 - The UI resolves "save changes?" **before** asking the manager to close
   or replace a project. Therefore `closeProject()` always discards autosave
   data. Destroying the manager without closing (a crash path) keeps it.
@@ -88,7 +112,8 @@ operation continues. Exceptions are not used for control flow.
 | Workspace | Class | State |
 |---|---|---|
 | Dashboard | `DashboardWorkspace` | Working |
-| Character / Scene / Animation / Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
+| Character Studio | `CharacterStudioWorkspace` (+ `CharacterCanvas`, `CharacterEditorPanel`, `ColorSwatchRow`, `ExpressionEditorDialog`, `AssetPickerDialog`) | Working. The editor panel never edits directly: it emits `editRequested(after, undoText, mergeKey)` and the workspace applies it through the library, then refreshes from the library's signals, so Undo/Redo and the UI cannot get out of step. |
+| Scene / Animation / Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
 | Settings | `SettingsWorkspace` | Working |
 
@@ -104,10 +129,10 @@ unresolved.
 
 ## Planned extension points
 
-- **Document model (Phase 2–4):** characters, scenes and timelines stored as
-  JSON documents under their folders, indexed in `project.db`, all edited
-  through a `QUndoStack`-based command system that also drives dirty state
-  and autosave.
+- **Document model (Phase 2–4):** characters (done), scenes and timelines
+  stored as JSON documents under their folders, loaded into memory while
+  open, and edited through the project's `QUndoStack`, which also drives
+  dirty state; each document type adds itself to the autosave snapshot.
 - **Time:** an integer frame number at the project fps is the only time unit
   in the engine. Audio is converted at the boundary.
 - **Render pipeline (Phase 5):** scene graph → QPainter (CPU) or OpenGL 3.3

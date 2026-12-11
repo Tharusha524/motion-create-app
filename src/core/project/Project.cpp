@@ -1,7 +1,9 @@
 #include "core/project/Project.h"
 
 #include "core/Version.h"
+#include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
+#include "core/character/CharacterLibrary.h"
 #include "core/assets/ThumbnailCache.h"
 #include "core/project/ProjectDatabase.h"
 #include "core/project/ProjectFormat.h"
@@ -13,6 +15,8 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QTimeZone>
+#include <QUndoCommand>
+#include <QUndoStack>
 
 namespace cf {
 
@@ -65,6 +69,25 @@ void cleanupFolder(const QString& root, bool existedBefore)
 
 } // namespace
 
+/// Undoable change of the project's name, description or video settings.
+class ProjectMetadataCommand : public QUndoCommand {
+public:
+    ProjectMetadataCommand(Project& project, ProjectMetadata before, ProjectMetadata after, const QString& text)
+        : m_project(project)
+        , m_before(std::move(before))
+        , m_after(std::move(after))
+    {
+        setText(text);
+    }
+    void redo() override { m_project.applyMetadata(m_after); }
+    void undo() override { m_project.applyMetadata(m_before); }
+
+private:
+    Project& m_project;
+    ProjectMetadata m_before;
+    ProjectMetadata m_after;
+};
+
 Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFile> lock,
                  std::unique_ptr<ProjectDatabase> db)
     : m_root(std::move(root))
@@ -75,11 +98,24 @@ Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFi
     m_assets = std::make_unique<AssetManager>(m_root, *m_db);
     m_thumbnails = std::make_unique<ThumbnailCache>(
         QDir(m_root).filePath(format::kCacheDir + QStringLiteral("/thumbnails")));
+    m_assetImages = std::make_unique<AssetImageCache>(*m_assets);
+
+    m_undo = new QUndoStack(this);
+    m_undo->setUndoLimit(500);
+    connect(m_undo, &QUndoStack::cleanChanged, this, [this] { updateDirty(); });
+
+    m_characters = std::make_unique<character::CharacterLibrary>(
+        QDir(m_root).filePath(format::kCharactersDir), *m_undo);
+    m_openWarnings << m_characters->loadFromDisk();
 }
 
 Project::~Project()
 {
-    // Order matters: the asset manager refers to the database.
+    // Order matters: undo commands refer to the character library and the
+    // asset manager refers to the database.
+    m_undo->clear();
+    m_characters.reset();
+    m_assetImages.reset();
     m_thumbnails.reset();
     m_assets.reset();
     m_db.reset();
@@ -241,47 +277,80 @@ Result<std::unique_ptr<Project>> Project::open(const QString& path)
         new Project(root, std::move(manifest).value(), std::move(lock).value(), std::move(db).value()));
 }
 
-void Project::setDirty(bool dirty)
+void Project::updateDirty()
 {
-    if (m_dirty == dirty)
+    const bool dirty = m_forcedDirty || !m_undo->isClean();
+    if (dirty == m_lastDirty)
         return;
-    m_dirty = dirty;
+    m_lastDirty = dirty;
     emit dirtyChanged(dirty);
+}
+
+ProjectMetadata Project::metadata() const
+{
+    return {m_manifest.name, m_manifest.description, m_manifest.video};
+}
+
+void Project::applyMetadata(const ProjectMetadata& metadata)
+{
+    m_manifest.name = metadata.name;
+    m_manifest.description = metadata.description;
+    m_manifest.video = metadata.video;
+    emit metadataChanged();
+}
+
+void Project::pushMetadata(const ProjectMetadata& after, const QString& text)
+{
+    const ProjectMetadata before = metadata();
+    if (before == after)
+        return;
+    m_undo->push(new ProjectMetadataCommand(*this, before, after, text));
+}
+
+Status Project::setMetadata(const ProjectMetadata& metadata, const QString& undoText)
+{
+    ProjectMetadata m = metadata;
+    m.name = m.name.trimmed();
+    if (m.name.isEmpty())
+        return Status::failure(QStringLiteral("The project name cannot be empty."));
+    if (auto st = validateVideoSettings(m.video); !st.ok())
+        return st;
+    pushMetadata(m, undoText);
+    return Status::success();
 }
 
 void Project::setName(const QString& name)
 {
     const QString trimmed = name.trimmed();
-    if (trimmed.isEmpty() || trimmed == m_manifest.name)
+    if (trimmed.isEmpty())
         return;
-    m_manifest.name = trimmed;
-    setDirty(true);
-    emit metadataChanged();
+    ProjectMetadata m = metadata();
+    m.name = trimmed;
+    pushMetadata(m, QStringLiteral("Rename project"));
 }
 
 void Project::setDescription(const QString& description)
 {
-    if (description == m_manifest.description)
-        return;
-    m_manifest.description = description;
-    setDirty(true);
-    emit metadataChanged();
+    ProjectMetadata m = metadata();
+    m.description = description;
+    pushMetadata(m, QStringLiteral("Change project description"));
 }
 
 Status Project::setVideoSettings(const VideoSettings& video)
 {
     if (auto st = validateVideoSettings(video); !st.ok())
         return st;
-    if (video == m_manifest.video)
-        return Status::success();
-    m_manifest.video = video;
-    setDirty(true);
-    emit metadataChanged();
+    ProjectMetadata m = metadata();
+    m.video = video;
+    pushMetadata(m, QStringLiteral("Change video settings"));
     return Status::success();
 }
 
 Status Project::save()
 {
+    if (auto st = m_characters->saveToDisk(); !st.ok())
+        return st;
+
     ProjectManifest toWrite = m_manifest;
     toWrite.modifiedUtc = QDateTime::currentDateTimeUtc();
     toWrite.appVersion = app::version();
@@ -307,7 +376,9 @@ Status Project::save()
     }
 
     discardAutosave();
-    setDirty(false);
+    m_forcedDirty = false;
+    m_undo->setClean();
+    updateDirty();
     emit metadataChanged();
     emit saved();
     qCInfo(lcProject) << "Saved project" << m_manifest.name;
@@ -326,6 +397,7 @@ Result<std::unique_ptr<Project>> Project::saveCopyAs(const QString& parentDir, c
 
     const bool existed = QFileInfo(dest).isDir();
     const QStringList exclude = {format::kLockFile,     format::kDatabaseFile,       format::kAutosaveDir,
+                                 format::kCharactersDir,
                                  format::kCacheDir,     format::kBackupDir,          format::kManifestFile,
                                  format::kManifestBackupFile, QStringLiteral("project.db-journal"),
                                  QStringLiteral("project.db-wal"), QStringLiteral("project.db-shm")};
@@ -337,6 +409,18 @@ Result<std::unique_ptr<Project>> Project::saveCopyAs(const QString& parentDir, c
     if (auto st = m_db->backupTo(QDir(dest).filePath(format::kDatabaseFile)); !st.ok()) {
         cleanupFolder(dest, existed);
         return st;
+    }
+
+    // Characters: the in-memory state (including unsaved edits), plus any
+    // files the library does not manage (e.g. damaged ones) unchanged.
+    const QString destCharacters = QDir(dest).filePath(format::kCharactersDir);
+    if (auto st = m_characters->writeAllTo(destCharacters); !st.ok()) {
+        cleanupFolder(dest, existed);
+        return st;
+    }
+    for (const QString& file : m_characters->unmanagedFiles()) {
+        if (!QFile::copy(file, QDir(destCharacters).filePath(QFileInfo(file).fileName())))
+            qCWarning(lcProject) << "Could not copy" << file << "to the new project";
     }
 
     ProjectManifest copy = m_manifest;
@@ -360,9 +444,17 @@ Status Project::writeAutosave()
 {
     if (auto st = fs::ensureDir(QDir(m_root).filePath(format::kAutosaveDir)); !st.ok())
         return st;
+    if (auto st = fs::writeFileAtomic(autosaveCharactersPath(), m_characters->snapshot()); !st.ok())
+        return st;
     ProjectManifest snapshot = m_manifest;
     snapshot.modifiedUtc = QDateTime::currentDateTimeUtc();
+    // The manifest is written last: its presence marks a complete autosave.
     return snapshot.writeFile(autosaveManifestPath());
+}
+
+QString Project::autosaveCharactersPath() const
+{
+    return QDir(m_root).filePath(format::kAutosaveDir + QLatin1Char('/') + format::kAutosaveCharactersFile);
 }
 
 bool Project::hasRecoverableAutosave() const { return QFileInfo::exists(autosaveManifestPath()); }
@@ -383,8 +475,18 @@ Status Project::recoverFromAutosave()
     if (recovered.value().id != m_manifest.id)
         return Status::failure(QStringLiteral("The autosaved data belongs to a different project and was not used."));
 
+    if (QFileInfo::exists(autosaveCharactersPath())) {
+        auto bytes = fs::readFile(autosaveCharactersPath());
+        if (!bytes.ok())
+            return Status::failure(QStringLiteral("The autosaved characters could not be read: %1").arg(bytes.error()));
+        if (auto st = m_characters->restoreSnapshot(bytes.value()); !st.ok())
+            return st;
+    }
+
     m_manifest = std::move(recovered).value();
-    setDirty(true);
+    m_undo->clear();
+    m_forcedDirty = true;
+    updateDirty();
     emit metadataChanged();
     qCInfo(lcProject) << "Recovered autosaved changes for" << m_manifest.name;
     return Status::success();

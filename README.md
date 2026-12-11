@@ -4,10 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 1 (Foundation) — version 0.1.0.**
-> Projects, the asset library, settings, autosave and crash recovery work.
-> The Character, Scene, Animation, Story, Audio and Production studios are
-> planned for later phases and are shown as information pages in the app.
+> **Status: Phase 2 (Character Studio) — version 0.2.0.**
+> Projects, the Character Studio, the asset library, settings, undo/redo,
+> autosave and crash recovery work. The Scene, Animation, Story, Audio and
+> Production studios are planned for later phases and are shown as
+> information pages in the app.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -21,6 +22,14 @@ NVIDIA GPU.
   - duplicate detection (SHA-256) and missing-file detection with relocate
   - search, type filter, favourites, tags and rename
   - thumbnails generated in the background and cached on disk
+- Character Studio:
+  - characters built from original cartoon parts (head, body, legs, hands,
+    eyes, eyebrows, nose, mouth, hair, clothes, shoes, accessories), drawn in
+    code so every colour can change
+  - 10 built-in expressions plus custom ones; pose preview (rig-ready model)
+  - characters from your own PNG/SVG artwork, in layers
+  - library with categories, search, duplicate, delete, `.cfchar` export/import
+- Undo/redo (Ctrl+Z / Ctrl+Y) for character edits and project properties
 - Dark and light themes, Beginner/Advanced interface level, memory monitor (Advanced)
 - Keyboard shortcuts (F1 lists them)
 

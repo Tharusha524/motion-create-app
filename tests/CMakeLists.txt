@@ -45,6 +45,10 @@ add_executable(cf_core_tests
     core/AppSettingsTests.cpp
     core/MemoryMonitorTests.cpp
     core/PerformanceSmokeTests.cpp
+    core/CharacterModelTests.cpp
+    core/CharacterRendererTests.cpp
+    core/CharacterLibraryTests.cpp
+    core/ProjectUndoTests.cpp
 )
 target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
@@ -59,10 +63,20 @@ add_executable(cf_ui_tests
     ui/ui_test_main.cpp
     ui/MainWindowTests.cpp
     ui/ThemeTests.cpp
+    ui/CharacterStudioTests.cpp
 )
 target_include_directories(cf_ui_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_ui_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
 target_link_libraries(cf_ui_tests PRIVATE cf_ui Qt6::Test GTest::gtest)
 set_target_properties(cf_ui_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 cf_deploy_qt(cf_ui_tests)
+# Headless runs (QT_QPA_PLATFORM=offscreen) need the offscreen platform
+# plugin, which windeployqt does not deploy. Without it Qt shows a blocking
+# error box. Test-only; release packages are deployed separately (Phase 9).
+add_custom_command(TARGET cf_ui_tests POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:cf_ui_tests>/platforms"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}/platforms/qoffscreen$<$<CONFIG:Debug>:d>.dll"
+            "$<TARGET_FILE_DIR:cf_ui_tests>/platforms/"
+    VERBATIM)
 gtest_discover_tests(cf_ui_tests DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

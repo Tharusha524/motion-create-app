@@ -104,3 +104,41 @@ and contain **no** buttons. A UI test enforces this.
 
 **Consequences:** Large data stays off the nearly full C: drive. Only small
 settings and log files live on C:.
+
+## TD-011 — Characters as JSON files in memory; undo stack drives "unsaved" (2026-12-11)
+**Context:** Phase 2 needs undo/redo, autosave of editor state and a
+character format. The Phase 1 plan was to index characters in `project.db`
+(schema 2).
+**Decision:** Characters are stored as one JSON file each in `characters/`
+and fully loaded into memory on open (they are small: about 2 KB each). No
+database index for now, so the schema stays at 1. All edits go through the
+project's `QUndoStack`; commands keep complete before/after copies.
+"Unsaved changes" = the stack is not at its clean index, or a recovery was
+just applied. Autosave writes a snapshot of all characters to
+`.autosave/characters.json` before the manifest.
+**Consequences:** Undo back to the saved state makes the project clean
+again. Files are readable, diff-friendly and easy to recover by hand; a
+damaged file affects only one character (it is skipped, never deleted).
+Opening very large libraries (thousands of characters) would read many
+files; an index can be added later through a schema migration without
+changing the files.
+
+## TD-012 — Procedural vector parts drawn with QPainter (2026-12-11)
+**Context:** Characters need many interchangeable, recolourable parts, and
+the project must not include copyrighted artwork.
+**Decision:** All built-in parts (head shapes, bodies, eyes, brows, noses,
+mouths, hair, clothing, shoes, accessories, expression extras) are original
+shapes generated in code (`CharacterRenderer.cpp`) instead of SVG files.
+Joint angles (`Pose`) are applied during drawing.
+**Consequences:** No third-party art and no licence questions; every colour
+is a parameter; output is resolution-independent and fast (about 4.6 ms per
+thumbnail). Adding a part means writing drawing code, not drawing a file.
+Tests check that every option and expression changes the image.
+
+## TD-013 — Build temp files on D: (2026-12-11)
+**Context:** The C: drive became full and MSVC failed with
+`C1069: cannot read compiler command line` (it writes temp files to %TEMP%).
+**Decision:** `scripts\build.bat` sets `TEMP`/`TMP` to `build\tmp` (or
+`CF_TEMP`). Test executables also get the `qoffscreen` platform plugin so UI
+tests can run headless (`QT_QPA_PLATFORM=offscreen`).
+**Consequences:** Builds no longer depend on free space on C:.

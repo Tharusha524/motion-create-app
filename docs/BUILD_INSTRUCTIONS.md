@@ -33,6 +33,7 @@ running the script:
 set CF_QT_DIR=C:\Qt\6.8.3\msvc2022_64
 set CF_VS_DIR=C:\Program Files\Microsoft Visual Studio\2022\BuildTools
 set CF_GTEST_ARCHIVE=C:\downloads\googletest-1.15.2.zip   :: optional, avoids a download
+set CF_TEMP=D:\tmp\cf-build                              :: optional, compiler temp folder (default build\tmp)
 ```
 
 The GoogleTest archive is verified against a pinned SHA-256 in
@@ -57,7 +58,7 @@ set CF_SCREENSHOT_DIR=D:\shots & build\msvc-release\bin\cf_ui_tests.exe
 `CF_SCREENSHOT_DIR` makes the UI tests save screenshots of the main screens
 for visual review. The UI tests create windows but never show them. They
 were run in a normal desktop session; on a headless machine set
-`QT_QPA_PLATFORM=offscreen` (not yet verified).
+`QT_QPA_PLATFORM=offscreen` (verified in Phase 2; the build copies the `qoffscreen` plugin next to the test executables).
 
 Test data is written to `build\<preset>\tests\tmp`, not `%TEMP%`.
 

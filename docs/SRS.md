@@ -52,13 +52,13 @@ creating 2D cartoons:
 | A-3 | Duplicate detection | Done |
 | A-4 | Thumbnails generated in the background and cached | Done |
 | A-5 | Asset usage information | Planned (Phase 3) |
-| A-6 | Global (cross-project) asset library | Planned (Phase 2/3) |
+| A-6 | Global (cross-project) asset library | Partly: characters move between projects as `.cfchar` files (Phase 2); shared asset library Planned (3) |
 
 ### 4.3 Workspaces
 | ID | Requirement | Status |
 |---|---|---|
-| W-1 | Dashboard, Character, Scene, Animation, Story, Audio, Production, Asset Library, Settings | Navigation done; studios Planned (Phases 2–6) |
-| W-2 | Character customization, expressions, library, PNG/SVG import, rigging | Planned (2, 4) |
+| W-1 | Dashboard, Character, Scene, Animation, Story, Audio, Production, Asset Library, Settings | Navigation done; Character Studio done; other studios Planned (Phases 3–6) |
+| W-2 | Character customization, expressions, library, PNG/SVG import, rigging | Done (Phase 2), except rigging/bone editing: the model is rig-ready (joint pose), bones Planned (4) |
 | W-3 | Scene composition with layers, camera, templates | Planned (3) |
 | W-4 | Timeline, keyframes, interpolation, presets, bones and IK | Planned (4) |
 | W-5 | Audio tracks, recording, fades, sync | Planned (5) |
@@ -73,7 +73,7 @@ creating 2D cartoons:
 | U-2 | Clear error messages; no silent failures | Done |
 | U-3 | Beginner / Advanced interface levels | Done (switch); content grows per phase |
 | U-4 | Dockable, resizable panels; layout remembered | Done (navigation dock) |
-| U-5 | Undo/redo | Planned (2) |
+| U-5 | Undo/redo | Done for characters and project properties; later editors use the same stack |
 | U-6 | First-run wizard, samples, tutorials | Planned (9) |
 
 ## 5. Non-functional requirements
@@ -84,4 +84,5 @@ creating 2D cartoons:
 | N-2 | Project save cannot leave a half-written manifest | Atomic write; tested |
 | N-3 | Startup under 3 s | About 1 s to window |
 | N-4 | Asset import ≤ 50 ms per typical image on HDD | 1.8 ms |
-| N-5 | All features covered by automated tests before being marked done | 83 tests |
+| N-5 | All features covered by automated tests before being marked done | 129 tests (Phase 2) |
+| N-6 | Character thumbnail drawing fast enough for the UI thread | 4.6 ms per 96×128 thumbnail |

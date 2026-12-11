@@ -13,9 +13,12 @@ A project is a folder:
 ├── project.db-wal/-shm   SQLite WAL files, present only while open
 ├── .cartoonforge.lock    held while the project is open
 ├── .autosave/            recovery snapshot of unsaved changes
+│   ├── characters.json   all characters (snapshot)
+│   └── project.json      manifest (written last: marks a complete autosave)
 ├── .backup/project.db.bak database copy made on each save
 ├── .cache/thumbnails/    regenerable preview images
-├── characters/  scenes/  backgrounds/  animations/  audio/  renders/
+├── characters/<id>.json one file per character (format 1, see below)
+├── scenes/  backgrounds/  animations/  audio/  renders/
 └── imported_assets/
     ├── images/  vector/  audio/  video/
 ```
@@ -79,19 +82,80 @@ Asset rows are written immediately. They are not part of the manual
 "Save" (TD-006). A stored `rel_path` that resolves outside the project
 folder is treated as missing, never followed.
 
+## characters/<id>.json (character format 1)
+
+One JSON file per character, named after its id. Characters are kept in
+memory while the project is open and written on **Save** (only changed
+files are rewritten; files of deleted characters are removed on Save).
+Defined in `src/core/character/Character.h`.
+
+```json
+{
+  "format": "cartoonforge-character",
+  "formatVersion": 1,
+  "id": "3f0c…",                     // UUID
+  "name": "Mila",
+  "category": "Heroes",              // free text, may be empty
+  "kind": "parts",                   // parts | image
+  "createdUtc": "…", "modifiedUtc": "…",
+  "defaultExpression": "happy",      // built-in id or a custom expression id
+  "design": {                        // used when kind = parts
+    "head": "round", "body": "regular", "legs": "regular", "hands": "mitten",
+    "skin": "#f2c9a0", "eyes": "round", "eyeColor": "#5b3a29",
+    "brows": "thin", "nose": "button", "mouth": "medium",
+    "hair": "short", "hairColor": "#4a2f1e",
+    "top": "tshirt", "topColor": "#4f8cff",
+    "bottom": "pants", "bottomColor": "#2e3a59",
+    "shoes": "sneakers", "shoeColor": "#e54b4b",
+    "accessories": ["glasses"], "accessoryColor": "#ffc107"
+  },
+  "layers": [                        // used when kind = image, back to front
+    { "assetId": "…", "name": "Body", "offsetX": 0, "offsetY": 0, "scale": 1.0 }
+  ],
+  "expressions": [                   // custom expressions only
+    { "id": "custom-1a2b3c4d5e6f", "name": "Wink",
+      "eyes": "happy", "brows": "raised", "mouth": "smirk", "extras": ["blush"] }
+  ]
+}
+```
+
+Rules:
+
+- Option values are stable string ids. An **unknown id falls back to the
+  default** for that option, so a file from a newer version still opens.
+  Unknown top-level fields are preserved.
+- A newer `formatVersion` is refused for that file only.
+- Built-in expression ids: `neutral, happy, sad, angry, surprised, scared,
+  laughing, crying, confused, sleeping`.
+- Image layers: the bottom centre of the image sits at (`offsetX`,
+  `offsetY`) in character units (y grows downward, 0 = ground). `scale` 1.0
+  = 400 units tall (the standard character height); allowed 0.05–4.0.
+- A file that cannot be read is **skipped with a warning and never changed
+  or deleted**. Save As copies it unchanged.
+
+### .cfchar export files
+
+One JSON file: `{"format": "cartoonforge-character-export",
+"formatVersion": 1, "character": {…}, "images": [{"assetId", "name",
+"fileName", "sha256", "data": base64}]}`. On import every image is checked
+against its SHA-256 before anything changes, added to the Asset Library
+(duplicates reused), and the character gets a new id and, if needed, a
+unique name.
+
 ## Saving, autosave and recovery
 
 | Event | What happens |
 |---|---|
-| Save | `project.json` → `project.json.bak`; new `project.json` written atomically; `project.db` copied to `.backup/` with `VACUUM INTO`; `.autosave/` deleted |
-| Autosave timer (default 2 min, only when unsaved changes exist) | Snapshot written to `.autosave/project.json` |
+| Save | Changed characters written to `characters/`, deleted ones removed; `project.json` → `project.json.bak`; new `project.json` written atomically; `project.db` copied to `.backup/` with `VACUUM INTO`; `.autosave/` deleted |
+| Autosave timer (default 2 min, only when unsaved changes exist) | Snapshot written to `.autosave/characters.json`, then `.autosave/project.json` |
 | Close / open another project | The user has chosen Save or Don't Save; `.autosave/` is deleted |
 | Crash | `.autosave/` remains → next open offers **Recover** or **Discard** |
-| Save As | Folder copied (excluding lock, autosave, backup, cache and WAL files), database copied with `VACUUM INTO`, new id and name written, copy opened |
+| Save As | Folder copied (excluding lock, autosave, backup, cache, WAL files and `characters/`), in-memory characters written (including unsaved edits), unreadable character files copied unchanged, database copied with `VACUUM INTO`, new id and name written, copy opened |
 
-In format 1 only the manifest has unsaved state. Later phases will add
-their editable documents (scenes, characters, timelines) to the same
-autosave and recovery mechanism.
+"Unsaved changes" means the undo history is not at the saved point (or a
+recovery was just applied). Undoing back to the saved state makes the
+project clean again. Asset imports are written immediately and are not part
+of undo (TD-006).
 
 ## Compatibility policy
 

@@ -12,6 +12,7 @@
 #include "ui/dialogs/ProjectPropertiesDialog.h"
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/AssetLibraryWorkspace.h"
+#include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/DashboardWorkspace.h"
 #include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/SettingsWorkspace.h"
@@ -31,6 +32,8 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
+#include <QUndoGroup>
+#include <QUndoStack>
 
 namespace cf::ui {
 
@@ -51,6 +54,7 @@ MainWindow::MainWindow(ProjectManager& projects, AppSettings& settings, ThemeMan
 
     m_stack = new QStackedWidget(this);
     setCentralWidget(m_stack);
+    m_undoGroup = new QUndoGroup(this);
 
     buildWorkspaces();
     buildNavigation();
@@ -100,16 +104,10 @@ void MainWindow::buildWorkspaces()
     connect(m_dashboard, &DashboardWorkspace::workspaceRequested, this, &MainWindow::showWorkspace);
     addWorkspace(m_dashboard);
 
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("character"), tr("Character Studio"), loadIcon(QStringLiteral("character")), 2,
-        tr("Design reusable cartoon characters from interchangeable parts, or import your own artwork."),
-        {tr("Head, body, eyes, eyebrows, nose, mouth, hair, clothing, shoes and accessories"),
-         tr("Custom colours and skin tones"),
-         tr("Expressions: happy, sad, angry, surprised, scared, laughing, crying, confused, sleeping, neutral, "
-            "plus your own"),
-         tr("Character library: create, rename, duplicate, delete, categorize, search, import and export"),
-         tr("PNG and SVG import; 2D bone rigging in Advanced mode (Phase 4)")},
-        m_stack));
+    m_characters = new CharacterStudioWorkspace(m_stack);
+    connect(m_characters, &CharacterStudioWorkspace::statusMessage, this,
+            [this](const QString& text) { showStatus(text); });
+    addWorkspace(m_characters);
     addWorkspace(new PlannedWorkspace(
         QStringLiteral("scene"), tr("Scene Studio"), loadIcon(QStringLiteral("scene")), 3,
         tr("Compose scenes from backgrounds, characters and objects on a 2D canvas."),
@@ -213,6 +211,16 @@ void MainWindow::buildMenus()
     file->addSeparator();
     QAction* quit = file->addAction(tr("E&xit"), this, &QWidget::close);
     quit->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Q));
+
+    QMenu* edit = menuBar()->addMenu(tr("&Edit"));
+    QAction* undo = m_undoGroup->createUndoAction(this, tr("&Undo"));
+    undo->setShortcut(QKeySequence::Undo);
+    undo->setObjectName(QStringLiteral("UndoAction"));
+    QAction* redo = m_undoGroup->createRedoAction(this, tr("&Redo"));
+    redo->setShortcuts({QKeySequence::Redo, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z)});
+    redo->setObjectName(QStringLiteral("RedoAction"));
+    edit->addAction(undo);
+    edit->addAction(redo);
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     int index = 1;
@@ -339,6 +347,7 @@ bool MainWindow::openProjectInteractive(const QString& path)
         showError(tr("Open Project"), st.error());
         return false;
     }
+    showOpenWarnings(m_projects.current());
     offerRecovery(m_projects.current());
     showStatus(tr("Opened \"%1\"").arg(m_projects.current()->name()));
     return true;
@@ -370,6 +379,19 @@ void MainWindow::offerRecovery(Project* project)
     } else {
         project->discardAutosave();
     }
+}
+
+void MainWindow::showOpenWarnings(Project* project)
+{
+    if (!project || project->openWarnings().isEmpty())
+        return;
+    QMessageBox box(QMessageBox::Warning, tr("Some Project Files Were Skipped"),
+                    tr("\"%1\" was opened, but some files could not be loaded. They were left unchanged in the "
+                       "project folder.")
+                        .arg(project->name()),
+                    QMessageBox::Ok, this);
+    box.setDetailedText(project->openWarnings().join(QStringLiteral("\n\n")));
+    box.exec();
 }
 
 bool MainWindow::save()
@@ -443,7 +465,11 @@ void MainWindow::onCurrentProjectChanged(Project* project)
     if (m_connectedProject)
         disconnect(m_connectedProject, nullptr, this, nullptr);
     m_connectedProject = project;
+    for (QUndoStack* stack : m_undoGroup->stacks())
+        m_undoGroup->removeStack(stack);
     if (project) {
+        m_undoGroup->addStack(project->undoStack());
+        m_undoGroup->setActiveStack(project->undoStack());
         connect(project, &Project::dirtyChanged, this, &MainWindow::updateWindowTitle);
         connect(project, &Project::metadataChanged, this, &MainWindow::updateWindowTitle);
     }
@@ -522,6 +548,8 @@ void MainWindow::showShortcuts()
         "<tr><td><b>Ctrl+S</b></td><td>Save</td></tr>"
         "<tr><td><b>Ctrl+Shift+S</b></td><td>Save as (copy)</td></tr>"
         "<tr><td><b>Ctrl+W</b></td><td>Close project</td></tr>"
+        "<tr><td><b>Ctrl+Z</b></td><td>Undo</td></tr>"
+        "<tr><td><b>Ctrl+Y / Ctrl+Shift+Z</b></td><td>Redo</td></tr>"
         "<tr><td><b>Ctrl+1 … Ctrl+9</b></td><td>Switch workspace</td></tr>"
         "<tr><td><b>F11</b></td><td>Full screen</td></tr>"
         "<tr><td><b>F1</b></td><td>This list</td></tr>"

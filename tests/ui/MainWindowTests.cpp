@@ -80,11 +80,11 @@ TEST(MainWindow, NavigationSwitchesWorkspaces)
 TEST(MainWindow, UnbuiltWorkspacesAreHonestPlaceholders)
 {
     UiFixture f;
-    for (const QString& id : {QStringLiteral("character"), QStringLiteral("scene"), QStringLiteral("animation"),
+    for (const QString& id : {QStringLiteral("scene"), QStringLiteral("animation"),
                               QStringLiteral("story"), QStringLiteral("audio"), QStringLiteral("production")}) {
         auto* planned = qobject_cast<PlannedWorkspace*>(f.window->workspace(id));
         ASSERT_NE(planned, nullptr) << id.toStdString();
-        EXPECT_GE(planned->phase(), 2);
+        EXPECT_GE(planned->phase(), 3);
         // No buttons: a planned workspace must not pretend to be functional.
         EXPECT_TRUE(planned->findChildren<QAbstractButton*>().isEmpty()) << id.toStdString();
     }

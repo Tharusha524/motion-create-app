@@ -17,6 +17,11 @@ add_library(cf_core STATIC
     assets/AssetRecord.h        assets/AssetRecord.cpp
     assets/AssetManager.h       assets/AssetManager.cpp
     assets/ThumbnailCache.h     assets/ThumbnailCache.cpp
+    assets/AssetImageCache.h    assets/AssetImageCache.cpp
+    character/CharacterTypes.h  character/CharacterTypes.cpp
+    character/Character.h       character/Character.cpp
+    character/CharacterRenderer.h character/CharacterRenderer.cpp
+    character/CharacterLibrary.h character/CharacterLibrary.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )

@@ -8,6 +8,13 @@ add_library(cf_ui STATIC
     workspaces/PlannedWorkspace.h           workspaces/PlannedWorkspace.cpp
     workspaces/DashboardWorkspace.h         workspaces/DashboardWorkspace.cpp
     workspaces/AssetLibraryWorkspace.h      workspaces/AssetLibraryWorkspace.cpp
+    workspaces/CharacterStudioWorkspace.h   workspaces/CharacterStudioWorkspace.cpp
+    character/EnumCombo.h
+    character/CharacterCanvas.h             character/CharacterCanvas.cpp
+    character/ColorSwatchRow.h              character/ColorSwatchRow.cpp
+    character/CharacterEditorPanel.h        character/CharacterEditorPanel.cpp
+    character/ExpressionEditorDialog.h      character/ExpressionEditorDialog.cpp
+    dialogs/AssetPickerDialog.h             dialogs/AssetPickerDialog.cpp
     workspaces/SettingsWorkspace.h          workspaces/SettingsWorkspace.cpp
     dialogs/NewProjectDialog.h              dialogs/NewProjectDialog.cpp
     dialogs/ProjectPropertiesDialog.h       dialogs/ProjectPropertiesDialog.cpp

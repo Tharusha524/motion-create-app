@@ -27,10 +27,13 @@ inline const QString kCacheDir = QStringLiteral(".cache");
 inline const QString kDatabaseBackupFile = QStringLiteral("project.db.bak");
 
 inline const QString kImportedAssetsDir = QStringLiteral("imported_assets");
+inline const QString kCharactersDir = QStringLiteral("characters");
+/// Autosaved copy of all characters (inside kAutosaveDir).
+inline const QString kAutosaveCharactersFile = QStringLiteral("characters.json");
 
 /// Content folders created inside every project.
 inline const QStringList kStandardFolders = {
-    QStringLiteral("characters"), QStringLiteral("scenes"),          QStringLiteral("backgrounds"),
+    kCharactersDir,               QStringLiteral("scenes"),          QStringLiteral("backgrounds"),
     QStringLiteral("animations"), QStringLiteral("audio"),           kImportedAssetsDir,
     QStringLiteral("renders"),
 };

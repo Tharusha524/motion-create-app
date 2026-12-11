@@ -1,6 +1,74 @@
 # Test Report
 
-## Run: 2026-12-10 — Phase 1, version 0.1.0
+## Run: 2026-12-11 — Phase 2, version 0.2.0
+
+**Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
+Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).
+
+| Run | Command | Result |
+|---|---|---|
+| Release (RelWithDebInfo) | `scripts\build.bat msvc-release` | **129 / 129 passed** (172 s wall time, one process per test) |
+| Debug | `scripts\build.bat msvc-debug` | **129 / 129 passed** |
+| Headless UI | `QT_QPA_PLATFORM=offscreen cf_ui_tests.exe` | **17 / 17 passed** |
+| Compiler warnings | MSVC `/W4 /permissive-` | 0 |
+
+### New automated tests in Phase 2 (46)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| CharacterModel | 11 | Unique, round-tripping option ids for all 18 option types; 10 distinct built-in expressions; JSON round trip (parts and image layers); unknown fields kept; **unknown option ids fall back to defaults**; wrong/newer format refused; validation (name, length, id, duplicate/clashing expression ids, layer scale/offset); expression fallback; accessory list rules; seeded randomizer is deterministic and varied |
+| CharacterRenderer | 12 | **Every value of every body, face, hair/clothing option changes the drawing** (pairwise); every accessory and every colour changes it; **all 10 expressions look different from each other**; every eye state works with every eye style; bounds stable and growing with leg length; **poses move arms, legs and head**; image layers drawn at the right place and order (pixel check), missing image → placeholder; gallery images for review; thumbnail speed |
+| CharacterLibrary | 11 | **Add/update/remove with undo/redo** back to a clean project; invalid input and no-op edits; merge of continuous edits into one undo step; sorting, search and categories; duplicate naming; **save writes files, deletes removed ones, reopen loads them**; **damaged files skipped and never deleted**; duplicate-id files; snapshot restore; **export/import across projects with images** (duplicate image reused, unique name, temp folder cleaned); tampered `.cfchar` refused without changes |
+| ProjectUndo | 4 | Metadata edits undoable and drive the unsaved flag (including undo past a save); **characters autosaved and recovered after a simulated crash**; damaged character autosave changes nothing; **Save As includes unsaved characters** and copies unreadable files unchanged |
+| CharacterStudio (UI) | 8 | Page without a project; New Character button, Edit → Undo/Redo through the window's actions, unsaved marker; **combo, colour swatch and accessory checkbox edits + undo/redo refresh the controls**; rename/category/empty name refused; category filter; expression preview linked between list and preview box; custom expression appears/undoes; Randomize and Duplicate; **image character with layers**, size spin box merges into one undo step, missing-image warning after asset removal; saved characters reappear after reopen |
+
+Changed: `MainWindow.UnbuiltWorkspacesAreHonestPlaceholders` no longer
+lists the Character Studio (it is now a working workspace).
+
+### Measured performance (Release, D: HDD)
+
+| Operation | Time |
+|---|---|
+| Create project | 422–1594 ms (HDD varies; includes loading the empty character library) |
+| Import one 256 px PNG | 1.8–2.5 ms |
+| Save | 160–919 ms |
+| Open | 54–349 ms |
+| Draw 100 character thumbnails (96×128) | 141–459 ms (1.4–4.6 ms each, warm vs cold) |
+| App start, idle working set | 48.1 MB after 6 s (Phase 1: 42.6 MB) |
+
+### Manual / end-to-end checks
+
+| Check | Result |
+|---|---|
+| Launch `CartoonForgeStudio.exe` 0.2.0, close via window | Title "CartoonForge Studio", 48.1 MB, exit code 0 |
+| Visual review: character gallery (12 random characters), all 10 expressions, Character Studio (Body tab, Hair & Clothes tab with waving pose + laughing, image character with layers) | Correct after the fixes below |
+
+### Problems found and fixed during this run
+
+1. Eyebrows were hidden under the hair fringe → fringe lines raised.
+2. Colour swatches inherited the large button padding (only 5 of 8 fitted)
+   → compact swatch style, 6 per row.
+3. "New Character" button and the Category box were clipped; the preview
+   expression box cut off "Laughing" → wider panels and combos.
+4. The build failed with `C1069` because **C: is full**; temp files now go
+   to `build\tmp` on D: (TD-013, KI-013).
+5. Headless UI tests hung: the `qoffscreen` platform plugin was not
+   deployed, so Qt showed a blocking error box. It is now copied next to the
+   test executables (KI-019).
+6. One shadowing warning (`id` parameter) fixed.
+
+### Not tested yet
+
+- Interactive file and colour dialogs (Import/Export `.cfchar`, From
+  Images picker's "Import Images…", custom colour): the code paths behind
+  them are tested through the library and picker APIs, not by clicking
+  the native dialogs.
+- Very large character libraries (> 500 characters).
+- Large SVG artwork as image layers (only PNG tested automatically).
+
+---
+
+## Previous run: 2026-12-10 — Phase 1, version 0.1.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
 Iris Xe. MSVC 14.44, Qt 6.8.3, RelWithDebInfo build. Project and test data on

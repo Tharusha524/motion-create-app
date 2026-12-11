@@ -83,14 +83,15 @@ void ProjectPropertiesDialog::accept()
         m_error->show();
         return;
     }
-    const VideoSettings video{m_width->value(), m_height->value(), m_fps->value()};
-    if (auto st = m_project.setVideoSettings(video); !st.ok()) {
+    ProjectMetadata metadata;
+    metadata.name = m_name->text();
+    metadata.description = m_description->toPlainText().trimmed();
+    metadata.video = VideoSettings{m_width->value(), m_height->value(), m_fps->value()};
+    if (auto st = m_project.setMetadata(metadata, tr("Edit project properties")); !st.ok()) {
         m_error->setText(st.error());
         m_error->show();
         return;
     }
-    m_project.setName(m_name->text());
-    m_project.setDescription(m_description->toPlainText().trimmed());
     QDialog::accept();
 }
 

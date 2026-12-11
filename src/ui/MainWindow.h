@@ -8,6 +8,7 @@ class QLabel;
 class QListWidget;
 class QStackedWidget;
 class QTimer;
+class QUndoGroup;
 
 namespace cf {
 class AppSettings;
@@ -18,6 +19,7 @@ class ProjectManager;
 namespace cf::ui {
 
 class AssetLibraryWorkspace;
+class CharacterStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
 class Workspace;
@@ -36,6 +38,8 @@ public:
     QString currentWorkspaceId() const;
     Workspace* workspace(const QString& id) const;
     void showWorkspace(const QString& id);
+
+    QUndoGroup* undoGroup() const { return m_undoGroup; }
 
     /// Opens a project, offering crash recovery if autosaved data exists.
     /// Shows errors in a message box. Returns true on success.
@@ -63,6 +67,7 @@ private:
     /// Asks to save unsaved changes. Returns false if the user cancelled.
     bool maybeSave();
     void offerRecovery(Project* project);
+    void showOpenWarnings(Project* project);
     void onCurrentProjectChanged(Project* project);
     void updateWindowTitle();
     void updateActions();
@@ -80,6 +85,8 @@ private:
     QList<Workspace*> m_workspaces;
     DashboardWorkspace* m_dashboard = nullptr;
     AssetLibraryWorkspace* m_assets = nullptr;
+    CharacterStudioWorkspace* m_characters = nullptr;
+    QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;
     QAction* m_saveAsAction = nullptr;

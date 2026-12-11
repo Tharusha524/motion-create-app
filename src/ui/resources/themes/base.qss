@@ -98,6 +98,15 @@ QPushButton:disabled, QToolButton:disabled {
     color: @textMuted;
     background: @panel;
 }
+QToolButton[swatch="true"] {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 1px;
+}
+QToolButton[swatch="true"]:hover {
+    background: @hover;
+}
 QPushButton[accent="true"] {
     background: @accent;
     color: @accentText;
