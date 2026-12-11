@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.7.2
+    VERSION 0.7.3
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -27,6 +27,13 @@ include(CfDeploy)
 add_subdirectory(src/core)
 add_subdirectory(src/ui)
 add_subdirectory(src/app)
+
+# llama.cpp (static, CPU) for the optional AI story writer: builds the
+# cf_llm helper program (TD-027). Optional.
+set(CF_LLAMA_DIR "" CACHE PATH "llama.cpp install folder (include, lib/cmake/llama) for the cf_llm helper")
+if(CF_LLAMA_DIR AND EXISTS "${CF_LLAMA_DIR}/lib/cmake/llama/llama-config.cmake")
+    add_subdirectory(src/llm)
+endif()
 
 # FFmpeg for development: copies ffmpeg.exe and its DLLs to bin/ffmpeg, where
 # the app and the tests look for it. Not how it will ship (TD-008, KI-012).

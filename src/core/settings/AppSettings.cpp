@@ -31,6 +31,8 @@ const QString recognitionModels = QStringLiteral("recognition/modelsDir");
 const QString whisperDir = QStringLiteral("recognition/whisperDir");
 const QString recognitionModel = QStringLiteral("recognition/model");
 const QString recognitionLanguage = QStringLiteral("recognition/language");
+const QString storyModels = QStringLiteral("storyWriter/modelsDir");
+const QString storyModel = QStringLiteral("storyWriter/model");
 const QString exportPrefs = QStringLiteral("export/preferences");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
@@ -228,6 +230,40 @@ void AppSettings::setRecognitionLanguage(const QString& language)
         return;
     m_settings->setValue(key::recognitionLanguage, cleaned);
     emit voiceSettingsChanged();
+}
+
+QString AppSettings::builtInStoryModelsDirectory()
+{
+    const QStorageInfo d(QStringLiteral("D:/"));
+    if (d.isValid() && d.isReady() && !d.isReadOnly())
+        return QStringLiteral("D:/CartoonForge/StoryModels");
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath(QStringLiteral("StoryModels"));
+}
+
+QString AppSettings::storyModelsDirectory() const
+{
+    const QString stored = m_settings->value(key::storyModels).toString();
+    return stored.isEmpty() ? builtInStoryModelsDirectory() : stored;
+}
+
+void AppSettings::setStoryModelsDirectory(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : normalizePath(path.trimmed());
+    if (cleaned == m_settings->value(key::storyModels).toString())
+        return;
+    m_settings->setValue(key::storyModels, cleaned);
+    emit storyWriterSettingsChanged();
+}
+
+QString AppSettings::storyModel() const { return m_settings->value(key::storyModel).toString(); }
+
+void AppSettings::setStoryModel(const QString& modelId)
+{
+    if (modelId == storyModel())
+        return;
+    m_settings->setValue(key::storyModel, modelId);
+    emit storyWriterSettingsChanged();
 }
 
 QString AppSettings::ffmpegPath() const { return m_settings->value(key::ffmpeg).toString(); }

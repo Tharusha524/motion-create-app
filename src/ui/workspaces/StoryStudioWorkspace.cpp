@@ -9,6 +9,7 @@
 #include "core/story/StoryParser.h"
 #include "ui/Icons.h"
 #include "ui/audio/VoiceService.h"
+#include "ui/dialogs/StoryWriterDialog.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -190,6 +191,13 @@ QWidget* StoryStudioWorkspace::buildStoryPanel(QWidget* parent)
     example->setToolTip(tr("Put a short example story in the editor"));
     connect(example, &QPushButton::clicked, this, &StoryStudioWorkspace::insertExample);
     buttons->addWidget(example);
+    m_aiWriter = new QPushButton(tr("AI Writer…"), panel);
+    m_aiWriter->setObjectName(QStringLiteral("AiWriterButton"));
+    m_aiWriter->setToolTip(tr("Let a language model on this computer turn your story into a script, or write a "
+                              "new one from an idea"));
+    m_aiWriter->hide();
+    connect(m_aiWriter, &QPushButton::clicked, this, &StoryStudioWorkspace::openStoryWriter);
+    buttons->addWidget(m_aiWriter);
     buttons->addStretch();
     m_make = new QPushButton(tr("Make Storyboard"), panel);
     m_make->setObjectName(QStringLiteral("MakeStoryboard"));
@@ -506,6 +514,46 @@ void StoryStudioWorkspace::setStoryText(const QString& text)
 {
     m_text->setPlainText(text);
     commitText();
+}
+
+void StoryStudioWorkspace::setStoryWriter(StoryWriterService* writer)
+{
+    m_writer = writer;
+    m_aiWriter->setVisible(writer != nullptr);
+}
+
+void StoryStudioWorkspace::openStoryWriter()
+{
+    if (!m_project || !m_writer)
+        return;
+    commitText();
+    QStringList known;
+    for (const character::Character& c : m_project->characters().characters())
+        known << c.name;
+    StoryWriterDialog dialog(*m_writer, m_project->story().text, known, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    useScript(dialog.script(), dialog.makeStoryboard());
+}
+
+bool StoryStudioWorkspace::useScript(const QString& script, bool makeBoard)
+{
+    if (!m_project || script.trimmed().isEmpty())
+        return false;
+    commitText();
+    StoryDocument doc = m_project->story();
+    doc.text = script.left(story::kMaxStoryTextLength);
+    if (doc.text != m_project->story().text) {
+        if (auto st = m_project->setStory(doc, tr("Use AI script")); !st.ok()) {
+            emit statusMessage(st.error());
+            return false;
+        }
+    }
+    refreshText();
+    if (makeBoard)
+        return makeStoryboard(true);
+    emit statusMessage(tr("Script added. Click Make Storyboard to continue."));
+    return true;
 }
 
 void StoryStudioWorkspace::insertExample()

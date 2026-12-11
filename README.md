@@ -4,11 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 7 (AI Integration) in progress — version 0.7.2.**
+> **Status: Phase 7 (AI Integration) done — version 0.7.3.**
 > Projects, the Character, Scene, Animation, Story, Audio and Production
 > studios, the asset library, settings, undo/redo, autosave and crash
-> recovery work. Offline text-to-speech voices, lip sync, subtitles and
-> speech recognition are the optional AI features so far (Phase 7).
+> recovery work. Optional offline AI features (Phase 7): text-to-speech
+> voices, lip sync, subtitles, speech recognition and an AI story writer.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -63,6 +63,8 @@ NVIDIA GPU.
   - choose who plays each character, or let it make new ones
   - Build Scenes makes ordinary, animated scenes with dialogue placeholders
     to record; building again updates them; one undo step
+  - optional **AI Writer…**: a local language model (llama.cpp, GGUF) turns
+    a free-form story into a script, or writes one from an idea
 - Audio Studio:
   - sound tracks per scene: add sounds at the playhead, drag to move, drag
     edges to trim, volume, fades, mute

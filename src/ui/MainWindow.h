@@ -29,6 +29,7 @@ class AudioStudioWorkspace;
 class StoryStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
+class StoryWriterService;
 class VoiceService;
 class Workspace;
 
@@ -100,6 +101,7 @@ private:
     AudioStudioWorkspace* m_audio = nullptr;
     StoryStudioWorkspace* m_story = nullptr;
     std::unique_ptr<VoiceService> m_voices;
+    std::unique_ptr<StoryWriterService> m_writer;
     QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;

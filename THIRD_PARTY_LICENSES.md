@@ -12,6 +12,7 @@ _Last reviewed: 2026-12-11 (Phase 7, text-to-speech). This is the dependency inv
 | miniaudio | 0.11.26 (vendored header, SHA-256 `6b376c7f…c3e0e`) | Public domain (Unlicense) or MIT-0, at the user's choice | Compiled into `cf_core` (`third_party/miniaudio`): sound decoding, playback, recording | None; licence text kept in `third_party/miniaudio/LICENSE` |
 | ONNX Runtime C API headers | 1.31.1 (`onnxruntime_c_api.h`, `onnxruntime_ep_c_api.h`, `onnxruntime_error_code.h`) | MIT | Compiled into `cf_core` (`third_party/onnxruntime`): declarations only, to call `onnxruntime.dll` when it is present (TD-024) | Keep the licence text (`third_party/onnxruntime/LICENSE`) |
 | whisper.cpp / ggml C API headers | 1.9.5 (`whisper.h`, `ggml.h`, `ggml-cpu.h`, `ggml-backend.h`, `ggml-alloc.h`) | MIT | Compiled into `cf_core` (`third_party/whisper`): declarations only, to call `whisper.dll` when it is present (TD-026) | Keep the licence text (`third_party/whisper/LICENSE`) |
+| llama.cpp / ggml | 1.1.0-dev (commit `1715275`, CPU, AVX2) | MIT | Linked statically into the optional helper `cf_llm.exe` (AI story writer, TD-027); built only when `CF_LLAMA_DIR` is set | Ship the licence text (`third_party/llama/LICENSE`) with `cf_llm.exe` |
 | Windows Speech API (SAPI 5) | part of Windows | Windows licence | `sapi.lib` / COM: the Windows voices (TD-024) | None; nothing is redistributed |
 | Microsoft Visual C++ runtime | 14.44 | Microsoft redistributable licence | Required by the executable (to be bundled by the installer) | Redistribute only the official redistributable |
 
@@ -66,6 +67,14 @@ Settings → Speech recognition with the licence from their `model.json`
 ("Not stated — check before sharing" when there is none). Used in
 development tests (optional, `CF_TEST_RECOGNITION_MODELS`): OpenAI Whisper
 small in ggml format (MIT).
+
+## Language models (not included)
+
+No language models are shipped. Models a user adds are listed in Settings
+→ AI story writer with the licence from their `model.json` or LICENSE file
+("Not stated — check before sharing" when there is none). Used in
+development tests (optional, `CF_TEST_STORY_MODEL`): Qwen3.5-4B
+Q4_K_M GGUF (Apache-2.0).
 
 ## Rules for adding anything
 

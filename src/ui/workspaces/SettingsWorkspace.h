@@ -13,6 +13,7 @@ class AppSettings;
 
 namespace cf::ui {
 
+class StoryWriterService;
 class VoiceService;
 
 /// Application preferences. Every change is applied and saved immediately.
@@ -20,8 +21,9 @@ class SettingsWorkspace : public Workspace {
     Q_OBJECT
 
 public:
-    /// voices may be null (no Voices section).
-    explicit SettingsWorkspace(AppSettings& settings, VoiceService* voices = nullptr, QWidget* parent = nullptr);
+    /// voices and writer may be null (no Voices / AI story writer section).
+    explicit SettingsWorkspace(AppSettings& settings, VoiceService* voices = nullptr, QWidget* parent = nullptr,
+                               StoryWriterService* writer = nullptr);
     void activated() override;
 
 private:

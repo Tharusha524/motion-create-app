@@ -13,7 +13,8 @@
         "CF_GTEST_ARCHIVE": "$env{CF_GTEST_ARCHIVE}",
         "CF_FFMPEG_DIR": "$env{CF_FFMPEG_DIR}",
         "CF_ONNXRUNTIME_DIR": "$env{CF_ONNXRUNTIME_DIR}",
-        "CF_WHISPER_DIR": "$env{CF_WHISPER_DIR}"
+        "CF_WHISPER_DIR": "$env{CF_WHISPER_DIR}",
+        "CF_LLAMA_DIR": "$env{CF_LLAMA_DIR}"
       },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },

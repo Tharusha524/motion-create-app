@@ -3,6 +3,7 @@
 #include "core/settings/AppSettings.h"
 #include "core/render/Ffmpeg.h"
 #include "ui/audio/RecognitionPanel.h"
+#include "ui/story/StoryWriterPanel.h"
 #include "ui/audio/VoicesPanel.h"
 #include "ui/Icons.h"
 
@@ -21,7 +22,8 @@
 
 namespace cf::ui {
 
-SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices, QWidget* parent)
+SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices, QWidget* parent,
+                                     StoryWriterService* writer)
     : Workspace(QStringLiteral("settings"), tr("Settings"), loadIcon(QStringLiteral("settings")), parent)
     , m_settings(settings)
 {
@@ -179,6 +181,8 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices
         layout->addWidget(new VoicesPanel(*voices, content));
         layout->addWidget(new RecognitionPanel(*voices, content));
     }
+    if (writer)
+        layout->addWidget(new StoryWriterPanel(*writer, content));
 
     // --- Privacy ---------------------------------------------------------
     auto* privacy = new QGroupBox(tr("Privacy"), content);

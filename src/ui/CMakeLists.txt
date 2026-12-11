@@ -19,6 +19,9 @@ add_library(cf_ui STATIC
     audio/VoicesPanel.h                     audio/VoicesPanel.cpp
     audio/RecognitionPanel.h                audio/RecognitionPanel.cpp
     dialogs/SpeakDialog.h                   dialogs/SpeakDialog.cpp
+    dialogs/StoryWriterDialog.h             dialogs/StoryWriterDialog.cpp
+    story/StoryWriterService.h              story/StoryWriterService.cpp
+    story/StoryWriterPanel.h                story/StoryWriterPanel.cpp
     scene/SceneCanvas.h                     scene/SceneCanvas.cpp
     animation/TimelineWidget.h              animation/TimelineWidget.cpp
     animation/CurveEditor.h                 animation/CurveEditor.cpp

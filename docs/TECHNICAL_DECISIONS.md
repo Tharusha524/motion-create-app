@@ -415,3 +415,40 @@ keeps it optional, like ONNX Runtime.
 **Consequences:** a damaged model with a valid-looking header can still
 close the app (KI-048). Recognition of a short line takes several seconds
 the first time (model load). whisper.dll is not shipped yet (KI-047).
+
+## TD-027 — AI story writer: a local model writes a script, the parser reads it (2026-12-11)
+
+**Decision:** The optional AI writer does not make storyboard data itself.
+A local language model (GGUF, run by llama.cpp on the CPU) writes a
+**script** in the form the rule-based parser (TD-022) already reads —
+`Scene 1: …`, `Setting: …`, `Characters: …`, `Mia (happy): …`, `Leo runs.`,
+`Narrator: …` — using only the motions, feelings and backgrounds the app
+can animate. The user sees the text appear, can stop, edit it, and only
+**Use This Script** replaces the story text (one undo step); then **Make
+Storyboard** runs as usual. Two modes: turn the user's story into a script
+(temperature 0.3, fixed seed), or write a new story from an idea
+(temperature 0.8, random seed, may use the project's characters). The
+answer is cleaned (thinking blocks, markdown, bullets, "Narration:").
+llama.cpp runs in a separate helper program, `cf_llm.exe`, linked
+statically against llama.cpp (MIT) and Qt Core, started per request with
+`QProcess`: JSON request on stdin, text streamed on stdout, progress lines
+on stderr; Stop kills the process. ChatML models that think first (Qwen 3)
+get an empty thinking block so they answer at once. Models are `*.gguf`
+files in the story models folder (or one sub-folder each, with an optional
+`model.json` or a LICENSE file for the licence); `mmproj` add-ons and
+files under 50 MB are skipped.
+
+**Why:** a script is short to write (a 4B model needs about a minute on a
+laptop CPU), easy to check and edit, and the parser stays the single,
+tested way stories become storyboards, so the AI cannot make data the app
+does not understand. A separate process means a damaged model, an
+out-of-memory model or a llama.cpp abort cannot close the editor (unlike
+whisper.dll, KI-048), and llama's ggml cannot clash with whisper.cpp's
+ggml DLLs in one process.
+
+**Consequences:** writing is slow on a CPU (about 50 s warm, 2–3 minutes
+when the model is read from disk for the first time; KI-050). Small models
+sometimes ignore a rule (a wrong feeling, "she" instead of a name); the
+parser copes and the result is shown for checking. Spoken lines can stay
+in the story's language, but actions must be English for the parser.
+

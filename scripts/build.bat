@@ -13,6 +13,8 @@ rem   CF_FFMPEG_DIR    folder with ffmpeg.exe, copied to bin\ffmpeg (optional;
 rem                    needed for MP4/GIF export and its tests)
 rem   CF_ONNXRUNTIME_DIR folder with onnxruntime.dll, copied to bin\onnxruntime
 rem                    (optional; needed for voice models and their tests)
+rem   CF_LLAMA_DIR     llama.cpp install folder (static CPU build), used to
+rem                    build the cf_llm helper (optional; AI story writer)
 rem   CF_WHISPER_DIR   folder with whisper.dll and its ggml DLLs, copied to
 rem                    bin\whisper (optional; needed for speech recognition)
 rem   CF_TEMP          folder for compiler temp files (default build\tmp, so a
@@ -29,6 +31,8 @@ if "%CF_FFMPEG_DIR%"=="" if exist "D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-l
 if "%CF_ONNXRUNTIME_DIR%"=="" if exist "D:\devtools\onnxruntime-1.31.1\bin\onnxruntime.dll" set "CF_ONNXRUNTIME_DIR=D:\devtools\onnxruntime-1.31.1\bin"
 
 if "%CF_WHISPER_DIR%"=="" if exist "D:\devtools\whisper-1.9.5\bin\whisper.dll" set "CF_WHISPER_DIR=D:\devtools\whisper-1.9.5\bin"
+
+if "%CF_LLAMA_DIR%"=="" if exist "D:\devtools\llama-1.1.0\lib\cmake\llama\llama-config.cmake" set "CF_LLAMA_DIR=D:\devtools\llama-1.1.0"
 
 if "%CF_TEMP%"=="" set "CF_TEMP=%~dp0..\build\tmp"
 if not exist "%CF_TEMP%" mkdir "%CF_TEMP%"

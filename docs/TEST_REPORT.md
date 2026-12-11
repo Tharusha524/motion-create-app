@@ -1,5 +1,50 @@
 # Test Report
 
+## Run: 2026-12-11 — Phase 7 (AI story writer), version 0.7.3
+
+Adds llama.cpp 1.1.0-dev (static, CPU, AVX2) in `cf_llm.exe` and the model
+Qwen3.5-4B Q4_K_M (GGUF, 3.0 GB, Apache-2.0) for the optional test
+(`CF_TEST_STORY_MODEL`). Machine: Intel i5-1135G7 (4 cores, 8 threads).
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`, `CF_TEST_STORY_MODEL`) | **235 / 235 passed** |
+| Release UI | `cf_ui_tests` | **72 / 72 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.7.3, close via window | Responding, exit code 0, private memory 52.8 MB |
+
+New tests (10):
+
+| Test | Covers |
+|---|---|
+| StoryWriter.CleansWhatTheModelWrote | Thinking blocks (closed, open, lone end tag), code fences, `**`, bullets, numbered lines, "Here is…" opening, "Narration:" → "Narrator:", blank lines |
+| StoryWriter.RequestsAndInputChecks | Empty / too long input refused; the prompt lists every background, the animatable verbs and the line forms; script vs idea mode (temperature, seed, project characters only for ideas) |
+| StoryWriter.ModelsAreFound | GGUF files and sub-folders; `model.json` name and licence; Apache LICENSE detected; `mmproj`, small and non-GGUF files skipped |
+| StoryWriter.JobStreamsTheScriptFromTheHelper | Fake helper: text arrives in pieces (a UTF-8 character split across two), stages loading → reading → writing, speed read; the script parses into 2 scenes, 2 cast, right backgrounds; thinking and markdown cleaned |
+| StoryWriter.JobReportsFailuresAndStops | Helper error message, helper crash, missing helper, **Stop keeps the partial text** within 5 s, destroying a running job stops the helper |
+| StoryWriter.RealModelWritesAScript | **Real Qwen3.5-4B writes a 5-scene script of the kite story; the parser finds Sam and Grandma and their actions** (optional) |
+| StoryWriterUi.WritesAScriptAndMakesTheStoryboard | Dialog: script mode, model list, Write (one at a time), status, Write Again; **Use This Script replaces the text and makes the storyboard; two undos bring the user's text back** |
+| StoryWriterUi.IdeasFailuresAndStop | Idea mode without an idea, model error shown, Stop keeps the text, closing while writing |
+| StoryWriterUi.NothingToWriteWith | No models / no helper: Write disabled with the reason |
+| StoryWriterUi.SettingsPanel | Settings → AI story writer: table, licence, Look Again finds a new model, **the model in use does not change when a new one sorts first**, choosing a model is saved; shown in Settings |
+
+### Measured (Release)
+
+| Operation | Result |
+|---|---|
+| `cf_llm --info` (vocabulary only) | 0.8 s |
+| Qwen3.5-4B, kite story → script (~225 tokens), model already in memory | 50–54 s (4.3–4.4 tokens/s; prompt reading ~18 s) |
+| Same, model read from disk first | 125–205 s (1.2–1.7 tokens/s overall) |
+| 4 vs 8 threads | No difference (memory bound) |
+
+### Problems found and fixed during this run
+
+1. The llama CMake package needs the C language enabled (`enable_language(C)`).
+2. Adding a model that sorts first silently switched the writer to it when
+   no model had been chosen; the model in use is now kept.
+3. The real-model test waited only 60 s; a cold start needs up to ~3.5
+   minutes, so it now waits 5 minutes (and no longer reads an empty result
+   on timeout).
+
 ## Run: 2026-12-11 — Phase 7 (subtitles and speech recognition), version 0.7.2
 
 Adds whisper.cpp 1.9.5 (CPU) and the model whisper-small (ggml, 190 MB)

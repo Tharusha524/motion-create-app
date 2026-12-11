@@ -19,6 +19,7 @@ class QTreeWidgetItem;
 
 namespace cf::ui {
 
+class StoryWriterService;
 class VoiceService;
 
 /// Story Studio: write a story, turn it into a storyboard, check and change
@@ -61,6 +62,13 @@ public:
 
     /// Text-to-speech for the built scenes (null = no voices).
     void setVoices(VoiceService* voices);
+    /// The AI writer (null = no AI Writer button, TD-027).
+    void setStoryWriter(StoryWriterService* writer);
+    /// Opens the AI writer; using its script replaces the story text.
+    void openStoryWriter();
+    /// Puts a script in place of the story text (one undo step) and, with
+    /// makeBoard, makes the storyboard from it.
+    bool useScript(const QString& script, bool makeBoard);
     /// Speaks the dialogue placeholders of the built scenes. With confirm,
     /// offers to make voiced lines again when no placeholder is left.
     bool makeVoices(bool confirm = true);
@@ -128,6 +136,8 @@ private:
     QPushButton* m_makeVoices = nullptr;
     QComboBox* m_narratorVoice = nullptr;
     VoiceService* m_voices = nullptr;
+    StoryWriterService* m_writer = nullptr;
+    QPushButton* m_aiWriter = nullptr;
     QLabel* m_result = nullptr;
     QPushButton* m_open = nullptr;
 };

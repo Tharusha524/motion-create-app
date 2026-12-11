@@ -91,6 +91,14 @@ public:
     QString recognitionLanguage() const;
     void setRecognitionLanguage(const QString& language);
 
+    /// AI story writer (TD-027): language models folder (prefers
+    /// D:\CartoonForge\StoryModels) and the chosen model id.
+    QString storyModelsDirectory() const;
+    void setStoryModelsDirectory(const QString& path);
+    static QString builtInStoryModelsDirectory();
+    QString storyModel() const;
+    void setStoryModel(const QString& modelId);
+
     /// Last export choices of the Production Studio (opaque to settings).
     QVariantMap exportPreferences() const;
     void setExportPreferences(const QVariantMap& preferences);
@@ -109,6 +117,7 @@ signals:
     void defaultsChanged();
     void ffmpegPathChanged(const QString& path);
     void voiceSettingsChanged();
+    void storyWriterSettingsChanged();
 
 private:
     explicit AppSettings(std::unique_ptr<QSettings> settings);

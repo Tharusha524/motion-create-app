@@ -288,7 +288,8 @@ Rules:
   replaced. These keys are optional and do not change the scene format:
   older builds ignore them. Since 0.7.2 `line` is also the clip's subtitle:
   it can be typed or transcribed for any clip, recordings included (no
-  format change).
+  format change). The AI story writer (0.7.3) only changes the story text;
+  nothing new is stored.
 
 ## Saving, autosave and recovery
 

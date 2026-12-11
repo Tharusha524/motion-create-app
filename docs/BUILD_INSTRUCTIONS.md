@@ -29,7 +29,11 @@ Tests that need FFmpeg are skipped when it is missing.
 are optional and only loaded at run time: set `CF_ONNXRUNTIME_DIR` and
 `CF_WHISPER_DIR` to have the build copy them next to the app. `build.bat`
 uses `D:\devtools\onnxruntime-1.31.1\bin` and
-`D:\devtools\whisper-1.9.5\bin` when they exist. OpenCV is not needed.
+`D:\devtools\whisper-1.9.5\bin` when they exist. **llama.cpp** (a static
+CPU build installed with `cmake --install`) is optional too: set
+`CF_LLAMA_DIR` to its install folder (`include`, `lib\cmake\llama`) to build
+the `cf_llm.exe` helper for the AI story writer (`build.bat` uses
+`D:\devtools\llama-1.1.0` when it exists). OpenCV is not needed.
 
 ## Build and test
 
@@ -50,6 +54,7 @@ set CF_TEMP=D:\tmp\cf-build                              :: optional, compiler t
 set CF_FFMPEG_DIR=C:\ffmpeg\bin                          :: optional, copied to bin\ffmpeg
 set CF_ONNXRUNTIME_DIR=C:\onnxruntime\bin               :: optional, onnxruntime.dll copied to bin\onnxruntime
 set CF_WHISPER_DIR=C:\whisper\bin                       :: optional, whisper.dll + ggml DLLs copied to bin\whisper
+set CF_LLAMA_DIR=C:\llama                                :: optional, builds the cf_llm.exe helper
 ```
 
 To also run the optional voice-model test, set `CF_TEST_VOICE_MODELS` to a
@@ -57,7 +62,8 @@ folder of voice models (one sub-folder each with `model.onnx` and
 `voice.json`) before running `cf_core_tests`; without it that test is
 skipped. Likewise `CF_TEST_RECOGNITION_MODELS` (a folder of whisper
 models; the smallest is used, and whisper.dll must be in `bin\whisper`)
-runs the real speech-recognition test.
+runs the real speech-recognition test, and `CF_TEST_STORY_MODEL` (a GGUF
+chat model; needs `cf_llm.exe`) runs the real AI-writer test.
 
 The GoogleTest archive is verified against a pinned SHA-256 in
 `tests/CMakeLists.txt`.
@@ -72,6 +78,8 @@ The GoogleTest archive is verified against a pinned SHA-256 in
 - `ffmpeg\` — FFmpeg, when `CF_FFMPEG_DIR` is set
 - `onnxruntime\` — ONNX Runtime for voice models, when `CF_ONNXRUNTIME_DIR` is set
 - `whisper\` — whisper.cpp for speech recognition, when `CF_WHISPER_DIR` is set
+- `cf_llm.exe` — the AI story writer helper, when `CF_LLAMA_DIR` is set
+- `cf_fake_llm.exe` — a stand-in for it used by the tests
 
 ## Running tests manually
 

@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.7.2. This version covers projects, the Character Studio, the
+_Version 0.7.3. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -227,8 +227,9 @@ that is still loading is silent that time and the status bar says so.
 ## Story Studio
 
 Write a story and let the app turn it into scenes. Everything works
-offline; the story is read by rules, not by an AI. The result is ordinary scenes and characters that
-you then change in the other studios.
+offline; the story is read by rules, not by an AI (an optional AI writer
+can help, see *AI Writer* below). The result is ordinary scenes and
+characters that you then change in the other studios.
 
 1. **Write** the story on the left (or click **Example**). It is saved
    with the project; **Ctrl+Z** in the text undoes typing.
@@ -278,6 +279,19 @@ that shows the words and where they go, but plays nothing. Click **Make Voices**
 **Record**: your recording replaces it at the same place. **Make Voices**
 again, when every line has a voice, offers to make them again with the
 voices chosen now; recordings are never replaced.
+
+**AI Writer.** If a language model is installed (Settings → AI story
+writer), **AI Writer…** next to **Example** opens a window where a model on
+this computer either **turns your story into a script** — the form shown
+in the table above, using only motions and feelings the app can animate —
+or **writes a new story from an idea** ("a shy robot who wants to join the
+school band"). Click **Write**: the text appears as it is written (about a
+minute for a short story; the first time the model loads it can take 2–3
+minutes). **Stop** keeps what was written so far. Read the script and edit
+it if needed, then click **Use This Script**: it replaces the story text
+(**Ctrl+Z** brings yours back) and, with *Make the storyboard right away*
+ticked, the storyboard is made from it. **Write Again** tries once more.
+Nothing is sent online.
 
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
@@ -396,6 +410,12 @@ Use it to bring your own pictures and sounds into a project.
 - **Voices:** the voice manager; see *Voices* below.
 - **Speech recognition:** models and language; see *Speech recognition*
   below.
+- **AI story writer:** the language models found (size, memory, licence),
+  the one to use and the **Models** folder (default
+  `D:\CartoonForge\StoryModels`). Put a GGUF chat model there, for example
+  `Qwen3.5-4B-Q4_K_M.gguf` (about 3 GB; it needs about 4 GB of free
+  memory), then click **Look Again**. A `model.json` (`name`, `licence`) or
+  a LICENSE file beside it gives its licence; check it before you publish.
 
 ## Voices
 
@@ -457,14 +477,16 @@ are a first draft.
 ## Privacy
 
 CartoonForge Studio works completely offline. It collects no usage data and
-never uploads your projects, stories or files. Voices and speech
-recognition run on this computer too.
+never uploads your projects, stories or files. Voices, speech recognition
+and the AI writer run on this computer too.
 
 ## Where things are stored
 
 - Projects: wherever you created them (default `D:\CartoonForge\Projects`).
 - Voice models: `D:\CartoonForge\Voices` (or the folder chosen in Settings).
 - Speech recognition models: `D:\CartoonForge\Recognition` (or the folder
+  chosen in Settings).
+- Language models (AI writer): `D:\CartoonForge\StoryModels` (or the folder
   chosen in Settings).
 - Settings: `%APPDATA%\CartoonForge\CartoonForge Studio.ini`.
 - Log file (useful when reporting problems):

@@ -1,8 +1,8 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.7.2_
+_Last updated: 2026-12-11 — version 0.7.3_
 
-## Current phase: Phase 7 — AI Integration 🚧 (text-to-speech, lip sync and subtitles done)
+## Current phase: Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
 
 | Item | Status | Notes |
 |---|---|---|
@@ -17,8 +17,8 @@ _Last updated: 2026-12-11 — version 0.7.2_
 | Timing (0.7.1) | ✅ Done | A story line longer than planned moves the rest of the scene (animation and sound) later |
 | Subtitles (0.7.2) | ✅ Done | From each clip's words: `.srt` file and/or words in the picture on export (TD-026) |
 | Speech recognition (0.7.2) | ✅ Done | Optional whisper.cpp: **Transcribe** / **Transcribe All** in the Audio Studio; Settings → Speech recognition (models, language, folders) |
-| Tests | ✅ 297/297 | Core 229, UI 68. See TEST_REPORT |
-| Next in Phase 7 | Planned | Optional local LLM story parser |
+| AI story writer (0.7.3) | ✅ Done | Optional local GGUF model (llama.cpp in the `cf_llm` helper, TD-027): Story Studio → **AI Writer…** turns a story into a script or writes one from an idea; text streams in, Stop, edit, **Use This Script** (one undo step) and Make Storyboard; Settings → AI story writer |
+| Tests | ✅ 307/307 | Core 235, UI 72. See TEST_REPORT |
 
 ## Workspaces
 
@@ -36,6 +36,6 @@ _Last updated: 2026-12-11 — version 0.7.2_
 
 ## Next
 
-1. Optional local LLM that turns free-form stories into the same storyboard
-   data as the rule-based parser (which stays the default).
-3. Later: vowel mouth shapes (KI-045).
+1. Phase 8 (Advanced): facial animation and vowel mouth shapes (KI-045),
+   parallax, lighting and shadows, smarter scene building, optional 3D
+   module.
