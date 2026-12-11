@@ -4,11 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 2 (Character Studio) — version 0.2.0.**
-> Projects, the Character Studio, the asset library, settings, undo/redo,
-> autosave and crash recovery work. The Scene, Animation, Story, Audio and
-> Production studios are planned for later phases and are shown as
-> information pages in the app.
+> **Status: Phase 3 (Scene Studio) — version 0.3.0.**
+> Projects, the Character Studio, the Scene Studio, the asset library,
+> settings, undo/redo, autosave and crash recovery work. The Animation,
+> Story, Audio and Production studios are planned for later phases and are
+> shown as information pages in the app.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -18,7 +18,8 @@ NVIDIA GPU.
 - Autosave to a separate recovery copy, plus a crash-recovery prompt on reopen
 - One-instance-per-project locking (stale locks after a crash are handled)
 - Asset Library:
-  - import PNG/JPEG/BMP/GIF/SVG/WAV/MP3/OGG/FLAC/MP4/MOV/WEBM/MKV, by dialog or drag-and-drop
+  - import PNG/JPEG/BMP/GIF/SVG/WAV/MP3/OGG/FLAC/MP4/MOV/WEBM/MKV, by dialog or drag-and-drop,
+    in the background with a progress bar and Cancel (the window stays usable)
   - duplicate detection (SHA-256) and missing-file detection with relocate
   - search, type filter, favourites, tags and rename
   - thumbnails generated in the background and cached on disk
@@ -29,7 +30,14 @@ NVIDIA GPU.
   - 10 built-in expressions plus custom ones; pose preview (rig-ready model)
   - characters from your own PNG/SVG artwork, in layers
   - library with categories, search, duplicate, delete, `.cfchar` export/import
-- Undo/redo (Ctrl+Z / Ctrl+Y) for character edits and project properties
+- Scene Studio:
+  - scenes made of characters, images and shapes on a zoomable 2D canvas
+  - move, rotate, resize, flip, opacity; arrow-key nudge; duplicate (Ctrl+D)
+  - layers: order, show/hide, lock; align to camera, fill camera
+  - drag from the Characters / Images / Shapes palette, or double-click
+  - camera frame of the video size: drag it, or set centre and zoom
+  - templates drawn in code: sunny park, night, room, beach
+- Undo/redo (Ctrl+Z / Ctrl+Y) for character and scene edits and project properties
 - Dark and light themes, Beginner/Advanced interface level, memory monitor (Advanced)
 - Keyboard shortcuts (F1 lists them)
 

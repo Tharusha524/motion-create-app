@@ -5,6 +5,7 @@
 #include "core/character/CharacterLibrary.h"
 #include "core/character/CharacterRenderer.h"
 #include "core/project/Project.h"
+#include "core/scene/SceneLibrary.h"
 #include "core/util/FileUtils.h"
 #include "ui/Icons.h"
 #include "ui/character/CharacterCanvas.h"
@@ -609,11 +610,18 @@ void CharacterStudioWorkspace::onDelete()
     if (!c)
         return;
     const QString name = c->name;
+    QString message = tr("Delete \"%1\"?\n\nYou can undo this with Edit → Undo (Ctrl+Z). The character file is "
+                         "removed from the project folder when you save.")
+                          .arg(name);
+    const QStringList scenes = m_project->scenes().scenesUsingCharacter(c->id);
+    if (!scenes.isEmpty()) {
+        message += tr("\n\nWarning: this character is used in %n scene(s): %1. It will show a red placeholder "
+                      "there.",
+                      nullptr, int(scenes.size()))
+                       .arg(scenes.join(QStringLiteral(", ")));
+    }
     const auto answer = QMessageBox::question(
-        this, tr("Delete Character"),
-        tr("Delete \"%1\"?\n\nYou can undo this with Edit → Undo (Ctrl+Z). The character file is removed from the "
-           "project folder when you save.")
-            .arg(name),
+        this, tr("Delete Character"), message,
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer != QMessageBox::Yes)
         return;

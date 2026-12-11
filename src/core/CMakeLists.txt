@@ -18,10 +18,17 @@ add_library(cf_core STATIC
     assets/AssetManager.h       assets/AssetManager.cpp
     assets/ThumbnailCache.h     assets/ThumbnailCache.cpp
     assets/AssetImageCache.h    assets/AssetImageCache.cpp
+    assets/AssetImportJob.h     assets/AssetImportJob.cpp
     character/CharacterTypes.h  character/CharacterTypes.cpp
     character/Character.h       character/Character.cpp
     character/CharacterRenderer.h character/CharacterRenderer.cpp
     character/CharacterLibrary.h character/CharacterLibrary.cpp
+    document/DocumentFileStore.h document/DocumentFileStore.cpp
+    document/DocumentCommands.h
+    scene/Scene.h               scene/Scene.cpp
+    scene/SceneRenderer.h       scene/SceneRenderer.cpp
+    scene/SceneLibrary.h        scene/SceneLibrary.cpp
+    scene/SceneTemplates.h      scene/SceneTemplates.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )

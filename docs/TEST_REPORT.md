@@ -1,6 +1,73 @@
 # Test Report
 
-## Run: 2026-12-11 — Phase 2, version 0.2.0
+## Run: 2026-12-11 — Phase 3, version 0.3.0
+
+**Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
+Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).
+
+| Run | Command | Result |
+|---|---|---|
+| Release (RelWithDebInfo) | `ctest --preset msvc-release` | **167 / 167 passed** |
+| Debug | `ctest --preset msvc-debug` (offscreen) | **165 / 165 passed** (before the 2 performance tests were added) |
+| Headless UI | `QT_QPA_PLATFORM=offscreen` | All UI tests passed (28) |
+| Desktop UI (real fonts) | `cf_ui_tests --gtest_filter=SceneStudio.*` | 11 / 11 passed, screenshots reviewed |
+| Compiler warnings | MSVC `/W4 /permissive-` | 0 (one shadowing warning found and fixed) |
+
+### New automated tests in Phase 3 (38)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| SceneModel | 6 | JSON round trip of all object kinds (pose, expression, ARGB colours, gradient); **unknown scene and object fields kept**; damaged, foreign, newer-version and unknown-kind files refused; validation limits (name, scale, coordinates, duplicate ids, 2000 objects); camera rectangle and image fitting; **every template valid at 16:9, 9:16 and 4:3, shapes only** |
+| SceneRenderer | 7 | Shape bounds follow scale/rotation; **hit test picks the topmost, skips hidden and locked**; character feet anchor, image bounds, missing items detected; **camera frame pixels** (pan, opacity); missing character drawn as a red placeholder; template and busy-scene frame times |
+| SceneLibrary | 9 | Add/update/remove **with undo/redo back to a clean project**; no-op edits are not undo steps; merged drag updates; natural name sort and unique names; invalid scenes refused; **save writes only changed files, deletes removed ones, reopen loads them**; damaged files skipped and never deleted; **autosave + recovery after a simulated crash**; **Save As includes unsaved scenes** and copies unreadable files; usage lookup for characters and assets |
+| AssetImport | 5 | prepare + commit equals the old import; duplicates discard the staged copy; bad files and cancel leave no staged files; **background job imports 4 files + 1 error + 1 duplicate with progress**; cancel; deleting a running job waits safely and leftovers are removed on reopen; **event loop keeps running during a 256 MB import** |
+| SceneStudio (UI) | 11 | Page without a project; templates menu, thumbnails, undo/redo of New Scene; **palette double-click and real drag-and-drop event place objects**; **mouse drag on the canvas = one undo step**, arrow nudges merge; **scale and rotate handles** (Shift snap); layers: order, visibility checkbox, lock blocks canvas clicks, duplicate (button and Ctrl+D), Delete key; **all property fields**, spin-box steps merge into one undo step, Fill camera, camera zoom/centre, rename, reset; **camera frame dragging**; save/reopen and missing-character warning; **background import from the Asset Library, then used in a scene**; screenshots |
+
+Changed: `MainWindow.UnbuiltWorkspacesAreHonestPlaceholders` no longer
+lists the Scene Studio. All 129 Phase 1–2 tests still pass after moving
+character storage onto the shared `DocumentFileStore`.
+
+### Measured performance (Release, D: HDD)
+
+| Operation | Result |
+|---|---|
+| Night template, one 1920×1080 camera frame | 9 ms |
+| Busy scene (park + 20 characters + 100 shapes), 1280×720 frame | **106 ms** — too slow for smooth dragging (KI-020) |
+| Import a 256 MB file in the background | 4.4 s; the UI timer kept running (216 ticks of 20 ms, longest gap 97 ms) |
+| App start, idle | Private memory 48.4 MB (Phase 2: 48.1 MB). Working set 111 MB, mostly shared Windows DLLs (shell, UI Automation); Phase 2's figure is not directly comparable |
+
+### Manual / end-to-end checks
+
+| Check | Result |
+|---|---|
+| Launch `CartoonForgeStudio.exe` 0.3.0, close via window | Title "CartoonForge Studio", exit code 0 |
+| Visual review (desktop, real fonts): Scene Studio with park scene, two characters, selection handles, layer list, properties; camera at 160 % zoom with the outside area dimmed | Correct after the fixes below |
+
+### Problems found and fixed during this run
+
+1. Layer buttons were cut off ("F…d", "B…k") → normal buttons in two rows.
+2. The canvas hint text was clipped → shorter text; details moved to tooltips.
+3. A deleted object left the layer **Delete** button acting on nothing →
+   selection is cleared and the button disabled (test added).
+4. Window-level shortcuts do not fire in headless tests → the canvas also
+   handles Ctrl+D itself (KI-026).
+5. Signals that rebuild a list from inside that list's own signal could
+   delete the item being reported → those edits are deferred or guarded.
+6. Validation used a list for duplicate-id checks (slow at 2000 objects) →
+   hash set.
+
+### Not tested yet
+
+- Native colour dialogs (shape colour, background) and the Import Files
+  dialog: the code behind them is tested through the same functions.
+- Real drag-and-drop with the mouse from the palette (the drop event itself
+  is tested; Qt's drag loop cannot run in automated tests).
+- Large SVG backgrounds and very large scenes (> 500 objects) on the canvas.
+- Importing very large video files (> 2 GB).
+
+---
+
+## Previous run: 2026-12-11 — Phase 2, version 0.2.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
 Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).

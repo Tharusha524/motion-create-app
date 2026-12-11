@@ -15,6 +15,7 @@
 #include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/DashboardWorkspace.h"
 #include "ui/workspaces/PlannedWorkspace.h"
+#include "ui/workspaces/SceneStudioWorkspace.h"
 #include "ui/workspaces/SettingsWorkspace.h"
 
 #include <QAction>
@@ -108,13 +109,9 @@ void MainWindow::buildWorkspaces()
     connect(m_characters, &CharacterStudioWorkspace::statusMessage, this,
             [this](const QString& text) { showStatus(text); });
     addWorkspace(m_characters);
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("scene"), tr("Scene Studio"), loadIcon(QStringLiteral("scene")), 3,
-        tr("Compose scenes from backgrounds, characters and objects on a 2D canvas."),
-        {tr("Move, rotate, resize, duplicate, align and change opacity of objects"),
-         tr("Layers with lock, hide and ordering"), tr("Backgrounds and props from the Asset Library"),
-         tr("Camera position and zoom"), tr("Scene templates; parallax and lighting later (Phase 8)")},
-        m_stack));
+    m_scenes = new SceneStudioWorkspace(m_stack);
+    connect(m_scenes, &SceneStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
+    addWorkspace(m_scenes);
     addWorkspace(new PlannedWorkspace(
         QStringLiteral("animation"), tr("Animation Studio"), loadIcon(QStringLiteral("animation")), 4,
         tr("Animate characters, objects and the camera on a frame-based timeline."),

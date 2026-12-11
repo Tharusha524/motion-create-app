@@ -20,6 +20,7 @@ namespace cf::ui {
 
 class AssetLibraryWorkspace;
 class CharacterStudioWorkspace;
+class SceneStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
 class Workspace;
@@ -86,6 +87,7 @@ private:
     DashboardWorkspace* m_dashboard = nullptr;
     AssetLibraryWorkspace* m_assets = nullptr;
     CharacterStudioWorkspace* m_characters = nullptr;
+    SceneStudioWorkspace* m_scenes = nullptr;
     QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;

@@ -4,6 +4,7 @@
 #include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
+#include "core/scene/SceneLibrary.h"
 #include "core/assets/ThumbnailCache.h"
 #include "core/project/ProjectDatabase.h"
 #include "core/project/ProjectFormat.h"
@@ -96,6 +97,7 @@ Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFi
     , m_db(std::move(db))
 {
     m_assets = std::make_unique<AssetManager>(m_root, *m_db);
+    AssetManager::clearStaging(m_root); // leftovers of an import interrupted by a crash
     m_thumbnails = std::make_unique<ThumbnailCache>(
         QDir(m_root).filePath(format::kCacheDir + QStringLiteral("/thumbnails")));
     m_assetImages = std::make_unique<AssetImageCache>(*m_assets);
@@ -107,13 +109,16 @@ Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFi
     m_characters = std::make_unique<character::CharacterLibrary>(
         QDir(m_root).filePath(format::kCharactersDir), *m_undo);
     m_openWarnings << m_characters->loadFromDisk();
+    m_scenes = std::make_unique<scene::SceneLibrary>(QDir(m_root).filePath(format::kScenesDir), *m_undo);
+    m_openWarnings << m_scenes->loadFromDisk();
 }
 
 Project::~Project()
 {
-    // Order matters: undo commands refer to the character library and the
-    // asset manager refers to the database.
+    // Order matters: undo commands refer to the libraries and the asset
+    // manager refers to the database.
     m_undo->clear();
+    m_scenes.reset();
     m_characters.reset();
     m_assetImages.reset();
     m_thumbnails.reset();
@@ -350,6 +355,8 @@ Status Project::save()
 {
     if (auto st = m_characters->saveToDisk(); !st.ok())
         return st;
+    if (auto st = m_scenes->saveToDisk(); !st.ok())
+        return st;
 
     ProjectManifest toWrite = m_manifest;
     toWrite.modifiedUtc = QDateTime::currentDateTimeUtc();
@@ -397,7 +404,7 @@ Result<std::unique_ptr<Project>> Project::saveCopyAs(const QString& parentDir, c
 
     const bool existed = QFileInfo(dest).isDir();
     const QStringList exclude = {format::kLockFile,     format::kDatabaseFile,       format::kAutosaveDir,
-                                 format::kCharactersDir,
+                                 format::kCharactersDir, format::kScenesDir,
                                  format::kCacheDir,     format::kBackupDir,          format::kManifestFile,
                                  format::kManifestBackupFile, QStringLiteral("project.db-journal"),
                                  QStringLiteral("project.db-wal"), QStringLiteral("project.db-shm")};
@@ -411,16 +418,23 @@ Result<std::unique_ptr<Project>> Project::saveCopyAs(const QString& parentDir, c
         return st;
     }
 
-    // Characters: the in-memory state (including unsaved edits), plus any
-    // files the library does not manage (e.g. damaged ones) unchanged.
-    const QString destCharacters = QDir(dest).filePath(format::kCharactersDir);
-    if (auto st = m_characters->writeAllTo(destCharacters); !st.ok()) {
-        cleanupFolder(dest, existed);
-        return st;
-    }
-    for (const QString& file : m_characters->unmanagedFiles()) {
-        if (!QFile::copy(file, QDir(destCharacters).filePath(QFileInfo(file).fileName())))
-            qCWarning(lcProject) << "Could not copy" << file << "to the new project";
+    // Characters and scenes: the in-memory state (including unsaved edits),
+    // plus any files the libraries do not manage (e.g. damaged ones) unchanged.
+    auto copyLibrary = [&](const QString& folder, auto& library) -> Status {
+        const QString destDir = QDir(dest).filePath(folder);
+        if (auto st = library.writeAllTo(destDir); !st.ok())
+            return st;
+        for (const QString& file : library.unmanagedFiles()) {
+            if (!QFile::copy(file, QDir(destDir).filePath(QFileInfo(file).fileName())))
+                qCWarning(lcProject) << "Could not copy" << file << "to the new project";
+        }
+        return Status::success();
+    };
+    for (auto st : {copyLibrary(format::kCharactersDir, *m_characters), copyLibrary(format::kScenesDir, *m_scenes)}) {
+        if (!st.ok()) {
+            cleanupFolder(dest, existed);
+            return st;
+        }
     }
 
     ProjectManifest copy = m_manifest;
@@ -446,6 +460,8 @@ Status Project::writeAutosave()
         return st;
     if (auto st = fs::writeFileAtomic(autosaveCharactersPath(), m_characters->snapshot()); !st.ok())
         return st;
+    if (auto st = fs::writeFileAtomic(autosaveScenesPath(), m_scenes->snapshot()); !st.ok())
+        return st;
     ProjectManifest snapshot = m_manifest;
     snapshot.modifiedUtc = QDateTime::currentDateTimeUtc();
     // The manifest is written last: its presence marks a complete autosave.
@@ -455,6 +471,11 @@ Status Project::writeAutosave()
 QString Project::autosaveCharactersPath() const
 {
     return QDir(m_root).filePath(format::kAutosaveDir + QLatin1Char('/') + format::kAutosaveCharactersFile);
+}
+
+QString Project::autosaveScenesPath() const
+{
+    return QDir(m_root).filePath(format::kAutosaveDir + QLatin1Char('/') + format::kAutosaveScenesFile);
 }
 
 bool Project::hasRecoverableAutosave() const { return QFileInfo::exists(autosaveManifestPath()); }
@@ -475,11 +496,27 @@ Status Project::recoverFromAutosave()
     if (recovered.value().id != m_manifest.id)
         return Status::failure(QStringLiteral("The autosaved data belongs to a different project and was not used."));
 
+    // Read both files before changing anything.
+    std::optional<QByteArray> characterBytes;
+    std::optional<QByteArray> sceneBytes;
     if (QFileInfo::exists(autosaveCharactersPath())) {
         auto bytes = fs::readFile(autosaveCharactersPath());
         if (!bytes.ok())
             return Status::failure(QStringLiteral("The autosaved characters could not be read: %1").arg(bytes.error()));
-        if (auto st = m_characters->restoreSnapshot(bytes.value()); !st.ok())
+        characterBytes = bytes.value();
+    }
+    if (QFileInfo::exists(autosaveScenesPath())) {
+        auto bytes = fs::readFile(autosaveScenesPath());
+        if (!bytes.ok())
+            return Status::failure(QStringLiteral("The autosaved scenes could not be read: %1").arg(bytes.error()));
+        sceneBytes = bytes.value();
+    }
+    if (characterBytes) {
+        if (auto st = m_characters->restoreSnapshot(*characterBytes); !st.ok())
+            return st;
+    }
+    if (sceneBytes) {
+        if (auto st = m_scenes->restoreSnapshot(*sceneBytes); !st.ok())
             return st;
     }
 

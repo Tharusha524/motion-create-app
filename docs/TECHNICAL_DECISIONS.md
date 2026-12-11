@@ -142,3 +142,57 @@ Tests check that every option and expression changes the image.
 `CF_TEMP`). Test executables also get the `qoffscreen` platform plugin so UI
 tests can run headless (`QT_QPA_PLATFORM=offscreen`).
 **Consequences:** Builds no longer depend on free space on C:.
+
+## TD-014 — Scenes as JSON documents; whole-scene undo (2026-12-11)
+
+**Decision:** Each scene is one `scenes/<id>.json` file, loaded into memory
+with the project, exactly like characters (TD-011). Storage and undo code
+was moved out of `CharacterLibrary` into a shared `DocumentFileStore` and
+generic `document::Add/Remove/UpdateCommand` templates that both libraries
+use. An undo command stores the whole scene before and after the edit.
+
+**Why:** One proven path for saving, autosave, recovery and Save As instead
+of a second copy. Whole-scene snapshots are simple and cannot get out of
+step; a scene with 100 objects is about 40 KB of JSON, so even 500 undo
+steps stay small. Objects keep their list position as layer order, so
+reordering is just a list move.
+
+**Alternatives:** per-object commands (smaller, but many command types and
+ordering bugs); scenes in SQLite (harder to diff, back up and merge, and a
+second persistence path).
+
+## TD-015 — Custom QPainter canvas instead of QGraphicsView (2026-12-11)
+
+**Decision:** `SceneCanvas` is a plain `QWidget` that draws the scene with
+the same `paintScene()` used for thumbnails and (later) video frames, and
+does its own hit testing with `objectAt()` and handle maths.
+
+**Why:** One drawing path for editor, thumbnails and export, so what you
+see is what renders. The scene data stays the single source of truth (no
+mirrored `QGraphicsItem` tree to keep in sync with undo). Characters are
+already procedural `QPainter` drawings. Scenes are small (tens to hundreds
+of objects), so redrawing everything is fast enough (see TEST_REPORT).
+
+**Trade-off:** no built-in spatial index or item caching; if very large
+scenes become slow, add per-object picture caching or a BSP index (KI-020).
+
+## TD-016 — Asset import split into a worker "prepare" and a main-thread "commit" (2026-12-11)
+
+**Decision:** `AssetManager::prepareImport()` (static, no database) copies
+the source file into `.cache/import/<uuid>.part` and computes SHA-256 in
+the same pass, 1 MB at a time, checking a cancel flag between chunks.
+`AssetImportJob` runs it on one low-priority `QThread` and posts each
+result to the main thread, where `commitImport()` checks for duplicates,
+renames the staged file into `imported_assets/` (same volume, instant) and
+inserts the database row. The synchronous `importFile()` is now
+`prepare` + `commit`, so both paths share the code.
+
+**Why:** The source file is read once (before: once to hash, once to
+copy), the SQLite connection stays on its thread, and the UI never waits on
+disk. A crash mid-import leaves only a `.part` file in the cache, which is
+deleted the next time the project opens.
+
+**Trade-off:** a duplicate is detected only after it has been copied (the
+copy is then deleted). Acceptable: duplicates are rare and the window
+stays responsive.
+

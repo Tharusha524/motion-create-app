@@ -1,0 +1,50 @@
+#pragma once
+
+#include "core/character/CharacterRenderer.h"
+#include "core/scene/Scene.h"
+
+#include <QImage>
+#include <QPolygonF>
+#include <QTransform>
+
+#include <functional>
+
+class QPainter;
+
+namespace cf::scene {
+
+/// What a scene needs from the project to draw itself.
+struct SceneContext {
+    QSizeF videoSize{1920, 1080};
+    /// Character by id, or nullptr if it no longer exists.
+    std::function<const character::Character*(const QString&)> characters;
+    character::ImageResolver images;
+};
+
+/// Object coordinates -> scene coordinates.
+QTransform objectTransform(const SceneObject& object);
+/// The object's area before its transform (anchor at 0,0).
+QRectF objectLocalRect(const SceneObject& object, const SceneContext& context);
+/// Outline of the object in scene coordinates.
+QPolygonF objectOutline(const SceneObject& object, const SceneContext& context);
+/// Axis-aligned bounds in scene coordinates.
+QRectF objectBounds(const SceneObject& object, const SceneContext& context);
+
+/// Topmost visible object under point (scene coordinates). Locked objects
+/// are skipped unless includeLocked. Returns its index or -1.
+int objectAt(const Scene& scene, const SceneContext& context, const QPointF& point, bool includeLocked = false);
+
+/// True if the object's character or image no longer exists.
+bool isObjectMissing(const SceneObject& object, const SceneContext& context);
+
+/// Draws one object at the painter's current transform (scene coordinates).
+void paintObject(QPainter& painter, const SceneObject& object, const SceneContext& context);
+
+/// Draws the background colour over area and every visible object.
+void paintScene(QPainter& painter, const Scene& scene, const SceneContext& context, const QRectF& area);
+
+/// Renders what the camera sees into an image of the given size. This is
+/// the frame that will be written to video (Phase 5).
+QImage renderCameraFrame(const Scene& scene, const SceneContext& context, const QSize& size);
+
+} // namespace cf::scene

@@ -24,6 +24,9 @@ class ThumbnailCache;
 namespace character {
 class CharacterLibrary;
 }
+namespace scene {
+class SceneLibrary;
+}
 
 /// Project properties that can be edited (and undone) as a unit.
 struct ProjectMetadata {
@@ -77,18 +80,21 @@ public:
     /// the saved state makes the project clean again.
     bool isDirty() const { return m_lastDirty; }
 
-    /// Undo history of everything saved with "Save" (metadata, characters).
+    /// Undo history of everything saved with "Save" (metadata, characters,
+    /// scenes).
     /// Asset imports are written immediately and are not part of it.
     QUndoStack* undoStack() const { return m_undo; }
 
     character::CharacterLibrary& characters() { return *m_characters; }
     const character::CharacterLibrary& characters() const { return *m_characters; }
+    scene::SceneLibrary& scenes() { return *m_scenes; }
+    const scene::SceneLibrary& scenes() const { return *m_scenes; }
 
     /// Problems found while opening (e.g. damaged character files that were
     /// skipped). Empty when everything loaded.
     QStringList openWarnings() const { return m_openWarnings; }
 
-    /// Writes characters and project.json atomically, keeps the previous
+    /// Writes characters, scenes and project.json atomically, keeps the previous
     /// manifest as project.json.bak, backs up project.db and clears autosave
     /// data.
     Status save();
@@ -102,7 +108,7 @@ public:
     Status writeAutosave();
     bool hasRecoverableAutosave() const;
     std::optional<QDateTime> autosaveTimestampUtc() const;
-    /// Replaces in-memory metadata and characters with the autosaved version
+    /// Replaces in-memory metadata, characters and scenes with the autosaved version
     /// (marks dirty and clears the undo history).
     Status recoverFromAutosave();
     void discardAutosave();
@@ -129,6 +135,7 @@ private:
     void applyMetadata(const ProjectMetadata& metadata);
     void pushMetadata(const ProjectMetadata& metadata, const QString& text);
     QString autosaveCharactersPath() const;
+    QString autosaveScenesPath() const;
 
     QString m_root;
     ProjectManifest m_manifest;
@@ -139,6 +146,7 @@ private:
     std::unique_ptr<AssetImageCache> m_assetImages;
     QUndoStack* m_undo = nullptr; // child QObject
     std::unique_ptr<character::CharacterLibrary> m_characters;
+    std::unique_ptr<scene::SceneLibrary> m_scenes;
     QStringList m_openWarnings;
     bool m_forcedDirty = false; ///< Set by recovery: unsaved even with an empty undo history
     bool m_lastDirty = false;

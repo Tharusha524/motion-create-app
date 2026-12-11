@@ -1,8 +1,8 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.2.0. This version covers projects, the Character Studio, the
-Asset Library and Settings. The other studios will arrive in later
-versions._
+_Version 0.3.0. This version covers projects, the Character Studio, the
+Scene Studio, the Asset Library and Settings. The other studios will arrive
+in later versions._
 
 ## The window
 
@@ -35,7 +35,7 @@ whether to save.
 ### Undo and redo
 
 **Edit → Undo** (**Ctrl+Z**) and **Redo** (**Ctrl+Y** or **Ctrl+Shift+Z**)
-work for character edits and project properties. The menu shows what will
+work for character edits, scene edits and project properties. The menu shows what will
 be undone, for example "Undo Change hair colour". Undoing everything back to
 the last save removes the `*`. Importing or removing assets cannot be undone.
 
@@ -96,13 +96,69 @@ character's images.
 Characters are saved with the project (**Ctrl+S**) and are included in
 autosave and crash recovery.
 
+## Scene Studio
+
+Put your characters into places (**Ctrl+3**).
+
+**Scenes** (left): **New Scene** opens a menu: *Blank*, or a template —
+*Sunny park*, *Night*, *Room*, *Beach*. Templates are made of simple shapes,
+so you can change every part. Their background pieces start **locked** so
+clicks reach your characters; unlock them in the layer list to edit them.
+**Duplicate** and **Delete** work on the selected scene (Delete can be
+undone). Rename a scene in *Properties* when nothing is selected.
+
+**Add things:** the *Add to scene* tabs list your **Characters**, the
+**Images** in the Asset Library, and **Shapes**. Drag one onto the canvas,
+or double-click it to put it in the middle of the camera view.
+
+**On the canvas:**
+
+| To… | Do this |
+|---|---|
+| Select | Click the object (or click it in the layer list) |
+| Move | Drag it. Hold **Shift** to move only across or only up/down. Arrow keys move 1 px, **Shift**+arrow 10 px |
+| Resize | Drag a square corner handle |
+| Rotate | Drag the round handle above the object. Hold **Shift** for 15° steps |
+| Duplicate / delete | **Ctrl+D** / **Delete** |
+| Zoom the view | Mouse wheel, the **−** / **+** buttons, or **Fit Camera** |
+| Pan the view | Hold **Space** and drag, or drag with the middle mouse button |
+| Move the camera | Drag the edge of the white camera frame |
+
+Each drag is one undo step.
+
+**The camera:** the white frame is what the finished video will show; the
+darker area around it will not be in the video. With nothing selected,
+*Properties* shows the camera's centre and zoom (200 % shows half as much,
+twice as big) and **Reset Camera**.
+
+**Layers** (right, front at the top): tick or untick to show or hide;
+**Forward** / **Back** change the order; **Lock** stops an object from
+being clicked or dragged on the canvas (you can still edit it in
+*Properties*).
+
+**Properties** of the selected object: name, position, rotation, scale,
+opacity, *Mirror horizontally*; the expression of a character; the size of
+an image or shape; shape type, colour and an optional top-to-bottom
+gradient. **Align to camera** centres the object, and **Fill** makes an
+image or shape cover the whole camera frame — handy for a background
+picture.
+
+If you delete a character or image that a scene uses, the scene shows a red
+placeholder and a warning instead. Undo the deletion (or import the image
+again) to bring it back.
+
+Scenes are saved with the project (**Ctrl+S**) and are included in
+autosave, crash recovery and Save As.
+
 ## Asset Library
 
 Use it to bring your own pictures and sounds into a project.
 
 - **Import Files…**, or drag files from File Explorer onto the page.
   Supported: PNG, JPG, BMP, GIF, SVG, WAV, MP3, OGG, FLAC, MP4, MOV, WEBM
-  and MKV.
+  and MKV. Importing runs in the background: a progress bar shows the
+  current file, you can keep working, and **Cancel** stops it (files
+  already imported stay).
 - Files are **copied** into the project folder, so the project still works if
   you move or delete the originals.
 - Importing the same file twice is detected, and it is not added again.
@@ -113,7 +169,7 @@ Use it to bring your own pictures and sounds into a project.
   icon. Tick **Missing files** to list those, then use **Relocate…** to pick
   a replacement, or import the original file again.
 - **Remove** deletes the copy inside the project. Your original file is not
-  touched. If characters use the image, you are warned first.
+  touched. If characters or scenes use the image, you are warned first.
 
 ## Settings
 

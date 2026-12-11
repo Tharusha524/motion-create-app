@@ -1,0 +1,120 @@
+#pragma once
+
+#include "core/character/Character.h"
+#include "core/util/Result.h"
+
+#include <QColor>
+#include <QDateTime>
+#include <QJsonObject>
+#include <QList>
+#include <QPointF>
+#include <QRectF>
+#include <QSizeF>
+#include <QString>
+
+namespace cf::scene {
+
+inline const QString kSceneFormatId = QStringLiteral("cartoonforge-scene");
+inline constexpr int kSceneFormatVersion = 1;
+inline constexpr int kMaxSceneNameLength = 100;
+inline constexpr int kMaxObjectsPerScene = 2000;
+inline constexpr double kMinObjectScale = 0.01;
+inline constexpr double kMaxObjectScale = 20.0;
+inline constexpr double kMaxCoordinate = 100000.0;
+inline constexpr double kMaxObjectSize = 20000.0;
+inline constexpr double kMinCameraZoom = 0.1;
+inline constexpr double kMaxCameraZoom = 10.0;
+
+enum class SceneObjectKind { Character, Image, Shape };
+enum class ShapeType { Rectangle, RoundedRect, Ellipse, Triangle };
+
+QString toString(SceneObjectKind kind);
+QString toString(ShapeType shape);
+QString displayName(ShapeType shape);
+QList<ShapeType> allShapeTypes();
+
+/// One thing placed in a scene. Every object is also a layer: the order of
+/// Scene::objects is the drawing order (first = back).
+///
+/// Coordinates are scene units = pixels of the output video when the
+/// camera zoom is 1. The anchor (position) is the feet of a character and
+/// the centre of images and shapes.
+struct SceneObject {
+    QString id; ///< UUID without braces, unique within the scene
+    QString name;
+    SceneObjectKind kind = SceneObjectKind::Shape;
+    QString refId; ///< Character id or asset id (empty for shapes)
+
+    QPointF position;
+    double rotation = 0.0; ///< Degrees, clockwise
+    double scale = 1.0;
+    bool flipped = false; ///< Mirrored horizontally
+    double opacity = 1.0;
+    bool visible = true;
+    bool locked = false;
+
+    // Character
+    QString expressionId; ///< Empty = the character's default expression
+    character::Pose pose;
+
+    // Image and shape: size before scaling
+    QSizeF size;
+
+    // Shape
+    ShapeType shape = ShapeType::Rectangle;
+    QColor fill{0x4F, 0x8C, 0xFF};
+    QColor fill2; ///< Bottom colour of a vertical gradient; invalid = solid
+
+    QJsonObject unknownFields;
+
+    friend bool operator==(const SceneObject&, const SceneObject&) = default;
+};
+
+/// What the finished video shows: a frame of the project's video size,
+/// centred on center, magnified by zoom.
+struct Camera {
+    QPointF center;
+    double zoom = 1.0;
+
+    friend bool operator==(const Camera&, const Camera&) = default;
+};
+
+struct Scene {
+    QString id;
+    QString name;
+    QColor background{0xEE, 0xF3, 0xFA};
+    Camera camera;
+    QList<SceneObject> objects; ///< Back to front
+    QDateTime createdUtc;
+    QDateTime modifiedUtc;
+    QJsonObject unknownFields;
+
+    int indexOf(const QString& objectId) const;
+    const SceneObject* object(const QString& objectId) const;
+    SceneObject* object(const QString& objectId);
+
+    QJsonObject toJson() const;
+    QByteArray toJsonBytes() const;
+    static Result<Scene> fromJson(const QJsonObject& json);
+    static Result<Scene> fromJsonBytes(const QByteArray& bytes);
+
+    friend bool operator==(const Scene&, const Scene&) = default;
+};
+
+/// New empty scene with the camera framing a video of videoSize.
+Scene makeScene(const QString& name, const QSizeF& videoSize);
+
+/// Camera frame in scene units.
+QRectF cameraRect(const Camera& camera, const QSizeF& videoSize);
+
+SceneObject makeCharacterObject(const character::Character& character, const QPointF& feet, double videoHeight);
+SceneObject makeImageObject(const QString& assetId, const QString& name, const QSizeF& imagePixels,
+                            const QPointF& center, const QSizeF& videoSize);
+SceneObject makeShapeObject(ShapeType shape, const QString& name, const QRectF& rect, const QColor& fill,
+                            const QColor& fill2 = {});
+/// Copy with a new id, a "copy" name and a small offset.
+SceneObject duplicateObject(const SceneObject& object);
+
+Status validateScene(const Scene& scene);
+
+} // namespace cf::scene

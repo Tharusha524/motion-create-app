@@ -5,6 +5,7 @@
 #include "core/util/FileUtils.h"
 #include "core/util/Logging.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -81,6 +82,24 @@ QString escapeLike(QString text)
 
 QString native(const QString& p) { return QDir::toNativeSeparators(p); }
 
+QString stagingDir(const QString& root)
+{
+    return QDir(root).filePath(format::kCacheDir + QStringLiteral("/import"));
+}
+
+Status checkImportable(const QFileInfo& src, const QString& sourcePath)
+{
+    if (!src.exists())
+        return Status::failure(QStringLiteral("File not found: \"%1\".").arg(native(sourcePath)));
+    if (!src.isFile())
+        return Status::failure(QStringLiteral("\"%1\" is not a file.").arg(native(sourcePath)));
+    if (!AssetManager::categoryForFile(src.fileName())) {
+        return Status::failure(QStringLiteral("\"%1\" has an unsupported file type. Supported types: %2.")
+                                   .arg(src.fileName(), AssetManager::supportedExtensions().join(QStringLiteral(", "))));
+    }
+    return Status::success();
+}
+
 } // namespace
 
 AssetManager::AssetManager(QString projectRoot, ProjectDatabase& database)
@@ -149,9 +168,9 @@ bool AssetManager::isMissing(const AssetRecord& record) const
     return abs.isEmpty() || !QFileInfo(abs).isFile();
 }
 
-Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCategory category) const
+Result<QString> AssetManager::destinationFor(const QString& sourceName, AssetCategory category) const
 {
-    const QFileInfo src(sourcePath);
+    const QFileInfo src(sourceName);
     const QString destDir =
         QDir(m_root).filePath(format::kImportedAssetsDir + QLatin1Char('/') + folderFor(category));
     if (auto st = fs::ensureDir(destDir); !st.ok())
@@ -165,6 +184,16 @@ Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCa
     QString candidate = QDir(destDir).filePath(base + QLatin1Char('.') + suffix);
     for (int i = 2; QFileInfo::exists(candidate); ++i)
         candidate = QDir(destDir).filePath(QStringLiteral("%1_%2.%3").arg(base).arg(i).arg(suffix));
+    return candidate;
+}
+
+Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCategory category) const
+{
+    const QFileInfo src(sourcePath);
+    auto dest = destinationFor(src.fileName(), category);
+    if (!dest.ok())
+        return dest.status();
+    const QString candidate = dest.value();
 
     if (!QFile::copy(src.absoluteFilePath(), candidate)) {
         return Status::failure(QStringLiteral("Could not copy \"%1\" into the project. Check free disk space and "
@@ -178,23 +207,97 @@ Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCa
 
 Result<ImportResult> AssetManager::importFile(const QString& sourcePath)
 {
-    const QFileInfo src(sourcePath);
-    if (!src.exists())
-        return Status::failure(QStringLiteral("File not found: \"%1\".").arg(native(sourcePath)));
-    if (!src.isFile())
-        return Status::failure(QStringLiteral("\"%1\" is not a file.").arg(native(sourcePath)));
+    auto prepared = prepareImport(m_root, sourcePath);
+    if (!prepared.ok())
+        return prepared.status();
+    return commitImport(prepared.value());
+}
 
-    const auto category = categoryForFile(src.fileName());
-    if (!category) {
-        return Status::failure(QStringLiteral("\"%1\" has an unsupported file type. Supported types: %2.")
-                                   .arg(src.fileName(), supportedExtensions().join(QStringLiteral(", "))));
+Result<PreparedImport> AssetManager::prepareImport(const QString& projectRoot, const QString& sourcePath,
+                                                   const std::atomic_bool* cancel,
+                                                   const std::function<void(qint64)>& progress)
+{
+    const QFileInfo src(sourcePath);
+    if (auto st = checkImportable(src, sourcePath); !st.ok())
+        return st;
+
+    QFile in(src.absoluteFilePath());
+    if (!in.open(QIODevice::ReadOnly))
+        return Status::failure(QStringLiteral("Could not open \"%1\": %2").arg(native(sourcePath), in.errorString()));
+
+    const QString dir = stagingDir(projectRoot);
+    if (auto st = fs::ensureDir(dir); !st.ok())
+        return st;
+    const QString staged =
+        QDir(dir).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".part"));
+    QFile out(staged);
+    if (!out.open(QIODevice::WriteOnly)) {
+        return Status::failure(QStringLiteral("Could not copy \"%1\" into the project: %2")
+                                   .arg(native(sourcePath), out.errorString()));
     }
 
-    auto hash = fs::sha256OfFile(src.absoluteFilePath());
-    if (!hash.ok())
-        return hash.status();
+    auto fail = [&](const QString& message) -> Status {
+        out.close();
+        QFile::remove(staged);
+        return Status::failure(message);
+    };
 
-    auto existing = findBySha256(hash.value());
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    QByteArray buffer;
+    constexpr qint64 kChunk = 1024 * 1024;
+    qint64 total = 0;
+    while (!in.atEnd()) {
+        if (cancel && cancel->load())
+            return fail(QStringLiteral("Import cancelled."));
+        buffer = in.read(kChunk);
+        if (buffer.isEmpty() && in.error() != QFileDevice::NoError)
+            return fail(QStringLiteral("Could not read \"%1\": %2").arg(native(sourcePath), in.errorString()));
+        hash.addData(buffer);
+        if (out.write(buffer) != buffer.size()) {
+            return fail(QStringLiteral("Could not copy \"%1\" into the project. Check free disk space and "
+                                       "permissions.")
+                            .arg(native(sourcePath)));
+        }
+        total += buffer.size();
+        if (progress)
+            progress(total);
+    }
+    if (!out.flush())
+        return fail(QStringLiteral("Could not finish copying \"%1\".").arg(native(sourcePath)));
+    out.close();
+
+    PreparedImport p;
+    p.sourcePath = src.absoluteFilePath();
+    p.stagedPath = staged;
+    p.sha256 = QString::fromLatin1(hash.result().toHex());
+    p.sizeBytes = total;
+    p.category = *categoryForFile(src.fileName());
+    return p;
+}
+
+void AssetManager::clearStaging(const QString& projectRoot)
+{
+    QDir dir(stagingDir(projectRoot));
+    if (dir.exists() && !dir.removeRecursively())
+        qCWarning(lcAssets) << "Could not remove leftover import files in" << dir.path();
+}
+
+Result<ImportResult> AssetManager::commitImport(const PreparedImport& prepared)
+{
+    struct StagedGuard {
+        QString path;
+        ~StagedGuard()
+        {
+            if (!path.isEmpty() && QFileInfo::exists(path))
+                QFile::remove(path);
+        }
+    } guard{prepared.stagedPath};
+
+    if (!QFileInfo(prepared.stagedPath).isFile())
+        return Status::failure(QStringLiteral("The imported copy of \"%1\" disappeared before it could be added.")
+                                   .arg(native(prepared.sourcePath)));
+
+    auto existing = findBySha256(prepared.sha256);
     if (!existing.ok())
         return existing.status();
 
@@ -208,7 +311,7 @@ Result<ImportResult> AssetManager::importFile(const QString& sourcePath)
                 return Status::failure(QStringLiteral("The existing asset record has an invalid path."));
             if (auto st = fs::ensureDir(QFileInfo(target).absolutePath()); !st.ok())
                 return st;
-            if (!QFile::copy(src.absoluteFilePath(), target))
+            if (!QFile::rename(prepared.stagedPath, target))
                 return Status::failure(QStringLiteral("Could not restore the missing file \"%1\".").arg(native(target)));
             result.restoredMissingFile = true;
             qCInfo(lcAssets) << "Restored missing asset file" << target;
@@ -216,18 +319,25 @@ Result<ImportResult> AssetManager::importFile(const QString& sourcePath)
         return result;
     }
 
-    auto copied = copyIntoProject(src.absoluteFilePath(), *category);
-    if (!copied.ok())
-        return copied.status();
+    auto dest = destinationFor(QFileInfo(prepared.sourcePath).fileName(), prepared.category);
+    if (!dest.ok())
+        return dest.status();
+    if (!QFile::rename(prepared.stagedPath, dest.value())) {
+        return Status::failure(QStringLiteral("Could not move \"%1\" into the project's asset folder.")
+                                   .arg(native(prepared.sourcePath)));
+    }
+    QFile moved(dest.value());
+    moved.setPermissions(moved.permissions() | QFileDevice::WriteOwner | QFileDevice::ReadOwner);
 
+    const QFileInfo src(prepared.sourcePath);
     AssetRecord record;
     record.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     record.name = src.completeBaseName().isEmpty() ? src.fileName() : src.completeBaseName();
-    record.category = *category;
-    record.relativePath = QDir(m_root).relativeFilePath(copied.value());
-    record.sha256 = hash.value();
-    record.sizeBytes = src.size();
-    record.sourcePath = src.absoluteFilePath();
+    record.category = prepared.category;
+    record.relativePath = QDir(m_root).relativeFilePath(dest.value());
+    record.sha256 = prepared.sha256;
+    record.sizeBytes = prepared.sizeBytes;
+    record.sourcePath = prepared.sourcePath;
     record.importedUtc = QDateTime::currentDateTimeUtc();
 
     QSqlQuery q(m_db.connection());
@@ -244,7 +354,7 @@ Result<ImportResult> AssetManager::importFile(const QString& sourcePath)
     q.addBindValue(QStringLiteral("")); // a null QString would bind as SQL NULL
     if (!q.exec()) {
         const QString error = dbError(q);
-        QFile::remove(copied.value());
+        QFile::remove(dest.value());
         return Status::failure(error);
     }
 

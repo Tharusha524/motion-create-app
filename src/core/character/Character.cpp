@@ -359,6 +359,43 @@ Status validateCharacter(const Character& c)
     return Status::success();
 }
 
+namespace {
+struct PoseField {
+    const char* key;
+    double Pose::*member;
+};
+const PoseField kPoseFields[] = {
+    {"headTilt", &Pose::headTilt},       {"leftShoulder", &Pose::leftShoulder}, {"leftElbow", &Pose::leftElbow},
+    {"rightShoulder", &Pose::rightShoulder}, {"rightElbow", &Pose::rightElbow}, {"leftHip", &Pose::leftHip},
+    {"leftKnee", &Pose::leftKnee},       {"rightHip", &Pose::rightHip},         {"rightKnee", &Pose::rightKnee},
+};
+} // namespace
+
+QJsonObject poseToJson(const Pose& pose)
+{
+    QJsonObject o;
+    for (const PoseField& f : kPoseFields) {
+        if (pose.*(f.member) != 0.0)
+            o[QLatin1String(f.key)] = pose.*(f.member);
+    }
+    if (!pose.bodyOffset.isNull())
+        o[QStringLiteral("bodyOffset")] = QJsonArray{pose.bodyOffset.x(), pose.bodyOffset.y()};
+    return o;
+}
+
+Pose poseFromJson(const QJsonObject& json)
+{
+    Pose pose;
+    for (const PoseField& f : kPoseFields) {
+        const double v = json.value(QLatin1String(f.key)).toDouble();
+        pose.*(f.member) = std::isfinite(v) ? std::clamp(v, -360.0, 360.0) : 0.0;
+    }
+    const QJsonArray offset = json.value(QStringLiteral("bodyOffset")).toArray();
+    if (offset.size() == 2)
+        pose.bodyOffset = QPointF(offset.at(0).toDouble(), offset.at(1).toDouble());
+    return pose;
+}
+
 const QList<QColor>& skinPalette()
 {
     static const QList<QColor> list = {QColor(0xFF, 0xE0, 0xC4), QColor(0xF2, 0xC9, 0xA0), QColor(0xE0, 0xAC, 0x7E),

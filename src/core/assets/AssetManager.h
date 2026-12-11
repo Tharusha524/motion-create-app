@@ -7,11 +7,23 @@
 #include <QString>
 #include <QVariant>
 
+#include <atomic>
+#include <functional>
 #include <optional>
 
 namespace cf {
 
 class ProjectDatabase;
+
+/// A file copied (and hashed) into the project's staging folder by
+/// AssetManager::prepareImport, waiting for commitImport.
+struct PreparedImport {
+    QString sourcePath;  ///< Absolute path of the original file
+    QString stagedPath;  ///< Temporary copy inside the project
+    QString sha256;
+    qint64 sizeBytes = 0;
+    AssetCategory category = AssetCategory::Image;
+};
 
 /// Manages the files a user imports into a project.
 ///
@@ -20,7 +32,8 @@ class ProjectDatabase;
 /// whole. Metadata lives in the project's SQLite database and is written
 /// immediately (asset operations are not part of the manual "Save").
 ///
-/// Threading: main thread only (uses the project's database connection).
+/// Threading: main thread only (uses the project's database connection),
+/// except the static prepareImport().
 class AssetManager {
 public:
     AssetManager(QString projectRoot, ProjectDatabase& database);
@@ -29,6 +42,22 @@ public:
     /// same content already exists, returns that record with duplicate=true
     /// (restoring its file first if it had gone missing).
     Result<ImportResult> importFile(const QString& sourcePath);
+
+    /// The slow half of an import: checks the file, then copies it into
+    /// <project>/.cache/import/ while hashing it (one read of the source).
+    /// Touches no database, so it is safe on a worker thread. cancel is
+    /// checked between chunks; progress gets bytes copied so far.
+    static Result<PreparedImport> prepareImport(const QString& projectRoot, const QString& sourcePath,
+                                                const std::atomic_bool* cancel = nullptr,
+                                                const std::function<void(qint64)>& progress = {});
+
+    /// The fast half (main thread): registers the staged file, or discards it
+    /// when the content is already in the library. The staged file is always
+    /// moved or removed.
+    Result<ImportResult> commitImport(const PreparedImport& prepared);
+
+    /// Removes staged files left behind by an interrupted import.
+    static void clearStaging(const QString& projectRoot);
 
     Result<QList<AssetRecord>> list(const AssetFilter& filter = {}) const;
     Result<std::optional<AssetRecord>> find(const QString& id) const;
@@ -64,6 +93,8 @@ public:
 
 private:
     Result<QString> copyIntoProject(const QString& sourcePath, AssetCategory category) const;
+    /// Free file name in imported_assets/<category>/ based on sourceName.
+    Result<QString> destinationFor(const QString& sourceName, AssetCategory category) const;
     Status updateRow(const QString& id, const QString& column, const QVariant& value);
 
     QString m_root;

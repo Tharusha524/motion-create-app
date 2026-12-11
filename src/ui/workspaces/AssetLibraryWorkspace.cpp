@@ -5,6 +5,7 @@
 #include "core/character/CharacterLibrary.h"
 #include "core/assets/ThumbnailCache.h"
 #include "core/project/Project.h"
+#include "core/scene/SceneLibrary.h"
 #include "core/settings/AppSettings.h"
 #include "core/util/FileUtils.h"
 #include "core/util/Logging.h"
@@ -28,6 +29,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -103,6 +105,7 @@ AssetLibraryWorkspace::AssetLibraryWorkspace(AppSettings& settings, QWidget* par
 
 AssetLibraryWorkspace::~AssetLibraryWorkspace()
 {
+    stopImportJob();
     ++m_generation;
     m_thumbnailPool.clear();
     m_thumbnailPool.waitForDone();
@@ -117,10 +120,12 @@ QWidget* AssetLibraryWorkspace::buildLibraryPage()
 
     auto* toolbar = new QHBoxLayout();
     auto* importButton = new QPushButton(loadIcon(QStringLiteral("import")), tr("Import Files…"), page);
+    importButton->setObjectName(QStringLiteral("ImportFilesButton"));
     importButton->setProperty("accent", true);
     importButton->setToolTip(tr("Copy images, SVG, audio or video files into this project. You can also drag "
                                 "files onto this page."));
     connect(importButton, &QPushButton::clicked, this, &AssetLibraryWorkspace::onImportClicked);
+    m_importButton = importButton;
     toolbar->addWidget(importButton);
     toolbar->addSpacing(12);
 
@@ -152,6 +157,30 @@ QWidget* AssetLibraryWorkspace::buildLibraryPage()
     m_countLabel->setObjectName(QStringLiteral("Muted"));
     toolbar->addWidget(m_countLabel);
     layout->addLayout(toolbar);
+
+    // Shown while a background import runs.
+    m_importBar = new QWidget(page);
+    m_importBar->setObjectName(QStringLiteral("ImportBar"));
+    {
+        auto* row = new QHBoxLayout(m_importBar);
+        row->setContentsMargins(0, 0, 0, 0);
+        m_importLabel = new QLabel(m_importBar);
+        m_importLabel->setObjectName(QStringLiteral("Muted"));
+        m_importLabel->setMinimumWidth(200);
+        row->addWidget(m_importLabel, 1);
+        m_importProgress = new QProgressBar(m_importBar);
+        m_importProgress->setObjectName(QStringLiteral("ImportProgress"));
+        m_importProgress->setRange(0, 100);
+        m_importProgress->setMaximumWidth(320);
+        row->addWidget(m_importProgress, 1);
+        auto* cancel = new QPushButton(tr("Cancel"), m_importBar);
+        cancel->setObjectName(QStringLiteral("CancelImportButton"));
+        cancel->setToolTip(tr("Stop importing. Files already imported stay in the library."));
+        connect(cancel, &QPushButton::clicked, this, &AssetLibraryWorkspace::cancelImport);
+        row->addWidget(cancel);
+    }
+    m_importBar->hide();
+    layout->addWidget(m_importBar);
 
     auto* splitter = new QSplitter(Qt::Horizontal, page);
     m_list = new QListWidget(splitter);
@@ -287,6 +316,7 @@ void AssetLibraryWorkspace::applyInterfaceLevel()
 
 void AssetLibraryWorkspace::setProject(Project* project)
 {
+    stopImportJob(); // the job refers to the old project's asset manager
     ++m_generation; // results of running thumbnail jobs are now ignored
     m_project = project;
     m_records.clear();
@@ -508,7 +538,12 @@ AssetLibraryWorkspace::ImportSummary AssetLibraryWorkspace::importFiles(const QS
     }
     QApplication::restoreOverrideCursor();
     reload();
+    announceImport(summary);
+    return summary;
+}
 
+void AssetLibraryWorkspace::announceImport(const ImportSummary& summary)
+{
     QStringList parts;
     if (summary.imported > 0)
         parts << tr("%n file(s) imported", nullptr, summary.imported);
@@ -520,7 +555,73 @@ AssetLibraryWorkspace::ImportSummary AssetLibraryWorkspace::importFiles(const QS
         parts << tr("%n failed", nullptr, int(summary.errors.size()));
     if (!parts.isEmpty())
         emit statusMessage(parts.join(QStringLiteral(" · ")));
-    return summary;
+}
+
+bool AssetLibraryWorkspace::startImport(const QStringList& paths)
+{
+    if (!m_project || paths.isEmpty())
+        return false;
+    if (m_importJob) {
+        emit statusMessage(tr("An import is already running. Wait for it to finish or cancel it."));
+        return false;
+    }
+    m_importJob = std::make_unique<AssetImportJob>(m_project->assets(), m_project->rootPath(), paths);
+    AssetImportJob* job = m_importJob.get();
+    const int count = job->fileCount();
+    connect(job, &AssetImportJob::progress, this, [this, count](int index, const QString& name, int percent) {
+        m_importLabel->setText(tr("Importing %1 (%2 of %3)…").arg(name).arg(index + 1).arg(count));
+        m_importProgress->setValue(percent);
+    });
+    connect(job, &AssetImportJob::fileImported, this, [this] { reload(); });
+    connect(job, &AssetImportJob::finished, this, [this](const AssetImportSummary& result) {
+        ImportSummary summary;
+        summary.errors = result.errors;
+        for (const ImportResult& r : result.results) {
+            if (r.duplicate) {
+                ++summary.duplicates;
+                if (r.restoredMissingFile)
+                    ++summary.restored;
+            } else {
+                ++summary.imported;
+            }
+        }
+        // Delete the job after this signal handler returns.
+        m_importJob.release()->deleteLater();
+        m_importBar->hide();
+        m_importButton->setEnabled(true);
+        reload();
+        announceImport(summary);
+        if (result.cancelled)
+            emit statusMessage(tr("Import cancelled. %n file(s) were added before it stopped.", nullptr,
+                                  summary.imported));
+        emit importFinished(summary);
+        if (isVisible())
+            reportImport(summary);
+    });
+    m_importLabel->setText(tr("Preparing import…"));
+    m_importProgress->setValue(0);
+    m_importBar->show();
+    m_importButton->setEnabled(false);
+    job->start();
+    return true;
+}
+
+void AssetLibraryWorkspace::cancelImport()
+{
+    if (m_importJob) {
+        m_importJob->cancel();
+        m_importLabel->setText(tr("Cancelling…"));
+    }
+}
+
+void AssetLibraryWorkspace::stopImportJob()
+{
+    if (!m_importJob)
+        return;
+    m_importJob->disconnect(this);
+    m_importJob.reset(); // cancels and waits for the worker
+    m_importBar->hide();
+    m_importButton->setEnabled(true);
 }
 
 void AssetLibraryWorkspace::reportImport(const ImportSummary& summary)
@@ -542,7 +643,7 @@ void AssetLibraryWorkspace::onImportClicked()
     const QStringList files =
         QFileDialog::getOpenFileNames(this, tr("Import Files"), QString(), AssetManager::fileDialogFilter());
     if (!files.isEmpty())
-        reportImport(importFiles(files));
+        startImport(files);
 }
 
 void AssetLibraryWorkspace::onRemoveClicked()
@@ -559,6 +660,12 @@ void AssetLibraryWorkspace::onRemoveClicked()
                       "instead. Removing an asset cannot be undone.",
                       nullptr, int(users.size()))
                        .arg(users.join(QStringLiteral(", ")));
+    }
+    const QStringList scenes = m_project->scenes().scenesUsingAsset(record->id);
+    if (!scenes.isEmpty()) {
+        message += tr("\n\nWarning: this image is used in %n scene(s): %1. It will show a placeholder there.",
+                      nullptr, int(scenes.size()))
+                       .arg(scenes.join(QStringLiteral(", ")));
     }
     const auto answer =
         QMessageBox::question(this, tr("Remove Asset"), message, QMessageBox::Yes | QMessageBox::Cancel,
@@ -619,7 +726,7 @@ void AssetLibraryWorkspace::dropEvent(QDropEvent* event)
     if (files.isEmpty())
         return;
     event->acceptProposedAction();
-    reportImport(importFiles(files));
+    startImport(files);
 }
 
 int AssetLibraryWorkspace::visibleAssetCount() const { return m_list->count(); }

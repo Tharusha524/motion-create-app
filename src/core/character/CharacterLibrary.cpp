@@ -1,6 +1,7 @@
 #include "core/character/CharacterLibrary.h"
 
 #include "core/assets/AssetManager.h"
+#include "core/document/DocumentCommands.h"
 #include "core/util/FileUtils.h"
 #include "core/util/Logging.h"
 
@@ -10,7 +11,6 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QUndoCommand>
 #include <QUndoStack>
 #include <QUuid>
 
@@ -26,68 +26,6 @@ constexpr int kUpdateCommandIdBase = 0x43480000; // "CH"
 
 QString native(const QString& p) { return QDir::toNativeSeparators(p); }
 
-class AddCharacterCommand : public QUndoCommand {
-public:
-    AddCharacterCommand(CharacterLibrary& lib, Character c, const QString& text)
-        : m_lib(lib)
-        , m_character(std::move(c))
-    {
-        setText(text);
-    }
-    void redo() override { m_lib.insertRaw(m_character); }
-    void undo() override { m_lib.removeRaw(m_character.id); }
-
-private:
-    CharacterLibrary& m_lib;
-    Character m_character;
-};
-
-class RemoveCharacterCommand : public QUndoCommand {
-public:
-    RemoveCharacterCommand(CharacterLibrary& lib, Character c)
-        : m_lib(lib)
-        , m_character(std::move(c))
-    {
-        setText(QStringLiteral("Delete \"%1\"").arg(m_character.name));
-    }
-    void redo() override { m_lib.removeRaw(m_character.id); }
-    void undo() override { m_lib.insertRaw(m_character); }
-
-private:
-    CharacterLibrary& m_lib;
-    Character m_character;
-};
-
-class UpdateCharacterCommand : public QUndoCommand {
-public:
-    UpdateCharacterCommand(CharacterLibrary& lib, Character before, Character after, const QString& text,
-                           int mergeKey)
-        : m_lib(lib)
-        , m_before(std::move(before))
-        , m_after(std::move(after))
-        , m_mergeKey(mergeKey)
-    {
-        setText(text);
-    }
-    void redo() override { m_lib.replaceRaw(m_after); }
-    void undo() override { m_lib.replaceRaw(m_before); }
-    int id() const override { return m_mergeKey < 0 ? -1 : kUpdateCommandIdBase + m_mergeKey; }
-    bool mergeWith(const QUndoCommand* other) override
-    {
-        const auto* o = static_cast<const UpdateCharacterCommand*>(other);
-        if (o->m_after.id != m_after.id)
-            return false;
-        m_after = o->m_after;
-        return true;
-    }
-
-private:
-    CharacterLibrary& m_lib;
-    Character m_before;
-    Character m_after;
-    int m_mergeKey;
-};
-
 bool sameIgnoringTime(Character a, Character b)
 {
     a.modifiedUtc = b.modifiedUtc;
@@ -98,7 +36,7 @@ bool sameIgnoringTime(Character a, Character b)
 
 CharacterLibrary::CharacterLibrary(QString charactersDir, QUndoStack& undoStack, QObject* parent)
     : QObject(parent)
-    , m_dir(std::move(charactersDir))
+    , m_store(std::move(charactersDir), kMaxCharacterFileBytes)
     , m_undo(undoStack)
 {
 }
@@ -107,35 +45,29 @@ QStringList CharacterLibrary::loadFromDisk()
 {
     QStringList warnings;
     m_characters.clear();
-    m_savedBytes.clear();
-    m_paths.clear();
+    m_store.clearTracking();
 
-    const QDir dir(m_dir);
-    const QStringList files = dir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
-    for (const QString& fileName : files) {
-        const QString path = dir.filePath(fileName);
-        auto bytes = fs::readFile(path, kMaxCharacterFileBytes);
-        if (!bytes.ok()) {
+    for (const DocumentFileStore::FileEntry& file : m_store.readAll()) {
+        if (!file.error.isEmpty()) {
             warnings << QStringLiteral("characters/%1 could not be read (%2). It was skipped and left unchanged.")
-                            .arg(fileName, bytes.error());
+                            .arg(file.fileName, file.error);
             continue;
         }
-        auto parsed = Character::fromJsonBytes(bytes.value());
+        auto parsed = Character::fromJsonBytes(file.bytes);
         if (!parsed.ok()) {
             warnings << QStringLiteral("characters/%1 was skipped: %2 The file was left unchanged.")
-                            .arg(fileName, parsed.error());
+                            .arg(file.fileName, parsed.error());
             continue;
         }
         const Character& c = parsed.value();
-        if (m_paths.contains(c.id)) {
+        if (m_store.isTracked(c.id)) {
             warnings << QStringLiteral("characters/%1 was skipped because another file already has the same "
                                        "character id.")
-                            .arg(fileName);
+                            .arg(file.fileName);
             continue;
         }
         m_characters << c;
-        m_paths.insert(c.id, path);
-        m_savedBytes.insert(c.id, c.toJsonBytes());
+        m_store.track(c.id, file.path, c.toJsonBytes());
     }
     sortCharacters();
     for (const QString& w : warnings)
@@ -236,7 +168,7 @@ Result<QString> CharacterLibrary::add(const Character& character, const QString&
         return st;
 
     const QString text = undoText.isEmpty() ? QStringLiteral("Add \"%1\"").arg(c.name) : undoText;
-    m_undo.push(new AddCharacterCommand(*this, c, text));
+    m_undo.push(new document::AddCommand<CharacterLibrary, Character>(*this, c, text));
     return c.id;
 }
 
@@ -253,7 +185,8 @@ Status CharacterLibrary::update(const Character& character, const QString& undoT
     if (sameIgnoringTime(c, *existing))
         return Status::success();
     c.modifiedUtc = QDateTime::currentDateTimeUtc();
-    m_undo.push(new UpdateCharacterCommand(*this, *existing, c, undoText, mergeKey));
+    m_undo.push(new document::UpdateCommand<CharacterLibrary, Character>(*this, *existing, c, undoText,
+                                                                        kUpdateCommandIdBase, mergeKey));
     return Status::success();
 }
 
@@ -262,7 +195,8 @@ Status CharacterLibrary::remove(const QString& id)
     const Character* existing = find(id);
     if (!existing)
         return Status::failure(QStringLiteral("The character no longer exists."));
-    m_undo.push(new RemoveCharacterCommand(*this, *existing));
+    m_undo.push(new document::RemoveCommand<CharacterLibrary, Character>(
+        *this, *existing, QStringLiteral("Delete \"%1\"").arg(existing->name)));
     return Status::success();
 }
 
@@ -308,62 +242,19 @@ void CharacterLibrary::replaceRaw(const Character& character)
     emit characterChanged(character.id);
 }
 
-Status CharacterLibrary::saveToDisk()
+QList<DocumentFileStore::Document> CharacterLibrary::documents() const
 {
-    if (auto st = fs::ensureDir(m_dir); !st.ok())
-        return st;
-
-    for (const Character& c : m_characters) {
-        const QByteArray bytes = c.toJsonBytes();
-        if (m_savedBytes.value(c.id) == bytes)
-            continue;
-        const QString path = m_paths.value(c.id, QDir(m_dir).filePath(c.id + QStringLiteral(".json")));
-        if (auto st = fs::writeFileAtomic(path, bytes); !st.ok())
-            return Status::failure(QStringLiteral("Character \"%1\" could not be saved: %2").arg(c.name, st.error()));
-        m_savedBytes.insert(c.id, bytes);
-        m_paths.insert(c.id, path);
-    }
-
-    const QStringList onDisk = m_savedBytes.keys();
-    for (const QString& id : onDisk) {
-        if (contains(id))
-            continue;
-        const QString path = m_paths.value(id);
-        if (!path.isEmpty() && QFileInfo::exists(path) && !QFile::remove(path)) {
-            return Status::failure(
-                QStringLiteral("The file of a deleted character could not be removed: %1").arg(native(path)));
-        }
-        m_savedBytes.remove(id);
-        m_paths.remove(id);
-    }
-    return Status::success();
-}
-
-Status CharacterLibrary::writeAllTo(const QString& dir) const
-{
-    if (auto st = fs::ensureDir(dir); !st.ok())
-        return st;
-    for (const Character& c : m_characters) {
-        if (auto st = fs::writeFileAtomic(QDir(dir).filePath(c.id + QStringLiteral(".json")), c.toJsonBytes());
-            !st.ok())
-            return st;
-    }
-    return Status::success();
-}
-
-QStringList CharacterLibrary::unmanagedFiles() const
-{
-    QStringList managed;
-    for (const QString& p : m_paths)
-        managed << QFileInfo(p).fileName();
-    QStringList out;
-    const QDir dir(m_dir);
-    for (const QString& name : dir.entryList(QDir::Files, QDir::Name)) {
-        if (!managed.contains(name, Qt::CaseInsensitive))
-            out << dir.filePath(name);
-    }
+    QList<DocumentFileStore::Document> out;
+    for (const Character& c : m_characters)
+        out << DocumentFileStore::Document{c.id, c.toJsonBytes(), c.name};
     return out;
 }
+
+Status CharacterLibrary::saveToDisk() { return m_store.save(documents(), QStringLiteral("Character")); }
+
+Status CharacterLibrary::writeAllTo(const QString& dir) const { return DocumentFileStore::writeAll(dir, documents()); }
+
+QStringList CharacterLibrary::unmanagedFiles() const { return m_store.untrackedFiles(); }
 
 QByteArray CharacterLibrary::snapshot() const
 {
@@ -495,7 +386,7 @@ Result<QString> CharacterLibrary::importCharacter(const QString& filePath, Asset
 
     // Import images through a temporary folder inside the project.
     QHash<QString, QString> idMap;
-    const QString tempDir = QDir(QFileInfo(m_dir).absolutePath())
+    const QString tempDir = QDir(QFileInfo(m_store.directory()).absolutePath())
                                 .filePath(QStringLiteral(".cache/import-") +
                                           QUuid::createUuid().toString(QUuid::Id128).left(8));
     if (auto st = fs::ensureDir(tempDir); !st.ok())

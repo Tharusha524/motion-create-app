@@ -56,9 +56,12 @@ set CF_SCREENSHOT_DIR=D:\shots & build\msvc-release\bin\cf_ui_tests.exe
 ```
 
 `CF_SCREENSHOT_DIR` makes the UI tests save screenshots of the main screens
-for visual review. The UI tests create windows but never show them. They
-were run in a normal desktop session; on a headless machine set
-`QT_QPA_PLATFORM=offscreen` (verified in Phase 2; the build copies the `qoffscreen` plugin next to the test executables).
+for visual review. Most UI tests never show a window; the Scene Studio tests
+show it briefly because mouse dragging needs a laid-out canvas. On a
+headless machine set `QT_QPA_PLATFORM=offscreen` (the build copies the
+`qoffscreen` plugin next to the test executables). Offscreen screenshots
+have no fonts (text shows as boxes); take review screenshots in a normal
+desktop session.
 
 Test data is written to `build\<preset>\tests\tmp`, not `%TEMP%`.
 
@@ -68,7 +71,7 @@ Test data is written to `build\<preset>\tests\tmp`, not `%TEMP%`.
 CMakeLists.txt, CMakePresets.json
 cmake/            build helpers (Qt deployment)
 scripts/          build.bat
-src/core/         cf_core: projects, database, assets, settings (no widgets)
+src/core/         cf_core: projects, database, assets, characters, scenes, settings (no widgets)
 src/ui/           cf_ui: main window, workspaces, dialogs, theme, resources
 src/app/          main.cpp → CartoonForgeStudio.exe
 tests/            GoogleTest suites (core + ui)

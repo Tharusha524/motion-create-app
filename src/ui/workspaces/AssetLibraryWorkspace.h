@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/assets/AssetRecord.h"
+#include "core/assets/AssetImportJob.h"
 #include "ui/workspaces/Workspace.h"
 
 #include <QHash>
 #include <QPointer>
 #include <QThreadPool>
 
+#include <memory>
 #include <optional>
 
 class QCheckBox;
@@ -15,6 +17,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
+class QProgressBar;
 class QPushButton;
 class QStackedWidget;
 
@@ -46,9 +49,16 @@ public:
     void setProject(Project* project) override;
     void activated() override;
 
-    /// Imports files into the open project and refreshes the view. Does not
-    /// show dialogs (callers decide how to report errors).
+    /// Imports files into the open project and refreshes the view, blocking
+    /// until done. Does not show dialogs. Used by tests and small imports.
     ImportSummary importFiles(const QStringList& paths);
+
+    /// Imports files on a background thread with a progress bar and Cancel
+    /// button; the window stays usable. Returns false if an import is
+    /// already running. importFinished() is emitted at the end.
+    bool startImport(const QStringList& paths);
+    bool isImporting() const { return m_importJob != nullptr; }
+    void cancelImport();
 
     int visibleAssetCount() const;
     /// Waits for pending thumbnail jobs (used by tests).
@@ -56,6 +66,7 @@ public:
 
 signals:
     void statusMessage(const QString& text);
+    void importFinished(const cf::ui::AssetLibraryWorkspace::ImportSummary& summary);
 
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -69,6 +80,8 @@ private:
     void applyInterfaceLevel();
     void requestThumbnail(const AssetRecord& record);
     void reportImport(const ImportSummary& summary);
+    void announceImport(const ImportSummary& summary);
+    void stopImportJob();
     std::optional<AssetRecord> selectedRecord() const;
     QIcon placeholderIcon(const AssetRecord& record) const;
 
@@ -98,6 +111,12 @@ private:
     QPushButton* m_relocate = nullptr;
     QPushButton* m_reveal = nullptr;
     QPushButton* m_remove = nullptr;
+
+    QWidget* m_importBar = nullptr;
+    QLabel* m_importLabel = nullptr;
+    QProgressBar* m_importProgress = nullptr;
+    QPushButton* m_importButton = nullptr;
+    std::unique_ptr<AssetImportJob> m_importJob;
 
     QHash<QString, AssetRecord> m_records;
     QHash<QString, QListWidgetItem*> m_items;

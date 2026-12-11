@@ -30,7 +30,8 @@
             │  rigs)       │  FFmpeg out)  │  parser)      │
             └──────────────┴───────────────┴───────────────┘
             ┌──────────────────────────────────────────────┐
-  cf_core   │ project/  assets/  settings/  system/  util/ │  Qt Core/Gui/Sql
+  cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
+            │ settings/ system/ util/                      │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   plugins   │ AI plugin interfaces (Phase 7), loaded only  │  optional
@@ -49,6 +50,8 @@ include any `QtWidgets` header.
 | `project/` | Project format, lifecycle and recovery | `ProjectManifest`, `ProjectDatabase`, `Project`, `ProjectManager`, `AutosaveService` |
 | `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache`, `AssetImageCache` (decoded images for drawing, LRU, ≤ 256 MB) |
 | `character/` | Character model, drawing and library | `Character`, `CharacterDesign`, `Expression`, `Pose`, `CharacterLibrary` (undoable edits, save, snapshot, `.cfchar`), `paintCharacter()` / `renderCharacter()` |
+| `document/` | Shared storage for "one JSON file per document" libraries | `DocumentFileStore` (read all, save only changed files, delete removed ones, never touch unreadable files), `document::Add/Remove/UpdateCommand<Library, Doc>` |
+| `scene/` | Scene model, drawing, library and templates | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()`, `makeSceneFromTemplate()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -66,15 +69,17 @@ operation continues. Exceptions are not used for control flow.
   Before destroying it, it emits `projectAboutToClose`, and every workspace
   drops its pointer.
 - `Project` owns its `QLockFile`, `ProjectDatabase`, `AssetManager`,
-  `ThumbnailCache`, `AssetImageCache`, `QUndoStack` and `CharacterLibrary`,
-  and destroys them in dependency order (the undo stack is cleared before
-  the library its commands point to).
+  `ThumbnailCache`, `AssetImageCache`, `QUndoStack`, `CharacterLibrary` and
+  `SceneLibrary`, and destroys them in dependency order (the undo stack is
+  cleared before the libraries its commands point to).
+- An `AssetImportJob` refers to the project's `AssetManager`; the Asset
+  Library deletes the job (cancel + wait) before it lets go of the project.
 
 ### Undo and dirty state (TD-011)
 
 Every change that is written by **Save** goes through the project's
-`QUndoStack` as a `QUndoCommand` (`ProjectMetadataCommand`,
-`Add/Remove/UpdateCharacterCommand`). Commands store whole before/after
+`QUndoStack` as a `QUndoCommand` (`ProjectMetadataCommand` and the generic
+`document::Add/Remove/UpdateCommand` used by characters and scenes). Commands store whole before/after
 values, which keeps them simple and correct; continuous edits (spin boxes)
 merge into one step with a merge key. "Unsaved changes" is
 `!undoStack.isClean() || recoveredFromAutosave`. `MainWindow` puts the
@@ -94,6 +99,19 @@ model. Image-based characters draw `ImageLayer`s through an
   or replace a project. Therefore `closeProject()` always discards autosave
   data. Destroying the manager without closing (a crash path) keeps it.
 
+### Scenes (TD-014, TD-015)
+
+A scene is a list of objects drawn back to front (the list order *is* the
+layer order) plus a background colour and a camera. Scene units are pixels
+of the output video at camera zoom 1. Each object has a position (the feet
+of a character, the centre of images and shapes), rotation, uniform scale,
+mirror flag, opacity, visible and locked flags. The transform is always
+translate → rotate → scale, so hit testing and drawing share
+`objectTransform()`. `SceneContext` supplies the video size and callbacks
+that look up characters and decoded images, so `cf_core` never depends on
+the UI. An edit replaces the whole scene in one undo command; dragging on
+the canvas previews locally and pushes one command on mouse release.
+
 ## Threading
 
 | Work | Thread | Notes |
@@ -101,7 +119,9 @@ model. Image-based characters draw `ImageLayer`s through an
 | UI, project and database access | Main | A SQLite connection belongs to the thread that opened it |
 | Thumbnail decoding | `QThreadPool`, max 2 threads | The job receives copies of paths and never touches `Project`; results are discarded if a generation counter changed (project closed or list reloaded) |
 | Autosave | Main (timer) | Writes one small JSON file |
-| Asset import (hash + copy) | Main | See KNOWN_ISSUES KI-001; moves to a worker in Phase 3 |
+| Asset import: copy + SHA-256 | One `QThread` per import job, low priority | `AssetManager::prepareImport()` is static and touches no database; it copies into `.cache/import/` in 1 MB chunks and checks the cancel flag between chunks (TD-016) |
+| Asset import: register | Main (queued call per file) | `commitImport()` does the duplicate check, moves the staged file into `imported_assets/` and inserts the database row |
+| Palette and scene thumbnails | Image palette: `QThreadPool` (1 thread); scene list: main | Scene thumbnails are 96×54 `renderCameraFrame()` images cached per modification time |
 | Rendering/export (Phase 5) | Separate worker, low priority | The UI must stay usable while rendering |
 
 ## UI structure
@@ -113,7 +133,8 @@ model. Image-based characters draw `ImageLayer`s through an
 |---|---|---|
 | Dashboard | `DashboardWorkspace` | Working |
 | Character Studio | `CharacterStudioWorkspace` (+ `CharacterCanvas`, `CharacterEditorPanel`, `ColorSwatchRow`, `ExpressionEditorDialog`, `AssetPickerDialog`) | Working. The editor panel never edits directly: it emits `editRequested(after, undoText, mergeKey)` and the workspace applies it through the library, then refreshes from the library's signals, so Undo/Redo and the UI cannot get out of step. |
-| Scene / Animation / Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
+| Scene Studio | `SceneStudioWorkspace` (+ `SceneCanvas`) | Working. The canvas never edits the project: it emits `objectEdited` / `cameraEdited` / `itemDropped`, and the workspace applies them through `SceneLibrary`, then refreshes from the library's signals. |
+| Animation / Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
 | Settings | `SettingsWorkspace` | Working |
 
@@ -129,7 +150,7 @@ unresolved.
 
 ## Planned extension points
 
-- **Document model (Phase 2–4):** characters (done), scenes and timelines
+- **Document model (Phase 2–4):** characters and scenes (done), timelines
   stored as JSON documents under their folders, loaded into memory while
   open, and edited through the project's `QUndoStack`, which also drives
   dirty state; each document type adds itself to the autosave snapshot.

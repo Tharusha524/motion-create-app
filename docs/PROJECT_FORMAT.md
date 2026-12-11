@@ -14,11 +14,14 @@ A project is a folder:
 ├── .cartoonforge.lock    held while the project is open
 ├── .autosave/            recovery snapshot of unsaved changes
 │   ├── characters.json   all characters (snapshot)
+│   ├── scenes.json       all scenes (snapshot)
 │   └── project.json      manifest (written last: marks a complete autosave)
 ├── .backup/project.db.bak database copy made on each save
 ├── .cache/thumbnails/    regenerable preview images
-├── characters/<id>.json one file per character (format 1, see below)
-├── scenes/  backgrounds/  animations/  audio/  renders/
+├── .cache/import/        files being imported (deleted when the project opens)
+├── characters/<id>.json  one file per character (format 1, see below)
+├── scenes/<id>.json      one file per scene (scene format 1, see below)
+├── backgrounds/  animations/  audio/  renders/
 └── imported_assets/
     ├── images/  vector/  audio/  video/
 ```
@@ -142,20 +145,68 @@ against its SHA-256 before anything changes, added to the Asset Library
 (duplicates reused), and the character gets a new id and, if needed, a
 unique name.
 
+## scenes/<id>.json (scene format 1)
+
+```jsonc
+{
+  "format": "cartoonforge-scene",
+  "formatVersion": 1,
+  "id": "3b0c…",                     // UUID, also the file name
+  "name": "Park walk",               // 1–100 characters
+  "background": "#eef3fa",
+  "camera": { "center": [640, 360], "zoom": 1.0 },   // zoom 0.1–10
+  "createdUtc": "2026-12-11T10:00:00.000Z",
+  "modifiedUtc": "2026-12-11T10:05:00.000Z",
+  "objects": [                       // back to front = layer order
+    { "id": "…", "name": "Mia", "kind": "character", "ref": "<character id>",
+      "position": [480, 640], "rotation": 0, "scale": 0.99, "flipped": false,
+      "opacity": 1, "visible": true, "locked": false,
+      "expression": "happy",         // optional; empty = character's default
+      "pose": { "rightShoulder": 90, "bodyOffset": [0, 0] } },   // optional, non-zero joints only
+    { "id": "…", "name": "Tree", "kind": "image", "ref": "<asset id>",
+      "position": [900, 360], "rotation": 0, "scale": 1, "size": [300, 500], … },
+    { "id": "…", "name": "Sky", "kind": "shape", "shape": "rectangle",
+      "fill": "#ff7ec8f8", "fill2": "#ffd6f0ff",   // ARGB; fill2 = optional bottom colour of a vertical gradient
+      "position": [640, 220], "size": [1536, 648], … }
+  ]
+}
+```
+
+Rules:
+
+- Units are pixels of the output video at camera zoom 1; y grows downward.
+  The camera shows a `video width / zoom` × `video height / zoom` rectangle
+  centred on `camera.center`.
+- `position` is the feet of a character and the centre of an image or
+  shape. Drawing order: translate to `position`, rotate by `rotation`
+  degrees (clockwise), scale by `scale` (mirrored horizontally if
+  `flipped`).
+- Shapes: `rectangle`, `rounded-rect`, `ellipse`, `triangle`. Images and
+  shapes need a `size` (> 0, ≤ 20000); characters do not.
+- Limits: 2000 objects, scale 0.01–20, coordinates within ±100000. Object
+  ids must be unique within the scene. A file that breaks a limit is skipped
+  with a warning (and kept unchanged), like a damaged file.
+- An object whose character or asset no longer exists is kept and drawn as a
+  red placeholder, so restoring the item brings it back.
+- Unknown fields (scene and object level) are preserved. A newer
+  `formatVersion` is refused for that file only.
+
 ## Saving, autosave and recovery
 
 | Event | What happens |
 |---|---|
-| Save | Changed characters written to `characters/`, deleted ones removed; `project.json` → `project.json.bak`; new `project.json` written atomically; `project.db` copied to `.backup/` with `VACUUM INTO`; `.autosave/` deleted |
-| Autosave timer (default 2 min, only when unsaved changes exist) | Snapshot written to `.autosave/characters.json`, then `.autosave/project.json` |
+| Save | Changed characters and scenes written to `characters/` and `scenes/`, deleted ones removed; `project.json` → `project.json.bak`; new `project.json` written atomically; `project.db` copied to `.backup/` with `VACUUM INTO`; `.autosave/` deleted |
+| Autosave timer (default 2 min, only when unsaved changes exist) | Snapshots written to `.autosave/characters.json` and `.autosave/scenes.json`, then `.autosave/project.json` |
 | Close / open another project | The user has chosen Save or Don't Save; `.autosave/` is deleted |
 | Crash | `.autosave/` remains → next open offers **Recover** or **Discard** |
-| Save As | Folder copied (excluding lock, autosave, backup, cache, WAL files and `characters/`), in-memory characters written (including unsaved edits), unreadable character files copied unchanged, database copied with `VACUUM INTO`, new id and name written, copy opened |
+| Save As | Folder copied (excluding lock, autosave, backup, cache, WAL files, `characters/` and `scenes/`), in-memory characters and scenes written (including unsaved edits), unreadable character and scene files copied unchanged, database copied with `VACUUM INTO`, new id and name written, copy opened |
 
 "Unsaved changes" means the undo history is not at the saved point (or a
 recovery was just applied). Undoing back to the saved state makes the
 project clean again. Asset imports are written immediately and are not part
-of undo (TD-006).
+of undo (TD-006). An import first copies the file to `.cache/import/` and
+then moves it into `imported_assets/` when it is registered; leftovers of an
+interrupted import are deleted the next time the project opens.
 
 ## Compatibility policy
 

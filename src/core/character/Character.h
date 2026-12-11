@@ -143,6 +143,10 @@ Status validateCharacter(const Character& character);
 /// Picks random but coherent options and colours (used by "Randomize").
 void randomizeDesign(CharacterDesign& design, QRandomGenerator& random);
 
+/// Pose as JSON; only non-zero joints are written. Missing keys read as 0.
+QJsonObject poseToJson(const Pose& pose);
+Pose poseFromJson(const QJsonObject& json);
+
 const QList<QColor>& skinPalette();
 const QList<QColor>& hairPalette();
 const QList<QColor>& eyePalette();

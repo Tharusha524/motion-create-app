@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/character/Character.h"
+#include "core/document/DocumentFileStore.h"
 #include "core/util/Result.h"
 
 #include <QHash>
@@ -41,7 +42,7 @@ public:
     /// that were skipped.
     QStringList loadFromDisk();
 
-    QString directory() const { return m_dir; }
+    QString directory() const { return m_store.directory(); }
 
     /// All characters sorted by name.
     const QList<Character>& characters() const { return m_characters; }
@@ -106,12 +107,11 @@ signals:
 private:
     int indexOf(const QString& id) const;
     void sortCharacters();
+    QList<DocumentFileStore::Document> documents() const;
 
-    QString m_dir;
+    DocumentFileStore m_store;
     QUndoStack& m_undo;
     QList<Character> m_characters;
-    QHash<QString, QByteArray> m_savedBytes; ///< id -> bytes currently on disk
-    QHash<QString, QString> m_paths;         ///< id -> file path on disk
 };
 
 } // namespace cf::character

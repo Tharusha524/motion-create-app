@@ -30,10 +30,13 @@ inline const QString kImportedAssetsDir = QStringLiteral("imported_assets");
 inline const QString kCharactersDir = QStringLiteral("characters");
 /// Autosaved copy of all characters (inside kAutosaveDir).
 inline const QString kAutosaveCharactersFile = QStringLiteral("characters.json");
+inline const QString kScenesDir = QStringLiteral("scenes");
+/// Autosaved copy of all scenes (inside kAutosaveDir).
+inline const QString kAutosaveScenesFile = QStringLiteral("scenes.json");
 
 /// Content folders created inside every project.
 inline const QStringList kStandardFolders = {
-    kCharactersDir,               QStringLiteral("scenes"),          QStringLiteral("backgrounds"),
+    kCharactersDir,               kScenesDir,          QStringLiteral("backgrounds"),
     QStringLiteral("animations"), QStringLiteral("audio"),           kImportedAssetsDir,
     QStringLiteral("renders"),
 };
