@@ -363,3 +363,23 @@ and is the user's responsibility when publishing. Model voices read only
 their own alphabet (KI-043). A line longer than planned pushes later lines
 on the same track and lengthens the scene; animation is not retimed
 (KI-044).
+
+## TD-025 — Lip sync from loudness; story lines make room (2026-12-11)
+
+**Decision:** Lip sync writes stepped `MouthOpen` keys (0, 0.35, 0.65, 1)
+from the loudness of the line in 10 ms steps: each frame takes its loudest
+part, compared with the line's loud parts (90th percentile); quiet parts
+(< −50 dB or < 12 %) close the mouth; one-frame flickers are smoothed; the
+mouth closes after the line. It replaces the talk motion's mouth over the
+line. The renderer draws the open mouth sized by the value (1 = as before,
+so old talk motions look the same). When a story line's sound (voice or
+recording) is longer than planned, everything in the scene at or after the
+planned end — keys and clips — moves later by the difference
+(`insertTime`); a line added by hand does not.
+
+**Why:** loudness works for every language, voice and recording, needs no
+phoneme model (Rhubarb-style shape recognition would add a dependency) and
+reads well at cartoon frame rates. Moving everything after the line keeps
+reactions and later lines in step with the words.
+
+**Consequences:** no vowel shapes (KI-045). A shorter line leaves a pause.

@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.7.0. This version covers projects, the Character Studio, the
+_Version 0.7.1. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -308,7 +308,10 @@ Add dialogue, music and sound effects to a scene, or record your voice.
   while a level meter shows it is working. **■ Stop** adds the take to
   the Asset Library and places it on a **Voice** track where recording
   began. If a dialogue placeholder (from the Story Studio) is selected when
-  you start, the take replaces that placeholder instead.
+  you start, the take replaces that placeholder instead, with lip sync and
+  timing (see *Voices*).
+- **Mouth of … / Lip Sync** (Clip panel) makes a character's mouth follow
+  the selected clip's sound.
 
 - **Speak…** lets a voice say a line: type it (or keep the selected
   line's words), choose the voice, **Listen**, then **Speak**. With a line
@@ -405,11 +408,17 @@ manager:
   or chosen under **ONNX Runtime**. A model is loaded the first time it
   speaks; the first line takes a few seconds.
 
-Made voices are added to the Asset Library like recordings. When a spoken
-line is longer than the time the storyboard planned, the lines after it on
-the same track start later and the scene grows, so no one talks over
-anyone; the animation is not retimed (move it in the Animation Studio if
-needed).
+Made voices are added to the Asset Library like recordings.
+
+**Lip sync.** When a voice or a recording replaces a story line, the
+speaker's mouth follows the sound: closed in pauses, a little, half or wide
+open. For any other clip, select it in the Audio Studio, choose the
+character under **Mouth of** and click **Lip Sync**.
+
+**Timing.** When a story line (voice or recording) takes longer than the
+storyboard planned, the rest of the scene — animation and sound — moves
+later to make room, so everyone still acts in step and no one talks over
+anyone. A line you add by hand with **Speak…** leaves the scene as it is.
 
 ## Privacy
 

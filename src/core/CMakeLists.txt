@@ -49,6 +49,7 @@ add_library(cf_core STATIC
     speech/WindowsVoices.h      speech/WindowsVoices.cpp
     speech/VitsVoices.h         speech/VitsVoices.cpp
     speech/VoiceLines.h         speech/VoiceLines.cpp
+    speech/LipSync.h            speech/LipSync.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )

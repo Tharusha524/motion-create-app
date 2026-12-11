@@ -6,6 +6,7 @@
 #include <QTransform>
 #include <QtMath>
 
+#include <algorithm>
 #include <cmath>
 
 namespace cf::character {
@@ -773,7 +774,8 @@ void drawNose(QPainter& p, const Layout& L, const CharacterDesign& d)
     }
 }
 
-void drawMouth(QPainter& p, const Layout& L, const CharacterDesign& d, MouthState state)
+/// openness (0..1) sizes the open "O" mouth used for talking and lip sync.
+void drawMouth(QPainter& p, const Layout& L, const CharacterDesign& d, MouthState state, double openness = 1.0)
 {
     const double k = L.k;
     const double base = d.mouth == MouthSize::Small ? 24 : d.mouth == MouthSize::Medium ? 34 : 48;
@@ -819,7 +821,8 @@ void drawMouth(QPainter& p, const Layout& L, const CharacterDesign& d, MouthStat
         strokePath(p, path, 3.6 * k);
         break;
     case MouthState::OpenO:
-        path.addEllipse(QPointF(0, y + 3 * k), std::max(7.0, half * 0.45), std::max(9.0, half * 0.6));
+        path.addEllipse(QPointF(0, y + 3 * k), std::max(7.0, half * 0.45) * (0.75 + 0.25 * openness),
+                        std::max(9.0, half * 0.6) * (0.3 + 0.7 * openness));
         openMouth(path, false);
         break;
     case MouthState::Wavy: {
@@ -969,8 +972,10 @@ void drawAccessoriesOnHead(QPainter& p, const Layout& L, const CharacterDesign& 
 
 void paintParts(QPainter& p, const Character& c, const Expression& expression, const Pose& pose, bool shadow)
 {
+    // Talking: a little (lip sync), half or wide open.
     Expression e = expression;
-    if (pose.mouthOpen > 0.5)
+    const double openness = std::clamp(pose.mouthOpen, 0.0, 1.0);
+    if (openness > 0.1)
         e.mouth = MouthState::OpenO;
     const CharacterDesign& d = c.design;
     const Layout L = layoutFor(d);
@@ -1011,7 +1016,7 @@ void paintParts(QPainter& p, const Character& c, const Expression& expression, c
         for (int side : {kLeft, kRight})
             drawEye(p, QPointF(side * L.eyeDX(), L.eyeY()), side, d, e.eyes, L.k);
         drawNose(p, L, d);
-        drawMouth(p, L, d, e.mouth);
+        drawMouth(p, L, d, e.mouth, openness > 0.1 ? openness : 1.0);
         drawFrontHair(p, L, d);
         drawBrows(p, L, d, e.brows);
         drawAccessoriesOnHead(p, L, d);

@@ -1,5 +1,24 @@
 # Test Report
 
+## Run: 2026-12-11 — Phase 7 (lip sync and timing), version 0.7.1
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`) | **219 / 219 passed** |
+| Release UI | `cf_ui_tests` | **66 / 66 passed** |
+
+New or changed tests (5 new):
+
+| Test | Covers |
+|---|---|
+| LipSync.LoudnessAndMouthShapes | Loudness per 10 ms; shapes for loud / pause / quieter parts; trimmed clips; quiet sound stays closed; one-frame flickers smoothed |
+| LipSync.MouthKeysReplaceTheTalkMotionAndTimeCanBeInserted | Speaker → character (ignoring case); mouth keys replace the talk motion, close after, keep later lines; hold key for a new track; `insertTime` moves keys and clips, skips the line itself, refuses past the limit |
+| LipSync.MadeVoicesMoveMouthsAndSlowLinesMoveTheStory | Example story with slow voices: lines keep their order without overlapping, scenes grow, every speaker's mouth opens during their lines and closes after; one undo restores everything |
+| LipSync.MouthOpensInSteps | The four openings draw differently (closed, small, half, wide) |
+| Voices.LipSyncButtonMovesTheChosenMouth | Audio Studio: choose the character, Lip Sync follows a sound with a pause, one undo step, the speaker is remembered |
+| VoiceLines.LongerLinesPushLaterLinesAndTheSceneGrows (changed) | A hand-added line only pushes later lines; a story line moves all later keys and clips |
+| Voices.AudioStudioSpeaksNewAndSelectedLines (changed) | A line added by hand leaves the animation unchanged |
+
 ## Run: 2026-12-11 — Phase 7 (text-to-speech), version 0.7.0
 
 **Environment:** as below (Phase 6), plus ONNX Runtime 1.31.1 (CPU) for the

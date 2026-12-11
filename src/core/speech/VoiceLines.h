@@ -23,6 +23,10 @@ struct VoiceLine {
     QString speaker; ///< Empty = the narrator
     QString text;
     QString voiceId;
+    /// The line was planned (story): when its sound is longer, the rest of
+    /// the scene moves later to make room (TD-025). False for a line added
+    /// by hand, which keeps the scene as it is.
+    bool fitScene = true;
 
     friend bool operator==(const VoiceLine&, const VoiceLine&) = default;
 };
@@ -32,6 +36,7 @@ struct SpokenLine {
     VoiceLine line;
     QString wavPath;
     qint64 durationMs = 0;
+    std::vector<float> loudness; ///< Per 10 ms, for lip sync
     QString error;
 
     bool ok() const { return error.isEmpty() && !wavPath.isEmpty(); }
@@ -53,11 +58,25 @@ QMap<QString, QString> storyVoices(const story::StoryDocument& story, const QLis
 SpokenLine speakLine(SpeechRegistry& registry, const VoiceLine& line, const QString& outputDir,
                      const SpeechOptions& options = {}, const std::atomic_bool* cancel = nullptr);
 
-/// Puts a spoken sound in place of a line's clip. Later lines on the same
-/// track that the (longer) sound would talk over move later, and the scene
-/// grows if the sound runs past its end. longer tells whether it did.
-scene::Scene placeSpokenLine(scene::Scene scene, const QString& clipId, const QString& assetId, qint64 durationMs,
-                             const QString& voiceId, double fps, bool* longer = nullptr);
+/// The sound that goes in place of a line.
+struct LineSound {
+    QString assetId;
+    qint64 durationMs = 0;
+    QString voiceId;              ///< Empty for a recording
+    std::vector<float> loudness;  ///< Per 10 ms; empty = no lip sync
+    bool fitScene = true;
+};
+
+/// Puts a sound in place of a line's clip (TD-025):
+/// - with fitScene, a sound longer than the clip makes room: everything in
+///   the scene from the clip's planned end moves later (animation and
+///   sound), so the story stays in step;
+/// - later lines on the same track that it would still talk over move later;
+/// - the speaker's character moves its mouth with the sound (lip sync),
+///   replacing the talk motion's mouth;
+/// - the scene grows to fit. longer tells whether the sound was longer.
+scene::Scene placeSpokenLine(scene::Scene scene, const QString& clipId, const LineSound& sound, double fps,
+                             bool* longer = nullptr);
 
 struct VoiceApplyResult {
     int made = 0;

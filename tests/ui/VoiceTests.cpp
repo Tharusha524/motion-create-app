@@ -2,6 +2,9 @@
 #include "core/project/ProjectManager.h"
 #include "core/scene/SceneLibrary.h"
 #include "core/settings/AppSettings.h"
+#include "core/animation/Animation.h"
+#include "core/audio/AudioBuffer.h"
+#include "core/audio/AudioCache.h"
 #include "core/story/StoryParser.h"
 #include "support/FakeSpeech.h"
 #include "support/TestSupport.h"
@@ -23,6 +26,8 @@
 #include <QUndoStack>
 
 #include <gtest/gtest.h>
+
+#include <cmath>
 
 using namespace cf;
 using namespace cf::ui;
@@ -205,6 +210,8 @@ TEST(Voices, AudioStudioSpeaksNewAndSelectedLines)
     EXPECT_EQ(added->voiceId, s("fake:a"));
     EXPECT_EQ(added->startFrame, 10);
     EXPECT_FALSE(added->isPlaceholder());
+    // A line added by hand leaves the animation alone.
+    EXPECT_EQ(f.project().scenes().find(first.id)->animation.tracks, first.animation.tracks);
     f.undo().undo();
     EXPECT_EQ(f.project().scenes().find(first.id)->audio, first.audio);
     f.undo().redo();
@@ -295,3 +302,62 @@ TEST(Voices, SettingsShowsTheVoiceManager)
     ASSERT_NE(panel, nullptr); // the main window's own voices (Windows voices here)
     f.screenshot(QStringLiteral("voices-settings"));
 }
+
+TEST(Voices, LipSyncButtonMovesTheChosenMouth)
+{
+    VoiceFixture f;
+    f.buildStory();
+    const scene::Scene first = f.project().scenes().scenes().first();
+    // A sound with two bursts and a pause, added by hand (no speaker).
+    cf::audio::AudioBuffer tone;
+    for (int i = 0; i < cf::audio::kSampleRate; ++i) {
+        const bool pause = i > cf::audio::kSampleRate * 4 / 10 && i < cf::audio::kSampleRate * 6 / 10;
+        const float v = pause ? 0.0f : float(0.4 * std::sin(i * 0.05));
+        tone.samples.push_back(v);
+        tone.samples.push_back(v);
+    }
+    const QString wav = QDir(f.tmp->path()).filePath(s("hello.wav"));
+    ASSERT_TRUE(cf::audio::writeWavFile(wav, tone).ok());
+    f.window->showWorkspace(QStringLiteral("audio"));
+    f.audio->selectScene(first.id);
+    const QString asset = f.audio->importSound(wav);
+    ASSERT_FALSE(asset.isEmpty());
+    (void)f.project().sounds().load(asset);
+    const QString track = f.audio->addTrack(s("Hand"));
+    ASSERT_TRUE(f.audio->addSound(asset, 48, track));
+    QString clipId;
+    for (const cf::audio::AudioClip& c : f.project().scenes().find(first.id)->audio.tracks.last().clips)
+        clipId = c.id;
+    ASSERT_FALSE(clipId.isEmpty());
+    f.audio->selectClip(clipId);
+    QCoreApplication::processEvents();
+
+    auto* who = f.audio->findChild<QComboBox*>(QStringLiteral("LipSyncWho"));
+    auto* button = f.audio->findChild<QPushButton*>(QStringLiteral("LipSyncButton"));
+    ASSERT_NE(who, nullptr);
+    ASSERT_NE(button, nullptr);
+    EXPECT_EQ(who->count(), 2); // Mia and Leo
+    EXPECT_TRUE(button->isEnabled());
+    EXPECT_FALSE(f.audio->lipSync(clipId)); // nobody says it yet
+
+    const int steps = f.undo().count();
+    who->setCurrentIndex(who->findText(s("Leo")));
+    button->click();
+    EXPECT_EQ(f.undo().count(), steps + 1);
+    const scene::Scene* sc = f.project().scenes().find(first.id);
+    const cf::audio::AudioClip* clip = sc->audio.clip(clipId);
+    EXPECT_EQ(clip->speaker, s("Leo"));
+    const QString leo = who->currentData().toString();
+    const anim::Track* mouth = sc->animation.track(leo, anim::Property::MouthOpen);
+    ASSERT_NE(mouth, nullptr);
+    EXPECT_GT(mouth->valueAt(48 + 3), 0.3);         // talking
+    EXPECT_EQ(mouth->valueAt(48 + 12), 0.0);        // the pause (0.5 s in)
+    EXPECT_GT(mouth->valueAt(48 + 18), 0.3);        // talking again
+    EXPECT_EQ(mouth->valueAt(48 + 25), 0.0);        // closed after the sound
+    // Now the speaker is known, so the clip alone is enough.
+    f.undo().undo();
+    EXPECT_FALSE(f.audio->lipSync(clipId));
+    f.undo().redo();
+    EXPECT_TRUE(f.audio->lipSync(clipId));
+}
+

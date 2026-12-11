@@ -121,7 +121,8 @@ QString VoiceService::describe(const speech::VoiceApplyResult& r)
     QString text = r.made > 0 ? tr("Made %n voice line(s).", nullptr, r.made) : tr("No voice lines were made.");
     if (r.longer > 0)
         text += QLatin1Char(' ') +
-                tr("%n line(s) needed more time than planned, so the lines after them start later.", nullptr, r.longer);
+                tr("%n line(s) needed more time than planned, so the rest of the scene moved later to make room.",
+                   nullptr, r.longer);
     if (!r.errors.isEmpty())
         text += QLatin1Char(' ') + tr("Problems: %1").arg(r.errors.mid(0, 3).join(QStringLiteral(" ")));
     return text;

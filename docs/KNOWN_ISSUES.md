@@ -41,7 +41,7 @@
 | KI-041 | Info | New characters made for a story get a look chosen from their name; descriptions in the text ("a tall girl with red hair") are not used. | Phase 7/8. |
 | KI-042 | Info | ~~Dialogue is placeholders only.~~ Fixed in 0.7.0: Make Voices / Speak (TD-024). | Closed. |
 | KI-043 | Low | Voice models read only the characters in their `voice.json` (e.g. a Sinhala voice skips English words); Windows voices read their own language. Numbers are not spelled out for model voices. | Pick a voice per character; number reading later. |
-| KI-044 | Low | A spoken line longer than the storyboard planned moves the following lines on its track later and lengthens the scene, but the animation (talk motions, faces) is not retimed. | Retime the story beats from the spoken lengths. |
-| KI-045 | Info | Voices have no lip sync yet: characters use the "talk" motion while a line is planned. | Mouth shapes from the sound (later phase). |
+| KI-044 | Info | ~~Animation not retimed for longer lines.~~ Fixed in 0.7.1: the rest of the scene moves later (TD-025). A shorter line leaves a pause; the scene is not shortened. | Optionally close gaps. |
+| KI-045 | Info | ~~No lip sync.~~ Fixed in 0.7.1: the mouth follows the loudness (4 openings, TD-025). It does not shape vowels (no "oo"/"ee" mouths), and characters made from imported artwork have no mouth to move. | Vowel shapes later. |
 | KI-046 | Info | ONNX Runtime is not bundled: voice models need `onnxruntime.dll` next to the application or chosen in Settings (the dev build copies it when `CF_ONNXRUNTIME_DIR` is set). | Ship it with the installer (Phase 9) if model voices are offered. |
 

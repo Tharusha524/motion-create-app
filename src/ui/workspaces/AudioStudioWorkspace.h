@@ -95,6 +95,9 @@ public:
     bool speakLine(const QString& text, const QString& voiceId);
     /// Speaks every placeholder line of the scene.
     bool makeSceneVoices();
+    /// Moves a character's mouth with a clip's sound (TD-025). objectId
+    /// empty = the clip's speaker. The clip's speaker becomes that character.
+    bool lipSync(const QString& clipId, const QString& objectId = {});
 
     AudioTimelineWidget* timeline() const { return m_timeline; }
     QListWidget* soundList() const { return m_sounds; }
@@ -141,6 +144,8 @@ private:
     QLabel* m_timeLabel = nullptr;
     QPushButton* m_recordButton = nullptr;
     QPushButton* m_speakButton = nullptr;
+    QComboBox* m_lipSyncWho = nullptr;
+    QPushButton* m_lipSyncButton = nullptr;
     QPushButton* m_sceneVoicesButton = nullptr;
     VoiceService* m_voices = nullptr;
     QProgressBar* m_level = nullptr;

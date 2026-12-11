@@ -1,6 +1,10 @@
+#include "core/animation/Animation.h"
 #include "core/audio/AudioCache.h"
+#include "core/character/Character.h"
+#include "core/character/CharacterRenderer.h"
 #include "core/project/Project.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/speech/LipSync.h"
 #include "core/speech/Speech.h"
 #include "core/speech/VitsVoices.h"
 #include "core/speech/VoiceLines.h"
@@ -15,6 +19,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
+#include <QPainter>
 #include <QSignalSpy>
 #include <QUndoStack>
 
@@ -421,22 +426,190 @@ TEST(VoiceLines, LongerLinesPushLaterLinesAndTheSceneGrows)
     t.clips << music;
     sc.audio.tracks << t;
 
+    anim::Track keys;
+    keys.targetId = s("x");
+    keys.property = anim::Property::PositionX;
+    for (int f : {0, 12, 30})
+        keys.setKey(anim::Keyframe{f, double(f)});
+    sc.animation.tracks << keys;
+
+    // A line added by hand (no fitting): "a" now takes 1 s (24 frames), so
+    // "b" moves to 24 and ends at 36; "c" moves to 36; the rest stays.
     bool longer = false;
-    // "a" now takes 1 s (24 frames): "b" moves to 24, ends at 36; "c" moves to 36.
-    scene::Scene out = placeSpokenLine(sc, s("a"), s("asset"), 1000, s("fake:a"), 24.0, &longer);
+    LineSound hand{s("asset"), 1000, s("fake:a"), {}, false};
+    scene::Scene out = placeSpokenLine(sc, s("a"), hand, 24.0, &longer);
     EXPECT_TRUE(longer);
     EXPECT_EQ(out.audio.clip(s("a"))->assetId, s("asset"));
     EXPECT_EQ(out.audio.clip(s("b"))->startFrame, 24);
     EXPECT_EQ(out.audio.clip(s("c"))->startFrame, 36);
     EXPECT_EQ(out.audio.clip(s("m"))->startFrame, 40); // not a line: stays
+    EXPECT_EQ(out.animation.tracks.first().keys.at(1).frame, 12); // animation untouched
     EXPECT_GE(out.animation.durationFrames, 48);
 
-    // A shorter sound moves nothing.
-    scene::Scene shorter = placeSpokenLine(sc, s("c"), s("asset"), 3000, s("fake:a"), 24.0, &longer);
+    // A planned line makes room: everything from its planned end (frame 12)
+    // moves 12 frames later, animation and sound alike.
+    LineSound planned{s("asset"), 1000, s("fake:a"), {}, true};
+    scene::Scene fitted = placeSpokenLine(sc, s("a"), planned, 24.0, &longer);
     EXPECT_TRUE(longer);
-    EXPECT_EQ(shorter.animation.durationFrames, 30 + 72); // grows to fit the 3 s line
-    placeSpokenLine(sc, s("b"), s("asset"), 100, s("fake:a"), 24.0, &longer);
+    EXPECT_EQ(fitted.audio.clip(s("b"))->startFrame, 24);
+    EXPECT_EQ(fitted.audio.clip(s("c"))->startFrame, 42);
+    EXPECT_EQ(fitted.audio.clip(s("m"))->startFrame, 52);
+    const QList<anim::Keyframe>& moved = fitted.animation.tracks.first().keys;
+    EXPECT_EQ(moved.at(0).frame, 0);
+    EXPECT_EQ(moved.at(1).frame, 24);
+    EXPECT_EQ(moved.at(2).frame, 42);
+    EXPECT_EQ(fitted.animation.durationFrames, 64); // 48 + 12, then up to the end of "m" (52 + 12)
+
+    // A 3 s line at the end; a shorter sound moves nothing.
+    scene::Scene last = placeSpokenLine(sc, s("c"), LineSound{s("asset"), 3000, {}, {}, true}, 24.0, &longer);
+    EXPECT_TRUE(longer);
+    EXPECT_EQ(last.audio.clip(s("m"))->startFrame, 40); // started before the planned end
+    EXPECT_GE(last.animation.durationFrames, 30 + 72);
+    scene::Scene shorter = placeSpokenLine(sc, s("b"), LineSound{s("asset"), 100, {}, {}, true}, 24.0, &longer);
     EXPECT_FALSE(longer);
+    EXPECT_EQ(shorter.audio.clip(s("c"))->startFrame, 30);
+}
+
+TEST(LipSync, LoudnessAndMouthShapes)
+{
+    audio::AudioBuffer b;
+    b.samples.assign(size_t(audio::kSampleRate) * 2, 0.5f); // 1 s
+    const std::vector<float> l = loudness(b);
+    ASSERT_EQ(l.size(), 100u);
+    EXPECT_NEAR(l.front(), 0.5, 1e-4);
+
+    // 24 fps, 1 s: loud 0.5 s, silent 0.2 s, quieter 0.3 s.
+    std::vector<float> level(100, 0.0f);
+    for (int i = 0; i < 50; ++i)
+        level[size_t(i)] = 0.3f;
+    for (int i = 70; i < 100; ++i)
+        level[size_t(i)] = 0.1f;
+    const std::vector<double> m = mouthShapes(level, 0, 1000, 24.0);
+    ASSERT_EQ(m.size(), 24u);
+    EXPECT_EQ(m.at(0), kMouthWide);
+    EXPECT_EQ(m.at(10), kMouthWide);
+    EXPECT_EQ(m.at(14), kMouthClosed); // the pause
+    EXPECT_EQ(m.at(20), kMouthSmall);  // a third as loud
+    EXPECT_EQ(m.back(), kMouthClosed);
+    // Trimmed clips use their own part; very quiet sound keeps it closed.
+    const std::vector<double> part = mouthShapes(level, 700, 300, 24.0);
+    ASSERT_EQ(part.size(), 8u);
+    EXPECT_EQ(part.at(0), kMouthWide); // loud relative to its own part
+    std::vector<float> hiss(100, 0.001f);
+    for (double v : mouthShapes(hiss, 0, 1000, 24.0))
+        EXPECT_EQ(v, kMouthClosed);
+    // One-frame flickers are smoothed.
+    std::vector<float> flicker(100, 0.3f);
+    for (int i = 41; i < 46; ++i)
+        flicker[size_t(i)] = 0.0f; // 50 ms: frame 10 alone is quiet
+    const std::vector<double> smooth = mouthShapes(flicker, 0, 1000, 24.0);
+    EXPECT_EQ(smooth.at(10), kMouthWide);
+    EXPECT_TRUE(mouthShapes({}, 0, 1000, 24.0).empty());
+}
+
+TEST(LipSync, MouthKeysReplaceTheTalkMotionAndTimeCanBeInserted)
+{
+    scene::Scene sc;
+    scene::SceneObject mia;
+    mia.id = s("mia");
+    mia.name = s("Mia");
+    mia.kind = scene::SceneObjectKind::Character;
+    sc.objects << mia;
+    EXPECT_EQ(speakerObject(sc, s(" mia ")), s("mia"));
+    EXPECT_TRUE(speakerObject(sc, s("Leo")).isEmpty());
+    EXPECT_TRUE(speakerObject(sc, QString()).isEmpty());
+
+    // A talk motion from 10 to 40.
+    anim::Track& talk = sc.animation.ensureTrack(s("mia"), anim::Property::MouthOpen);
+    for (int f = 10; f <= 40; f += 3)
+        talk.setKey(anim::Keyframe{f, (f / 3) % 2 ? 1.0 : 0.0});
+    talk.setKey(anim::Keyframe{50, 1.0}); // a later line
+    const std::vector<double> shapes{kMouthWide, kMouthWide, kMouthHalf, kMouthClosed, kMouthSmall, kMouthClosed};
+    const scene::Scene out = applyMouth(sc, s("mia"), 10, shapes, 39);
+    const anim::Track* mouth = out.animation.track(s("mia"), anim::Property::MouthOpen);
+    ASSERT_NE(mouth, nullptr);
+    QList<int> frames;
+    for (const anim::Keyframe& k : mouth->keys)
+        frames << k.frame;
+    EXPECT_EQ(frames, (QList<int>{10, 12, 13, 14, 15, 16, 40, 50}));
+    EXPECT_DOUBLE_EQ(mouth->valueAt(12), kMouthHalf);
+    EXPECT_DOUBLE_EQ(mouth->valueAt(14), kMouthSmall);
+    EXPECT_DOUBLE_EQ(mouth->valueAt(30), kMouthClosed);
+    EXPECT_DOUBLE_EQ(mouth->valueAt(50), 1.0);
+
+    // A new mouth track holds closed until the line.
+    scene::Scene fresh = sc;
+    fresh.animation.tracks.clear();
+    const scene::Scene held = applyMouth(fresh, s("mia"), 24, shapes, 0);
+    EXPECT_EQ(held.animation.track(s("mia"), anim::Property::MouthOpen)->keys.first().frame, 0);
+    EXPECT_EQ(applyMouth(fresh, s("nobody"), 0, shapes, 0), fresh);
+
+    // insertTime moves keys and clips at or after the frame.
+    scene::Scene withClip = sc;
+    withClip.audio.tracks << audio::makeTrack(s("T"));
+    withClip.audio.tracks[0].clips << audio::makeClip(s("x"), s("x"), 500, 20)
+                                   << audio::makeClip(s("y"), s("y"), 500, 5);
+    const QString keep = withClip.audio.tracks[0].clips.at(0).id;
+    const int duration = withClip.animation.durationFrames;
+    const scene::Scene later = insertTime(withClip, 20, 6);
+    EXPECT_EQ(later.audio.tracks[0].clips.at(0).startFrame, 26);
+    EXPECT_EQ(later.audio.tracks[0].clips.at(1).startFrame, 5);
+    EXPECT_EQ(later.animation.track(s("mia"), anim::Property::MouthOpen)->keys.last().frame, 56);
+    EXPECT_EQ(later.animation.durationFrames, duration + 6);
+    EXPECT_EQ(insertTime(withClip, 20, 6, keep).audio.tracks[0].clips.at(0).startFrame, 20);
+    EXPECT_EQ(insertTime(withClip, 20, anim::kMaxDurationFrames), withClip);
+}
+
+TEST(LipSync, MadeVoicesMoveMouthsAndSlowLinesMoveTheStory)
+{
+    SpeechProject f;
+    f.buildStory();
+    const QList<scene::Scene> before = f.p().scenes().scenes();
+    auto lines = voiceLines(f.p().scenes().scenes(), false, [](const QString&) { return s("fake:b"); });
+    ASSERT_FALSE(lines.isEmpty());
+    // Slow speech: most lines take longer than the storyboard planned.
+    SpeechJob job(*f.registry, lines, f.cacheDir(), SpeechOptions{0.5});
+    waitFor(job);
+    const VoiceApplyResult r = applySpokenLines(f.p(), job.results(), s("Make voices"));
+    EXPECT_EQ(r.made, lines.size());
+    EXPECT_GT(r.longer, 0);
+
+    for (const scene::Scene& old : before) {
+        const scene::Scene* now = f.p().scenes().find(old.id);
+        ASSERT_NE(now, nullptr);
+        EXPECT_TRUE(scene::validateScene(*now).ok());
+        EXPECT_GE(now->animation.durationFrames, old.animation.durationFrames);
+        EXPECT_GE(now->animation.durationFrames, now->audio.endFrame(24.0));
+        // Lines keep their order, and no line starts before an earlier one ends.
+        QList<const audio::AudioClip*> spoken;
+        for (const audio::AudioTrack& t : now->audio.tracks) {
+            for (const audio::AudioClip& c : t.clips)
+                spoken << &c;
+        }
+        std::sort(spoken.begin(), spoken.end(), [&old](const audio::AudioClip* a, const audio::AudioClip* b) {
+            return old.audio.clip(a->id)->startFrame < old.audio.clip(b->id)->startFrame;
+        });
+        for (int i = 1; i < spoken.size(); ++i) {
+            const audio::AudioClip* prev = spoken.at(i - 1);
+            const audio::AudioClip* cur = spoken.at(i);
+            if (old.audio.clip(prev->id)->endFrame(24.0) <= old.audio.clip(cur->id)->startFrame)
+                EXPECT_GE(cur->startFrame, prev->endFrame(24.0) - 1) << str(cur->name);
+        }
+        // Every speaker's mouth follows their lines: open at the start, closed after.
+        for (const audio::AudioTrack& t : now->audio.tracks) {
+            for (const audio::AudioClip& c : t.clips) {
+                const QString object = speakerObject(*now, c.speaker);
+                if (object.isEmpty())
+                    continue; // the narrator
+                const anim::Track* mouth = now->animation.track(object, anim::Property::MouthOpen);
+                ASSERT_NE(mouth, nullptr);
+                EXPECT_GT(mouth->valueAt(c.startFrame + 3), 0.3) << str(c.name); // after the short lead-in
+                EXPECT_EQ(mouth->valueAt(c.endFrame(24.0) + 1), kMouthClosed) << str(c.name);
+            }
+        }
+    }
+    f.p().undoStack()->undo();
+    EXPECT_EQ(f.p().scenes().scenes(), before);
 }
 
 TEST(VoiceLines, FailedAndCancelledLinesAreReported)
@@ -465,3 +638,28 @@ TEST(VoiceLines, FailedAndCancelledLinesAreReported)
     EXPECT_TRUE(cancelled.wasCancelled());
     EXPECT_LT(cancelled.results().size(), lines.size());
 }
+
+TEST(LipSync, MouthOpensInSteps)
+{
+    const character::Character mia = character::makeCharacter(s("Mia"));
+    QList<QImage> images;
+    for (double open : {kMouthClosed, kMouthSmall, kMouthHalf, kMouthWide}) {
+        character::Pose pose;
+        pose.mouthOpen = open;
+        images << character::renderCharacter(mia, QSize(240, 360), mia.defaultExpression(), pose);
+    }
+    for (int i = 1; i < images.size(); ++i)
+        EXPECT_NE(images.at(i), images.at(i - 1)) << i;
+    const QString dir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!dir.isEmpty()) {
+        QImage strip(240 * 4, 360, QImage::Format_ARGB32);
+        strip.fill(Qt::white);
+        QPainter p(&strip);
+        for (int i = 0; i < images.size(); ++i)
+            p.drawImage(240 * i, 0, images.at(i));
+        p.end();
+        QDir().mkpath(dir);
+        strip.save(QDir(dir).filePath(s("mouth-steps.png")));
+    }
+}
+

@@ -4,6 +4,7 @@
 #include "core/assets/AssetManager.h"
 #include "core/project/Project.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/speech/LipSync.h"
 
 #include <QDir>
 #include <QFile>
@@ -30,7 +31,7 @@ QList<VoiceLine> voiceLines(const QList<scene::Scene>& scenes, bool redo,
                 const bool spoken = !c.isPlaceholder();
                 if (spoken && (!redo || c.voiceId.isEmpty()))
                     continue; // a recording, or already voiced
-                out << VoiceLine{s.id, c.id, c.speaker, c.line, voiceFor ? voiceFor(c.speaker) : QString()};
+                out << VoiceLine{s.id, c.id, c.speaker, c.line, voiceFor ? voiceFor(c.speaker) : QString(), true};
             }
         }
     }
@@ -97,29 +98,35 @@ SpokenLine speakLine(SpeechRegistry& registry, const VoiceLine& line, const QStr
     }
     out.wavPath = path;
     out.durationMs = std::max<qint64>(1, buffer.durationMs());
+    out.loudness = loudness(buffer);
     return out;
 }
 
-scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const QString& assetId, qint64 durationMs,
-                             const QString& voiceId, double fps, bool* longer)
+scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const LineSound& sound, double fps,
+                             bool* longer)
 {
     if (longer)
         *longer = false;
-    int trackIndex = -1;
-    audio::AudioClip* c = s.audio.clip(clipId, &trackIndex);
+    audio::AudioClip* c = s.audio.clip(clipId);
     if (!c || fps <= 0)
         return s;
     const int plannedEnd = c->endFrame(fps);
-    c->assetId = assetId;
+    c->assetId = sound.assetId;
     c->inMs = 0;
-    c->lengthMs = std::clamp<qint64>(durationMs, 1, audio::kMaxClipMs);
+    c->lengthMs = std::clamp<qint64>(sound.durationMs, 1, audio::kMaxClipMs);
     c->fadeInMs = 0;
     c->fadeOutMs = 0;
-    c->voiceId = voiceId;
+    c->voiceId = sound.voiceId;
+    const int start = c->startFrame;
+    const QString speaker = c->speaker;
     int end = c->endFrame(fps);
     if (longer)
         *longer = end > plannedEnd;
+    if (sound.fitScene && end > plannedEnd)
+        s = insertTime(std::move(s), plannedEnd, end - plannedEnd, clipId);
 
+    int trackIndex = -1;
+    s.audio.clip(clipId, &trackIndex);
     audio::AudioTrack& track = s.audio.tracks[trackIndex];
     std::stable_sort(track.clips.begin(), track.clips.end(),
                      [](const audio::AudioClip& a, const audio::AudioClip& b) { return a.startFrame < b.startFrame; });
@@ -135,6 +142,16 @@ scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const QStrin
             break; // a gap, or not a spoken line: leave the rest alone
         other.startFrame = end;
         end = other.endFrame(fps);
+    }
+
+    if (!sound.loudness.empty()) {
+        const QString object = speakerObject(s, speaker);
+        const std::vector<double> shapes = mouthShapes(sound.loudness, 0, sound.durationMs, fps);
+        if (!object.isEmpty() && !shapes.empty()) {
+            // The talk motion's mouth covered the planned time; after a
+            // shorter sound it would flap on its own, so that goes too.
+            s = applyMouth(std::move(s), object, start, shapes, plannedEnd - 1);
+        }
     }
     s.animation.durationFrames =
         std::clamp(std::max(s.animation.durationFrames, s.audio.endFrame(fps)), 1, anim::kMaxDurationFrames);
@@ -170,7 +187,9 @@ VoiceApplyResult applySpokenLines(Project& project, const QList<SpokenLine>& lin
         if (!s.audio.clip(l.line.clipId))
             continue; // removed in the meantime
         bool longer = false;
-        s = placeSpokenLine(std::move(s), l.line.clipId, imported.value().record.id, l.durationMs, l.line.voiceId,
+        s = placeSpokenLine(std::move(s), l.line.clipId,
+                            LineSound{imported.value().record.id, l.durationMs, l.line.voiceId, l.loudness,
+                                      l.line.fitScene},
                             fps, &longer);
         ++result.made;
         if (longer)

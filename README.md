@@ -4,7 +4,7 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 7 (AI Integration) in progress — version 0.7.0.**
+> **Status: Phase 7 (AI Integration) in progress — version 0.7.1.**
 > Projects, the Character, Scene, Animation, Story, Audio and Production
 > studios, the asset library, settings, undo/redo, autosave and crash
 > recovery work. Offline text-to-speech voices are the first optional AI
@@ -30,6 +30,8 @@ NVIDIA GPU.
   - Story Studio: a voice per character and for the narrator, **Make Voices**
     fills every dialogue placeholder (one undo step)
   - Audio Studio: **Speak…** a new or selected line, **Voice All Lines**
+  - lip sync: mouths follow voices and recordings; longer lines move the rest
+    of the scene so the story stays in step
 - Character Studio:
   - characters built from original cartoon parts (head, body, legs, hands,
     eyes, eyebrows, nose, mouth, hair, clothes, shoes, accessories), drawn in

@@ -6,6 +6,7 @@
 #include "core/project/Project.h"
 #include "core/project/ProjectFormat.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/speech/LipSync.h"
 #include "core/speech/VoiceLines.h"
 #include "ui/Icons.h"
 #include "ui/audio/AudioTimelineWidget.h"
@@ -282,6 +283,18 @@ QWidget* AudioStudioWorkspace::buildRightPanel(QWidget* parent)
     for (QSpinBox* spin : {m_clipVolume, m_fadeIn, m_fadeOut})
         connect(spin, &QSpinBox::valueChanged, this, applyClip);
     connect(m_clipMute, &QCheckBox::toggled, this, applyClip);
+    auto* lipRow = new QHBoxLayout;
+    m_lipSyncWho = new QComboBox(m_clipBox);
+    m_lipSyncWho->setObjectName(QStringLiteral("LipSyncWho"));
+    m_lipSyncWho->setToolTip(tr("The character who says this clip"));
+    m_lipSyncButton = new QPushButton(tr("Lip Sync"), m_clipBox);
+    m_lipSyncButton->setObjectName(QStringLiteral("LipSyncButton"));
+    m_lipSyncButton->setToolTip(tr("Move the character's mouth with this sound. You can undo it."));
+    connect(m_lipSyncButton, &QPushButton::clicked, this,
+            [this] { lipSync(selectedClipId(), m_lipSyncWho->currentData().toString()); });
+    lipRow->addWidget(m_lipSyncWho, 1);
+    lipRow->addWidget(m_lipSyncButton);
+    cf->addRow(tr("Mouth of"), lipRow);
     m_deleteClip = new QPushButton(loadIcon(QStringLiteral("trash")), tr("Remove Clip"), m_clipBox);
     m_deleteClip->setObjectName(QStringLiteral("RemoveClip"));
     connect(m_deleteClip, &QPushButton::clicked, this, [this] { removeClip(selectedClipId()); });
@@ -495,6 +508,16 @@ void AudioStudioWorkspace::refreshProperties()
         m_fadeIn->setValue(int(clip->fadeInMs));
         m_fadeOut->setValue(int(clip->fadeOutMs));
         m_clipMute->setChecked(clip->muted);
+        m_lipSyncWho->clear();
+        const QString speaker = speech::speakerObject(*s, clip->speaker);
+        for (const scene::SceneObject& o : s->objects) {
+            if (o.kind == scene::SceneObjectKind::Character)
+                m_lipSyncWho->addItem(o.name, o.id);
+        }
+        if (const int i = m_lipSyncWho->findData(speaker); i >= 0)
+            m_lipSyncWho->setCurrentIndex(i);
+        m_lipSyncWho->setEnabled(m_lipSyncWho->count() > 0);
+        m_lipSyncButton->setEnabled(m_lipSyncWho->count() > 0 && !clip->isPlaceholder());
     } else {
         m_clipInfo->setText(tr("Select a clip in the tracks."));
     }
@@ -867,14 +890,13 @@ QString AudioStudioWorkspace::stopRecording()
     if (const Scene* s = current(); s && !placeholder.isEmpty() && s->audio.clip(placeholder)) {
         auto sound = m_project->sounds().load(id);
         if (sound.ok()) {
-            Scene after = *s;
-            AudioClip* c = after.audio.clip(placeholder);
-            c->assetId = id;
-            c->voiceId.clear(); // a recording, not a made voice
-            c->inMs = 0;
-            c->lengthMs = std::max<qint64>(1, sound.value()->durationMs());
-            c->fadeInMs = 0;
-            c->fadeOutMs = 0;
+            // Like a made voice: the scene makes room if the take is longer
+            // than planned, and the speaker's mouth follows it (TD-025).
+            Scene after = speech::placeSpokenLine(
+                *s, placeholder,
+                speech::LineSound{id, std::max<qint64>(1, sound.value()->durationMs()), QString(),
+                                  speech::loudness(*sound.value()), true},
+                fps());
             after.audio.sortClips();
             if (applyScene(after, tr("Record line"))) {
                 emit statusMessage(tr("The recording replaced the placeholder line."));
@@ -944,7 +966,8 @@ bool AudioStudioWorkspace::speakLine(const QString& text, const QString& voiceId
     Scene after = *s;
     QString clipId = selectedClipId();
     AudioClip* c = after.audio.clip(clipId);
-    if (c && !c->line.isEmpty()) {
+    const bool newLine = !c || c->line.isEmpty(); // a story line keeps the scene in step
+    if (!newLine) {
         if (c->line != line) {
             c->line = line;
             c->name = (c->speaker.isEmpty() ? tr("Narrator: %1").arg(line)
@@ -981,7 +1004,8 @@ bool AudioStudioWorkspace::speakLine(const QString& text, const QString& voiceId
     speech::VoiceApplyResult r;
     if (placed)
         r = m_voices->makeVoices(this, *m_project,
-                                 {speech::VoiceLine{m_currentId, clipId, placed->speaker, line, voiceId}},
+                                 {speech::VoiceLine{m_currentId, clipId, placed->speaker, line, voiceId,
+                                                    !newLine}},
                                  tr("Speak line"));
     undo->endMacro();
     if (r.made == 0) {
@@ -992,6 +1016,35 @@ bool AudioStudioWorkspace::speakLine(const QString& text, const QString& voiceId
     }
     selectClip(clipId);
     emit statusMessage(tr("The line was spoken."));
+    return true;
+}
+
+bool AudioStudioWorkspace::lipSync(const QString& clipId, const QString& objectId)
+{
+    const Scene* s = current();
+    const AudioClip* c = s ? s->audio.clip(clipId) : nullptr;
+    if (!c || c->isPlaceholder() || !m_project)
+        return false;
+    const QString object = objectId.isEmpty() ? speech::speakerObject(*s, c->speaker) : objectId;
+    const scene::SceneObject* o = s->object(object);
+    if (!o || o->kind != scene::SceneObjectKind::Character) {
+        emit statusMessage(tr("Choose the character who says this clip."));
+        return false;
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    auto sound = m_project->sounds().load(c->assetId);
+    QApplication::restoreOverrideCursor();
+    if (!sound.ok()) {
+        emit statusMessage(tr("Lip sync needs the sound: %1").arg(sound.error()));
+        return false;
+    }
+    Scene after = *s;
+    after.audio.clip(clipId)->speaker = o->name;
+    bool ok = false;
+    after = speech::lipSyncClip(std::move(after), clipId, *sound.value(), fps(), object, &ok);
+    if (!ok || !applyScene(after, tr("Lip sync")))
+        return false;
+    emit statusMessage(tr("%1's mouth now follows the sound.").arg(o->name));
     return true;
 }
 
