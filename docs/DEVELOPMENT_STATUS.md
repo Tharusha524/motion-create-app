@@ -1,8 +1,19 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.7.3_
+_Last updated: 2026-12-12 — version 0.8.0_
 
-## Current phase: Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
+## Current phase: Phase 8 — Advanced (started)
+
+| Item | Status | Notes |
+|---|---|---|
+| Facial animation (0.8.0) | ✅ Done | New character values *Mouth shape*, *Blink*, *Look left/right*, *Look up/down* (TD-028), keyable in the Animation Studio; six drawn talking mouths, closing lids, moving pupils |
+| Mouth shapes in lip sync (0.8.0) | ✅ Done | Lip sync shapes the mouth from the words of the line (English spelling rules) as well as the loudness |
+| Blink / Look around motions | ✅ Done | 14 motions in all |
+| Story scenes come alive | ✅ Done | Built characters blink every 2.5–5 s (repeatable) and look at whoever speaks |
+| Parallax, lighting and shadows, smarter scene building, 3D module | Planned | |
+| Tests | ✅ 316/316 | Core 243, UI 73. See TEST_REPORT |
+
+## Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
 
 | Item | Status | Notes |
 |---|---|---|

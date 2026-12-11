@@ -63,7 +63,11 @@ double propertyValue(const SceneObject& o, Property p)
     case Property::BodyX: return pose.bodyOffset.x();
     case Property::BodyY: return pose.bodyOffset.y();
     case Property::MouthOpen: return pose.mouthOpen;
+    case Property::Blink: return pose.blink;
+    case Property::LookX: return pose.lookX;
+    case Property::LookY: return pose.lookY;
     case Property::Expression:
+    case Property::MouthShape:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom: return 0.0;
@@ -94,11 +98,32 @@ void setPropertyValue(SceneObject& o, Property p, double v)
     case Property::BodyX: pose.bodyOffset.setX(v); break;
     case Property::BodyY: pose.bodyOffset.setY(v); break;
     case Property::MouthOpen: pose.mouthOpen = v; break;
+    case Property::Blink: pose.blink = std::clamp(v, 0.0, 1.0); break;
+    case Property::LookX: pose.lookX = std::clamp(v, -1.0, 1.0); break;
+    case Property::LookY: pose.lookY = std::clamp(v, -1.0, 1.0); break;
     case Property::Expression:
+    case Property::MouthShape:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom: break;
     }
+}
+
+QString propertyText(const SceneObject& o, Property p)
+{
+    if (p == Property::Expression)
+        return o.expressionId;
+    if (p == Property::MouthShape)
+        return o.pose.mouthShape;
+    return {};
+}
+
+void setPropertyText(SceneObject& o, Property p, const QString& text)
+{
+    if (p == Property::Expression)
+        o.expressionId = text;
+    else if (p == Property::MouthShape && o.kind == SceneObjectKind::Character)
+        o.pose.mouthShape = character::isMouthShape(text) ? text : QString();
 }
 
 double cameraValue(const Camera& c, Property p)
@@ -127,7 +152,7 @@ QList<Property> animatableProperties(const SceneObject& o)
     for (Property p : anim::allProperties()) {
         if (anim::isCameraProperty(p))
             continue;
-        if ((anim::isPoseProperty(p) || p == Property::Expression) && o.kind != SceneObjectKind::Character)
+        if ((anim::isPoseProperty(p) || anim::isTextProperty(p)) && o.kind != SceneObjectKind::Character)
             continue;
         out << p;
     }
@@ -149,8 +174,8 @@ Scene sceneAtFrame(const Scene& scene, double frame)
         SceneObject* o = s.object(t.targetId);
         if (!o)
             continue;
-        if (t.property == Property::Expression)
-            o->expressionId = t.textAt(frame);
+        if (anim::isTextProperty(t.property))
+            setPropertyText(*o, t.property, t.textAt(frame));
         else
             setPropertyValue(*o, t.property, t.valueAt(frame));
     }
@@ -170,7 +195,9 @@ Scene applyObjectEdit(const Scene& base, const SceneObject& edited, int frame, b
     // that can be animated.
     SceneObject merged = edited;
     for (Property p : animatableProperties(edited)) {
-        if (p != Property::Expression)
+        if (anim::isTextProperty(p))
+            setPropertyText(merged, p, propertyText(out.objects[index], p));
+        else
             setPropertyValue(merged, p, propertyValue(out.objects[index], p));
     }
     merged.expressionId = out.objects[index].expressionId;
@@ -179,11 +206,13 @@ Scene applyObjectEdit(const Scene& base, const SceneObject& edited, int frame, b
     out.objects[index] = merged;
 
     for (Property p : animatableProperties(edited)) {
-        if (p == Property::Expression) {
-            if (before.expressionId == edited.expressionId)
+        if (anim::isTextProperty(p)) {
+            const QString oldText = propertyText(before, p);
+            const QString newText = propertyText(edited, p);
+            if (oldText == newText)
                 continue;
-            if (keyValue(out.animation, edited.id, p, frame, 0, 0, before.expressionId, edited.expressionId, autoKey))
-                out.objects[index].expressionId = edited.expressionId;
+            if (keyValue(out.animation, edited.id, p, frame, 0, 0, oldText, newText, autoKey))
+                setPropertyText(out.objects[index], p, newText);
             continue;
         }
         const double oldValue = propertyValue(before, p);

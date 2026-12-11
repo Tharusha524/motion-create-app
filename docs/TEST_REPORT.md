@@ -1,5 +1,29 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (facial animation), version 0.8.0
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`, `CF_TEST_STORY_MODEL`) | **243 / 243 passed** |
+| Release UI | `cf_ui_tests` | **73 / 73 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.0, close via window | Responding, exit code 0, private memory 70 MB |
+
+New tests (9):
+
+| Test | Covers |
+|---|---|
+| FaceModel.MouthShapesAndPoseJson | Six shape ids and labels; pose JSON round trip; bad values fixed on load; default pose writes no face keys |
+| FaceModel.NewPropertiesAreAnimated | Property ids; blink interpolates, look is clamped, mouth shape steps, unknown shapes fall back to automatic; only characters get face properties |
+| FaceRenderer.MouthShapesBlinksAndLooksChangeTheDrawing | Every shape looks different; **every eye style** half-blinks, closes, looks left/right and up |
+| FaceLipSync.MouthShapesFromWords | Spelling rules (m/b/p, f/v, oo, ee, silent e, "we"), non-Latin and empty text give none; open frames share the shapes in order |
+| FaceLipSync.ShapeKeysAreWrittenAndCleared | Shape keys over the line, automatic before and after; lip sync without words removes them (and the empty track); a second line keeps the first |
+| FacePresets.BlinkAndLookPresets | Blink: eyes closed only a few frames, open at the ends; Look around: left, then right, then front |
+| FacePresets.AddBlinksAndKeyLook | Same seed → same blinks, other seed → different; 3–8 blinks in 20 s; adding again replaces; look moves in two frames and holds |
+| FaceStory.BuiltScenesBlinkAndListenersLookAtTheSpeaker | Built characters blink differently; while Mia speaks, she and Leo look at each other; build is repeatable |
+| AnimationStudio.FaceControlsKeyMouthShapeBlinkAndLook | Mouth shape combo (7 items), Blink and Look spins key at the playhead and follow the frame; Set Key keys them only once animated; Blink and Look around motions; undo |
+
+Changed: AnimationPresets.EveryPresetProducesValidKeys now expects 14 motions.
+
 ## Run: 2026-12-11 — Phase 7 (AI story writer), version 0.7.3
 
 Adds llama.cpp 1.1.0-dev (static, CPU, AVX2) in `cf_llm.exe` and the model

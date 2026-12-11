@@ -452,3 +452,43 @@ sometimes ignore a rule (a wrong feeling, "she" instead of a name); the
 parser copes and the result is shown for checking. Spoken lines can stay
 in the story's language, but actions must be English for the parser.
 
+## TD-028 — Face animation: mouth shapes from the words, blinks and eye looks (2026-12-12)
+
+**Decision:** Characters get four new animatable face values in their
+pose: **mouth shape** (`a`, `e`, `o`, `u`, `f`, `m`, or empty =
+automatic), **blink** (0 open … 1 closed) and **look** left/right and
+up/down (−1 … 1, in the character's own direction, so a flipped character
+looks the other way on screen). They are ordinary animation properties
+(`mouthShape` is a text track that always steps, like `expression`), so
+the timeline, Auto-key, undo, save and export need nothing new. The
+drawing is vector: six talking mouths (open "ah", wide "ee" with teeth,
+round "oh", puckered "oo", teeth on the lip for f/v, pressed lips for
+m/b/p), a lid that closes over the eye, and the pupils moved inside the eye
+white.
+
+Lip sync (TD-025) keeps the loudness for how far the mouth opens and adds
+the shape from the **words of the line**: simple English spelling rules
+turn the text into a list of shapes (vowels count twice because they last
+longer; `oo`/`w` → u, `ee`/`ea`/`ai` → e, `ou`/`ow` → o, m/b/p → m, f/v/ph →
+f, silent final e, "u" before a consonant sounds like "a"), and the open
+frames of the sound share that list out in order. No phoneme model or
+forced alignment is used.
+
+The Story Studio adds life by itself: every drawn character blinks every
+2.5–5 s (random but repeatable: seeded from the scene and character name),
+and while someone speaks the others glance toward the speaker and the
+speaker toward the nearest listener. **Blink** and **Look around** are new
+motions (14 in all).
+
+**Why:** a phoneme recogniser would need a large model per language and
+still be off by a few frames; spelling rules are instant, need no model,
+and give the mouth the right *kind* of shape most of the time, which is
+what a cartoon viewer notices. Storing faces as animation keys keeps them
+editable like everything else.
+
+**Consequences:** the shapes come from English spelling, so words that do
+not sound like they are written ("one", "though") get a near shape, and
+lines without Latin letters only open and close (KI-053). Old builds ignore
+the new properties and pose keys (no format change). Characters made from
+imported artwork have no face to animate.
+

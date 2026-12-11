@@ -119,6 +119,7 @@ scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const LineSo
     c->voiceId = sound.voiceId;
     const int start = c->startFrame;
     const QString speaker = c->speaker;
+    const QString words = c->line;
     int end = c->endFrame(fps);
     if (longer)
         *longer = end > plannedEnd;
@@ -150,7 +151,7 @@ scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const LineSo
         if (!object.isEmpty() && !shapes.empty()) {
             // The talk motion's mouth covered the planned time; after a
             // shorter sound it would flap on its own, so that goes too.
-            s = applyMouth(std::move(s), object, start, shapes, plannedEnd - 1);
+            s = applyMouth(std::move(s), object, start, shapes, plannedEnd - 1, frameMouthShapes(shapes, words));
         }
     }
     s.animation.durationFrames =

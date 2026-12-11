@@ -81,6 +81,14 @@ struct ImageLayer {
     friend bool operator==(const ImageLayer&, const ImageLayer&) = default;
 };
 
+/// Talking mouth shapes (TD-028), drawn instead of the expression's mouth:
+/// "a" (A, I: wide open), "e" (E: wide, teeth), "o" (O: round), "u" (U, W,
+/// OO: small and pushed forward), "f" (F, V: teeth on the lower lip),
+/// "m" (M, B, P: lips pressed together).
+QStringList mouthShapeIds();
+QString mouthShapeLabel(const QString& id);
+bool isMouthShape(const QString& id);
+
 /// Joint angles in degrees added to the default standing pose. Left and
 /// right are as seen on screen. Positive
 /// shoulder/hip values move the limb outward. Used by the animation engine
@@ -99,6 +107,12 @@ struct Pose {
     /// Talking / lip-sync helper: above 0.5 the mouth is drawn open,
     /// whatever the expression says.
     double mouthOpen = 0.0;
+    /// Mouth shape while talking (kMouthShapes id; empty = from the
+    /// expression and mouthOpen). See TD-028.
+    QString mouthShape;
+    double blink = 0.0; ///< 0 = eyes open … 1 = closed
+    double lookX = 0.0; ///< -1 left … 1 right (the character's own left/right)
+    double lookY = 0.0; ///< -1 up … 1 down
 
     friend bool operator==(const Pose&, const Pose&) = default;
 };

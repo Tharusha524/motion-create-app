@@ -50,7 +50,11 @@ enum class Property {
     BodyX,
     BodyY,
     MouthOpen,
+    Blink, ///< 0 = eyes open, 1 = closed (Phase 8)
+    LookX, ///< Eyes look left (-1) … right (1), in the character's own direction
+    LookY, ///< Eyes look up (-1) … down (1)
     Expression, ///< Text values (expression ids); always stepped
+    MouthShape, ///< Text values (mouth shape ids "a", "e", …); always stepped
     CameraX,
     CameraY,
     CameraZoom,
@@ -63,8 +67,8 @@ QString displayName(Property property);
 std::optional<Property> propertyFromString(const QString& id);
 QList<Property> allProperties();
 bool isCameraProperty(Property property);
-bool isPoseProperty(Property property); ///< Joints, body offset, mouth
-bool isTextProperty(Property property);
+bool isPoseProperty(Property property); ///< Joints, body offset, mouth, eyes
+bool isTextProperty(Property property); ///< Expression, MouthShape
 
 struct Keyframe {
     int frame = 0;

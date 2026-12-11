@@ -634,8 +634,12 @@ QPainterPath eyeWhite(const QPointF& c, EyeStyle style, double s)
     return path;
 }
 
-void drawEye(QPainter& p, const QPointF& c, int side, const CharacterDesign& d, EyeState state, double k)
+/// look: where the pupil goes (-1..1 each way); blink: 0 open … 1 closed.
+void drawEye(QPainter& p, const QPointF& c, int side, const CharacterDesign& d, EyeState state, double k,
+             const QPointF& look = {}, double blink = 0.0)
 {
+    if (blink >= 0.85 && state != EyeState::Happy)
+        state = EyeState::Closed;
     if (state == EyeState::Happy || state == EyeState::Closed) {
         QPainterPath arc;
         const double half = (d.eyes == EyeStyle::Dot ? 9 : 13) * k;
@@ -654,18 +658,23 @@ void drawEye(QPainter& p, const QPointF& c, int side, const CharacterDesign& d, 
     }
 
     const double s = (state == EyeState::Wide ? 1.25 : 1.0) * k;
-    const QPointF look = state == EyeState::Down ? QPointF(0, 4 * s) : QPointF(0, 0);
+    const QPointF gaze(std::clamp(look.x(), -1.0, 1.0) * 7 * s, std::clamp(look.y(), -1.0, 1.0) * 5 * s);
+    const QPointF lookAt = (state == EyeState::Down ? QPointF(0, 4 * s) : QPointF(0, 0)) + gaze;
     const QPainterPath white = eyeWhite(c, d.eyes, s);
 
     if (d.eyes == EyeStyle::Dot) {
         p.save();
-        QPainterPath dot = white;
-        if (state == EyeState::Narrow || state == EyeState::Down)
-            dot = scaledAround(white, c + look, 1.0, 0.55).translated(look);
+        QPainterPath dot = white.translated(gaze * 0.5);
+        if (blink > 0.05)
+            dot = scaledAround(dot, c + gaze * 0.5, 1.0, std::max(0.15, 1.0 - blink));
+        else if (state == EyeState::Narrow || state == EyeState::Down)
+            dot = scaledAround(white, c + lookAt, 1.0, 0.55).translated(lookAt);
         fillShape(p, dot, d.eyeColor.darker(260), 0);
-        QPainterPath glint;
-        glint.addEllipse(c + look + QPointF(-2, -3) * s, 2 * s, 2 * s);
-        fillShape(p, glint, Qt::white, 0);
+        if (blink < 0.5) {
+            QPainterPath glint;
+            glint.addEllipse(c + lookAt + QPointF(-2, -3) * s, 2 * s, 2 * s);
+            fillShape(p, glint, Qt::white, 0);
+        }
         p.restore();
         return;
     }
@@ -676,15 +685,26 @@ void drawEye(QPainter& p, const QPointF& c, int side, const CharacterDesign& d, 
     const double irisR = (state == EyeState::Wide ? 6.5 : 8.5) * k;
     const double irisRy = d.eyes == EyeStyle::Oval ? irisR * 1.25 : irisR;
     QPainterPath iris;
-    iris.addEllipse(c + look + QPointF(0, 1 * k), irisR, irisRy);
+    iris.addEllipse(c + lookAt + QPointF(0, 1 * k), irisR, irisRy);
     fillShape(p, iris, d.eyeColor, 0);
     QPainterPath pupil;
-    pupil.addEllipse(c + look + QPointF(0, 1 * k), irisR * 0.5, irisRy * 0.5);
+    pupil.addEllipse(c + lookAt + QPointF(0, 1 * k), irisR * 0.5, irisRy * 0.5);
     fillShape(p, pupil, QColor(24, 20, 28), 0);
     QPainterPath glint;
-    glint.addEllipse(c + look + QPointF(-2.6, -2.4) * k, 2.4 * k, 2.4 * k);
+    glint.addEllipse(c + lookAt + QPointF(-2.6, -2.4) * k, 2.4 * k, 2.4 * k);
     fillShape(p, glint, Qt::white, 0);
 
+    if (blink > 0.05 && state != EyeState::Narrow && state != EyeState::Down) {
+        // Blinking: the lid comes down over part of the eye.
+        const QRectF r = white.boundingRect();
+        const double lidY = r.top() + r.height() * std::clamp(blink, 0.0, 1.0);
+        QPainterPath lidPath;
+        lidPath.addRect(QRectF(r.left() - 2 * k, r.top() - 4 * k, r.width() + 4 * k, lidY - r.top() + 4 * k));
+        fillShape(p, lidPath, d.skin, 0);
+        QPainterPath line(QPointF(r.left(), lidY));
+        line.lineTo(QPointF(r.right(), lidY));
+        strokePath(p, line, 3.0 * k);
+    }
     if (state == EyeState::Narrow || state == EyeState::Down) {
         // Eyelid: skin over the top of the eye with a lid line.
         const double outerY = state == EyeState::Narrow ? c.y() - 9 * s : c.y() - 4 * s;
@@ -855,6 +875,86 @@ void drawMouth(QPainter& p, const Layout& L, const CharacterDesign& d, MouthStat
     }
 }
 
+/// Talking mouth shapes (TD-028); openness 0..1 sizes the open ones.
+void drawTalkMouth(QPainter& p, const Layout& L, const CharacterDesign& d, const QString& shape, double openness)
+{
+    const double k = L.k;
+    const double base = d.mouth == MouthSize::Small ? 24 : d.mouth == MouthSize::Medium ? 34 : 48;
+    const double half = base * k / 2;
+    const double y = L.mouthY();
+    const double o = std::clamp(openness, 0.2, 1.0);
+    const QColor teeth(250, 250, 246);
+
+    auto inside = [&](const QPainterPath& shapePath, bool tongue, bool topTeeth) {
+        fillShape(p, shapePath, kMouthInside, 0);
+        p.save();
+        p.setClipPath(shapePath, Qt::IntersectClip);
+        const QRectF r = shapePath.boundingRect();
+        if (tongue) {
+            QPainterPath t;
+            t.addEllipse(QPointF(r.center().x(), r.bottom()), r.width() * 0.32, r.height() * 0.42);
+            fillShape(p, t, kTongue, 0);
+        }
+        if (topTeeth) {
+            QPainterPath t;
+            t.addRect(QRectF(r.left(), r.top(), r.width(), std::max(3.0 * k, r.height() * 0.32)));
+            fillShape(p, t, teeth, 0);
+        }
+        p.restore();
+        strokePath(p, shapePath, 3.0 * k);
+    };
+
+    QPainterPath path;
+    if (shape == QLatin1String("a")) {
+        // Wide open, rounded at the bottom.
+        const double w = half * 0.85;
+        const double h = (8 + 18 * o) * k;
+        path.moveTo(-w, y - 3 * k);
+        path.quadTo(0, y - 7 * k, w, y - 3 * k);
+        path.cubicTo(w, y + h, -w, y + h, -w, y - 3 * k);
+        path.closeSubpath();
+        inside(path, true, true);
+    } else if (shape == QLatin1String("e")) {
+        // Wide and flat, teeth showing.
+        const double w = half * 1.0;
+        const double h = (4 + 8 * o) * k;
+        path.addRoundedRect(QRectF(-w, y - h * 0.4, 2 * w, h), h * 0.45, h * 0.45);
+        inside(path, false, true);
+    } else if (shape == QLatin1String("o")) {
+        path.addEllipse(QPointF(0, y + 3 * k), std::max(7.0 * k, half * 0.45), std::max(9.0 * k, half * 0.4 + 14 * o * k));
+        inside(path, true, false);
+    } else if (shape == QLatin1String("u")) {
+        // Small and pushed forward: thick lips round a small hole.
+        const QPointF c(0, y + 2 * k);
+        QPainterPath lips;
+        lips.addEllipse(c, std::max(7.0 * k, half * 0.36), std::max(7.5 * k, half * 0.34 + 4 * o * k));
+        fillShape(p, lips, d.skin.darker(118), 3.0 * k);
+        path.addEllipse(c, std::max(3.0 * k, half * 0.16), std::max(3.5 * k, half * 0.16 + 3 * o * k));
+        fillShape(p, path, kMouthInside, 0);
+    } else if (shape == QLatin1String("f")) {
+        // Top teeth resting on the lower lip.
+        const double w = half * 0.75;
+        QPainterPath lip;
+        lip.moveTo(-w, y);
+        lip.quadTo(0, y + 9 * k, w, y);
+        strokePath(p, lip, 3.6 * k);
+        path.addRoundedRect(QRectF(-w * 0.55, y - 4 * k, w * 1.1, 6 * k), 2 * k, 2 * k);
+        fillShape(p, path, teeth, 2.2 * k);
+    } else { // "m": lips pressed together
+        const double w = half * 0.7;
+        // A flat line with small dimples at the corners (not a frown).
+        path.moveTo(-w, y);
+        path.quadTo(0, y + 0.6 * k, w, y);
+        strokePath(p, path, 4.4 * k);
+        for (int side : {-1, 1}) {
+            QPainterPath dimple;
+            dimple.moveTo(side * (w + 1.5 * k), y - 2.5 * k);
+            dimple.quadTo(side * (w + 3 * k), y, side * (w + 1.5 * k), y + 2.5 * k);
+            strokePath(p, dimple, 2.0 * k);
+        }
+    }
+}
+
 QPainterPath dropPath(const QPointF& tip, double size)
 {
     QPainterPath drop(tip);
@@ -1013,10 +1113,14 @@ void paintParts(QPainter& p, const Character& c, const Expression& expression, c
         drawFaceExtras(p, L, Expression{.extras = e.extras.contains(FaceExtra::Blush)
                                                        ? QList<FaceExtra>{FaceExtra::Blush}
                                                        : QList<FaceExtra>{}});
+        const QPointF look(std::clamp(pose.lookX, -1.0, 1.0), std::clamp(pose.lookY, -1.0, 1.0));
         for (int side : {kLeft, kRight})
-            drawEye(p, QPointF(side * L.eyeDX(), L.eyeY()), side, d, e.eyes, L.k);
+            drawEye(p, QPointF(side * L.eyeDX(), L.eyeY()), side, d, e.eyes, L.k, look, pose.blink);
         drawNose(p, L, d);
-        drawMouth(p, L, d, e.mouth, openness > 0.1 ? openness : 1.0);
+        if (isMouthShape(pose.mouthShape))
+            drawTalkMouth(p, L, d, pose.mouthShape, openness > 0.1 ? openness : 0.7);
+        else
+            drawMouth(p, L, d, e.mouth, openness > 0.1 ? openness : 1.0);
         drawFrontHair(p, L, d);
         drawBrows(p, L, d, e.brows);
         drawAccessoriesOnHead(p, L, d);

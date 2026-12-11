@@ -263,12 +263,18 @@ Rules:
   - Properties: `x`, `y`, `rotation`, `scale`, `opacity` (any object);
     `headTilt`, `leftShoulder`, `leftElbow`, `rightShoulder`, `rightElbow`,
     `leftHip`, `leftKnee`, `rightHip`, `rightKnee`, `bodyX`, `bodyY`,
-    `mouthOpen`, `expression` (characters); `cameraX`, `cameraY`,
+    `mouthOpen`, `blink`, `lookX`, `lookY`, `expression`, `mouthShape`
+    (characters); `cameraX`, `cameraY`,
     `cameraZoom` (target `camera`).
   - A key's `i` is the curve to the next key: `step`, `linear`, `ease-in`,
     `ease-out`, `ease-in-out` (default, omitted) or `bezier` with `b` =
-    CSS-style control points `[x1, y1, x2, y2]`. `expression` keys hold
-    text (`t`) and always step.
+    CSS-style control points `[x1, y1, x2, y2]`. `expression` and
+    `mouthShape` keys hold text (`t`) and always step.
+  - **Face (0.8.0, TD-028).** A character's `pose` may also hold
+    `mouthShape` (`a`, `e`, `o`, `u`, `f`, `m`; absent = automatic),
+    `blink` (0–1) and `lookX` / `lookY` (−1–1); only non-default values are
+    written. Bad values are corrected on load. Older builds ignore these
+    keys and the new properties (no format change).
   - Limits: 5000 tracks, 20000 keys per track, one key per frame. Tracks
     whose object was deleted are removed with it.
 - **Audio (format 3).** Tracks are mixed together (clip volume × track

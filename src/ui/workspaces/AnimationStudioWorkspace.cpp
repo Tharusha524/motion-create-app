@@ -95,8 +95,16 @@ const ValueSpec kPoseSpecs[] = {
     {Property::RightElbow, -360, 360, 1, 1, "°"},    {Property::LeftHip, -360, 360, 1, 1, "°"},
     {Property::LeftKnee, -360, 360, 1, 1, "°"},      {Property::RightHip, -360, 360, 1, 1, "°"},
     {Property::RightKnee, -360, 360, 1, 1, "°"},     {Property::BodyX, -1000, 1000, 1, 1, ""},
-    {Property::BodyY, -1000, 1000, 1, 1, ""},        {Property::MouthOpen, 0, 1, 0, 1, ""},
+    {Property::BodyY, -1000, 1000, 1, 1, ""},        {Property::MouthOpen, 0, 1, 2, 0.1, ""},
+    {Property::Blink, 0, 1, 2, 0.1, ""},             {Property::LookX, -1, 1, 2, 0.1, ""},
+    {Property::LookY, -1, 1, 2, 0.1, ""},
 };
+
+/// Face values that Set Key leaves alone unless they are animated already.
+bool isFaceValue(Property p)
+{
+    return p == Property::MouthOpen || p == Property::Blink || p == Property::LookX || p == Property::LookY;
+}
 
 } // namespace
 
@@ -371,9 +379,29 @@ QWidget* AnimationStudioWorkspace::buildObjectPage(QWidget* parent)
                      mergeKeyFor(selectedObjectId(), Property::Expression));
     });
     pf->addRow(tr("Expression"), m_expression);
-    for (const ValueSpec& s : kPoseSpecs)
+    m_mouthShape = new QComboBox(m_poseGroup);
+    m_mouthShape->setObjectName(QStringLiteral("MouthShapeCombo"));
+    m_mouthShape->setToolTip(tr("The mouth while talking. Automatic follows the expression and Mouth open."));
+    m_mouthShape->addItem(character::mouthShapeLabel({}), QString());
+    for (const QString& id : character::mouthShapeIds())
+        m_mouthShape->addItem(character::mouthShapeLabel(id), id);
+    connect(m_mouthShape, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_updating)
+            return;
+        const QString id = m_mouthShape->currentData().toString();
+        editSelected([id](SceneObject& o) { o.pose.mouthShape = id; }, tr("Change mouth shape"),
+                     mergeKeyFor(selectedObjectId(), Property::MouthShape));
+    });
+    for (const ValueSpec& s : kPoseSpecs) {
         pf->addRow(anim::displayName(s.property), makeValueSpin(s, m_poseGroup));
+        if (s.property == Property::MouthOpen)
+            pf->addRow(tr("Mouth shape"), m_mouthShape);
+    }
     m_valueSpins.value(int(Property::MouthOpen))->setToolTip(tr("1 = mouth open (for talking), 0 = closed"));
+    m_valueSpins.value(int(Property::Blink))->setToolTip(tr("0 = eyes open, 1 = closed"));
+    m_valueSpins.value(int(Property::LookX))->setToolTip(tr("Where the eyes look: -1 = left, 1 = right (swapped "
+                                                            "when the character is flipped)"));
+    m_valueSpins.value(int(Property::LookY))->setToolTip(tr("Where the eyes look: -1 = up, 1 = down"));
     formLayout->addWidget(m_poseGroup);
 
     auto* keyRow = new QHBoxLayout;
@@ -688,6 +716,7 @@ void AnimationStudioWorkspace::refreshObjectPanel()
                     m_expression->addItem(e.name, e.id);
             }
             m_expression->setCurrentIndex(std::max(0, m_expression->findData(o->expressionId)));
+            m_mouthShape->setCurrentIndex(std::max(0, m_mouthShape->findData(o->pose.mouthShape)));
         }
     }
     const bool character = o && o->kind == SceneObjectKind::Character && !o->locked;
@@ -923,7 +952,7 @@ bool AnimationStudioWorkspace::setKeyForSelected()
     QList<Property> props = {Property::PositionX, Property::PositionY, Property::Rotation, Property::Scale};
     if (o->kind == SceneObjectKind::Character) {
         for (const ValueSpec& spec : kPoseSpecs) {
-            if (spec.property != Property::MouthOpen)
+            if (!isFaceValue(spec.property))
                 props << spec.property;
         }
     }
@@ -936,8 +965,8 @@ bool AnimationStudioWorkspace::setKeyForSelected()
         anim::Track& t = after.animation.ensureTrack(o->id, p);
         anim::Keyframe k = t.keyAt(m_frame) ? *t.keyAt(m_frame) : anim::Keyframe{};
         k.frame = m_frame;
-        if (p == Property::Expression) {
-            k.text = o->expressionId;
+        if (anim::isTextProperty(p)) {
+            k.text = propertyText(*o, p);
             k.interpolation = Interpolation::Step;
         } else {
             k.value = propertyValue(*o, p);
@@ -1048,8 +1077,8 @@ bool AnimationStudioWorkspace::deleteKeys(const QList<KeyRef>& keys)
             if (k.targetId == anim::kCameraTarget)
                 setCameraValue(after.camera, k.property, last.value);
             else if (SceneObject* o = after.object(k.targetId)) {
-                if (k.property == Property::Expression)
-                    o->expressionId = last.text;
+                if (anim::isTextProperty(k.property))
+                    setPropertyText(*o, k.property, last.text);
                 else
                     setPropertyValue(*o, k.property, last.value);
             }

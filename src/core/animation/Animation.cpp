@@ -46,7 +46,11 @@ constexpr PropertyInfo kProperties[] = {
     {Property::BodyX, "bodyX", "Body X"},
     {Property::BodyY, "bodyY", "Body Y"},
     {Property::MouthOpen, "mouthOpen", "Mouth open"},
+    {Property::Blink, "blink", "Blink"},
+    {Property::LookX, "lookX", "Look left/right"},
+    {Property::LookY, "lookY", "Look up/down"},
     {Property::Expression, "expression", "Expression"},
+    {Property::MouthShape, "mouthShape", "Mouth shape"},
     {Property::CameraX, "cameraX", "Camera X"},
     {Property::CameraY, "cameraY", "Camera Y"},
     {Property::CameraZoom, "cameraZoom", "Camera zoom"},
@@ -150,9 +154,9 @@ bool isCameraProperty(Property p)
     return p == Property::CameraX || p == Property::CameraY || p == Property::CameraZoom;
 }
 
-bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Property::MouthOpen; }
+bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Property::LookY; }
 
-bool isTextProperty(Property p) { return p == Property::Expression; }
+bool isTextProperty(Property p) { return p == Property::Expression || p == Property::MouthShape; }
 
 // --- Curves -------------------------------------------------------------------
 

@@ -277,6 +277,45 @@ void writeDance(Writer& w, double fps)
     w.at(0, Property::RightShoulder, 0);
 }
 
+/// Blink pattern: closes in ~0.06 s, stays ~0.03 s, opens in ~0.08 s.
+struct BlinkTiming {
+    int down, hold, up;
+};
+BlinkTiming blinkTiming(double fps)
+{
+    return {std::max(1, int(std::lround(fps * 0.06))), std::max(0, int(std::lround(fps * 0.03))),
+            std::max(1, int(std::lround(fps * 0.08)))};
+}
+
+void writeBlink(Writer& w, double fps)
+{
+    const int frames = w.frames();
+    const BlinkTiming b = blinkTiming(fps);
+    const double gaps[] = {2.8, 4.1, 3.3, 4.7};
+    w.absolute(0, Property::Blink, 0.0, Interpolation::Linear);
+    int i = 0;
+    for (double at = 0.6 * fps; at + b.down + b.hold + b.up < frames; at += gaps[i++ % 4] * fps) {
+        const int f = int(std::lround(at));
+        w.absolute(double(f) / frames, Property::Blink, 0.0, Interpolation::Linear);
+        w.absolute(double(f + b.down) / frames, Property::Blink, 1.0, Interpolation::Linear);
+        if (b.hold > 0)
+            w.absolute(double(f + b.down + b.hold) / frames, Property::Blink, 1.0, Interpolation::Linear);
+        w.absolute(double(f + b.down + b.hold + b.up) / frames, Property::Blink, 0.0, Interpolation::Linear);
+    }
+    w.absolute(1, Property::Blink, 0.0, Interpolation::Linear);
+}
+
+void writeLook(Writer& w, double /*fps*/)
+{
+    // A glance to one side, then the other, then back to the front.
+    const double move = std::min(0.08, 2.0 / std::max(1.0, double(w.frames()))); // about 2 frames
+    for (const auto& [t, x] : {std::pair{0.0, 0.0}, {0.15, 0.0}, {0.15 + move, -0.9}, {0.45, -0.9},
+                               {0.45 + move, 0.9}, {0.8, 0.9}, {0.8 + move, 0.0}, {1.0, 0.0}})
+        w.absolute(t, Property::LookX, x, Interpolation::Linear);
+    w.absolute(0, Property::LookY, 0.0, Interpolation::Linear);
+    w.absolute(1, Property::LookY, 0.0, Interpolation::Linear);
+}
+
 void writeTalk(Writer& w, double fps)
 {
     // Mouth flaps every ~3-4 frames with small variations, plus a few nods.
@@ -347,6 +386,9 @@ QList<AnimationPreset> animationPresets()
         {QStringLiteral("talk"), QStringLiteral("Talk"), QStringLiteral("Mouth opens and closes, small nods."), 2.0},
         {QStringLiteral("cry"), QStringLiteral("Cry"), QStringLiteral("Crying face, hands up, sobbing."), 2.0},
         {QStringLiteral("laugh"), QStringLiteral("Laugh"), QStringLiteral("Laughing face, bouncing."), 2.0},
+        {QStringLiteral("blink"), QStringLiteral("Blink"), QStringLiteral("Blinks every few seconds."), 8.0},
+        {QStringLiteral("look"), QStringLiteral("Look around"),
+         QStringLiteral("Glances to one side, then the other, then back."), 2.0},
     };
 }
 
@@ -377,6 +419,8 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
     else if (presetId == QLatin1String("talk")) writeTalk(w, fps);
     else if (presetId == QLatin1String("cry")) writeCry(w, fps);
     else if (presetId == QLatin1String("laugh")) writeLaugh(w, fps);
+    else if (presetId == QLatin1String("blink")) writeBlink(w, fps);
+    else if (presetId == QLatin1String("look")) writeLook(w, fps);
     else return Status::failure(QStringLiteral("Unknown motion preset \"%1\".").arg(presetId));
 
     Scene out = scene;
@@ -390,8 +434,8 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
             anim::Keyframe hold;
             hold.frame = 0;
             hold.interpolation = Interpolation::Step;
-            if (p == Property::Expression)
-                hold.text = scene.object(objectId)->expressionId;
+            if (anim::isTextProperty(p))
+                hold.text = propertyText(*scene.object(objectId), p);
             else
                 hold.value = propertyValue(*atStart.object(objectId), p);
             track.setKey(hold);
@@ -404,6 +448,77 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
     if (auto st = validateScene(out); !st.ok())
         return st;
     return out;
+}
+
+Scene addBlinks(Scene s, const QString& objectId, int from, int to, double fps, quint32 seed)
+{
+    const SceneObject* o = s.object(objectId);
+    if (!o || o->kind != SceneObjectKind::Character || fps <= 0 || to <= from || from < 0)
+        return s;
+    to = std::min(to, anim::kMaxDurationFrames - 1);
+    const BlinkTiming b = blinkTiming(fps);
+    const bool isNew = s.animation.track(objectId, Property::Blink) == nullptr;
+    anim::Track& t = s.animation.ensureTrack(objectId, Property::Blink);
+    t.keys.removeIf([&](const anim::Keyframe& k) { return k.frame >= from && k.frame <= to; });
+    auto key = [&t](int frame, double value) {
+        anim::Keyframe k;
+        k.frame = frame;
+        k.value = value;
+        k.interpolation = Interpolation::Linear;
+        t.setKey(k);
+    };
+    if (isNew && from > 0)
+        key(0, 0.0);
+    key(from, 0.0);
+    quint32 state = seed * 2654435761u + 12345u;
+    auto next = [&state] { // small LCG: 0..1
+        state = state * 1664525u + 1013904223u;
+        return double(state >> 8) / double(1u << 24);
+    };
+    for (double at = from + (0.3 + 1.7 * next()) * fps; at + b.down + b.hold + b.up < to;
+         at += (2.5 + 2.5 * next()) * fps) {
+        const int f = int(std::lround(at));
+        key(f, 0.0);
+        key(f + b.down, 1.0);
+        if (b.hold > 0)
+            key(f + b.down + b.hold, 1.0);
+        key(f + b.down + b.hold + b.up, 0.0);
+    }
+    key(to, 0.0);
+    return s;
+}
+
+Scene keyLook(Scene s, const QString& objectId, int frame, double lookX, double lookY)
+{
+    const SceneObject* o = s.object(objectId);
+    if (!o || o->kind != SceneObjectKind::Character || frame < 0 || frame + 2 >= anim::kMaxDurationFrames)
+        return s;
+    for (const auto& [p, value] : {std::pair{Property::LookX, std::clamp(lookX, -1.0, 1.0)},
+                                   std::pair{Property::LookY, std::clamp(lookY, -1.0, 1.0)}}) {
+        const bool isNew = s.animation.track(objectId, p) == nullptr;
+        anim::Track& t = s.animation.ensureTrack(objectId, p);
+        const double before = isNew ? propertyValue(*o, p) : t.valueAt(frame);
+        if (isNew && frame > 0) {
+            anim::Keyframe hold;
+            hold.frame = 0;
+            hold.value = before;
+            hold.interpolation = Interpolation::Linear;
+            t.setKey(hold);
+        }
+        t.keys.removeIf([&](const anim::Keyframe& k) { return k.frame > frame && k.frame <= frame + 2; });
+        anim::Keyframe a;
+        a.frame = frame;
+        a.value = before;
+        a.interpolation = Interpolation::Linear;
+        t.setKey(a);
+        anim::Keyframe b = a;
+        b.frame = frame + 2;
+        b.value = value;
+        b.interpolation = Interpolation::Step;
+        t.setKey(b);
+    }
+    s.animation.durationFrames = std::max(s.animation.durationFrames, frame + 3);
+    return s;
 }
 
 } // namespace cf::scene

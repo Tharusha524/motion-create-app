@@ -57,7 +57,8 @@ void CharacterSpriteCache::paint(QPainter& p, const character::Character& c, con
         QDataStream s(&key, QIODevice::WriteOnly);
         s << c.id << c.modifiedUtc.toMSecsSinceEpoch() << e.id << scale << pose.headTilt << pose.leftShoulder
           << pose.leftElbow << pose.rightShoulder << pose.rightElbow << pose.leftHip << pose.leftKnee << pose.rightHip
-          << pose.rightKnee << pose.bodyOffset << pose.mouthOpen;
+          << pose.rightKnee << pose.bodyOffset << pose.mouthOpen << pose.mouthShape << pose.blink << pose.lookX
+          << pose.lookY;
     }
 
     if (auto it = m_index.find(key); it != m_index.end()) {

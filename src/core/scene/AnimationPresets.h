@@ -23,4 +23,13 @@ QList<AnimationPreset> animationPresets();
 Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, const QString& presetId,
                                    int startFrame, int frames, double fps, const character::Character* character);
 
+/// Natural blinks for a character from `from` to `to` (TD-028): one every
+/// 2.5–5 s (varied by seed), each closing the eyes for about 0.15 s.
+/// Blink keys already in that time are replaced.
+Scene addBlinks(Scene scene, const QString& objectId, int from, int to, double fps, quint32 seed);
+
+/// The eyes look in a direction from `frame` on (lookX, lookY: -1..1),
+/// with a quick move over two frames.
+Scene keyLook(Scene scene, const QString& objectId, int frame, double lookX, double lookY);
+
 } // namespace cf::scene

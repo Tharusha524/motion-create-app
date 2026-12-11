@@ -3,6 +3,7 @@
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/scene/AnimationPresets.h"
+#include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneLibrary.h"
 #include "core/scene/SceneTemplates.h"
 
@@ -126,6 +127,68 @@ QStringList sceneCharacters(const StoryScene& scene)
     return names;
 }
 
+/// Characters blink now and then, and during a line the others look at
+/// the speaker while the speaker looks at the nearest one (TD-028).
+void addFaceLife(scene::Scene& s, const StoryScene& story, const QList<std::pair<int, int>>& timing,
+                 const QHash<QString, QString>& objectIds,
+                 const QHash<QString, const character::Character*>& cast, double fps)
+{
+    auto hasFace = [&](const QString& objectId) {
+        const scene::SceneObject* o = s.object(objectId);
+        if (!o || o->kind != scene::SceneObjectKind::Character)
+            return false;
+        const character::Character* c = cast.value(o->name.toLower());
+        return c && c->kind == character::CharacterKind::Parts;
+    };
+    auto xAt = [&s](const QString& objectId, int frame) {
+        if (const anim::Track* t = s.animation.track(objectId, anim::Property::PositionX))
+            return t->valueAt(frame);
+        const scene::SceneObject* o = s.object(objectId);
+        return o ? scene::propertyValue(*o, anim::Property::PositionX) : 0.0;
+    };
+    QStringList faces;
+    for (const QString& id : objectIds) {
+        if (hasFace(id))
+            faces << id;
+    }
+    faces.sort(); // QHash order is random; keep builds repeatable
+    if (faces.isEmpty())
+        return;
+
+    constexpr double kGlance = 0.6;
+    for (int i = 0; i < story.beats.size(); ++i) {
+        const StoryBeat& b = story.beats.at(i);
+        const QString speaker = objectIds.value(b.character.toLower());
+        if (b.kind != BeatKind::Dialogue || speaker.isEmpty() || faces.size() < 2)
+            continue;
+        const int start = timing.at(i).first;
+        const double speakerX = xAt(speaker, start);
+        auto lookToward = [&](const QString& who, double targetX) {
+            const scene::SceneObject* o = s.object(who);
+            const double d = targetX >= xAt(who, start) ? 1.0 : -1.0; // screen direction
+            s = scene::keyLook(s, who, start, (o->flipped ? -d : d) * kGlance, 0.0);
+        };
+        QString nearest;
+        double nearestGap = 0;
+        for (const QString& id : faces) {
+            if (id == speaker)
+                continue;
+            const double gap = std::abs(xAt(id, start) - speakerX);
+            if (nearest.isEmpty() || gap < nearestGap) {
+                nearest = id;
+                nearestGap = gap;
+            }
+            lookToward(id, speakerX);
+        }
+        if (hasFace(speaker) && !nearest.isEmpty())
+            lookToward(speaker, xAt(nearest, start));
+    }
+
+    const int last = s.animation.durationFrames - 1;
+    for (const QString& id : faces)
+        s = scene::addBlinks(s, id, 0, last, fps, stableHash(story.title + s.object(id)->name));
+}
+
 Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId, const QString& name,
                                 const QHash<QString, const character::Character*>& cast, const BuildContext& ctx,
                                 QStringList& warnings)
@@ -210,6 +273,7 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
             soundTrack(s, narrator ? QObject::tr("Narrator") : QObject::tr("Dialogue")).clips << clip;
         }
     }
+    addFaceLife(s, story, timing, objectIds, cast, ctx.fps);
     s.audio.sortClips();
     if (auto st = scene::validateScene(s); !st.ok())
         return Status::failure(QObject::tr("Scene \"%1\" could not be made: %2").arg(name, st.error()));

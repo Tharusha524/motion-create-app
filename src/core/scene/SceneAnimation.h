@@ -8,6 +8,9 @@ namespace cf::scene {
 /// non-character objects read as 0 and are ignored when written.
 double propertyValue(const SceneObject& object, anim::Property property);
 void setPropertyValue(SceneObject& object, anim::Property property, double value);
+/// Text properties (Expression, MouthShape); "" for others.
+QString propertyText(const SceneObject& object, anim::Property property);
+void setPropertyText(SceneObject& object, anim::Property property, const QString& text);
 double cameraValue(const Camera& camera, anim::Property property);
 void setCameraValue(Camera& camera, anim::Property property, double value);
 

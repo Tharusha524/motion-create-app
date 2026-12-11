@@ -70,6 +70,114 @@ std::vector<double> mouthShapes(const std::vector<float>& level, qint64 inMs, qi
     return shapes;
 }
 
+namespace {
+
+bool isVowel(QChar c) { return QStringLiteral("aeiouy").contains(c); }
+
+/// Adds a shape, merging it with the one before when they are the same.
+void addShape(QList<std::pair<QString, int>>& out, const QString& shape, int weight)
+{
+    if (!out.isEmpty() && out.last().first == shape)
+        out.last().second += weight;
+    else
+        out.append({shape, weight});
+}
+
+QList<std::pair<QString, int>> weightedShapes(const QString& text)
+{
+    QList<std::pair<QString, int>> out;
+    QString word;
+    auto flush = [&] {
+        const QString w = word;
+        word.clear();
+        const int n = int(w.size());
+        for (int i = 0; i < n; ++i) {
+            const QChar c = w.at(i);
+            const QChar next = i + 1 < n ? w.at(i + 1) : QChar();
+            const QString two = w.mid(i, 2);
+            if (two == QLatin1String("oo") || two == QLatin1String("wh") || two == QLatin1String("qu")) {
+                addShape(out, QStringLiteral("u"), two == QLatin1String("oo") ? 2 : 1);
+                ++i;
+            } else if (two == QLatin1String("ou") || two == QLatin1String("ow") || two == QLatin1String("oa")) {
+                addShape(out, QStringLiteral("o"), 2);
+                ++i;
+            } else if (two == QLatin1String("ee") || two == QLatin1String("ea") || two == QLatin1String("ie") ||
+                       two == QLatin1String("ey") || two == QLatin1String("ai") || two == QLatin1String("ay")) {
+                addShape(out, QStringLiteral("e"), 2);
+                ++i;
+            } else if (two == QLatin1String("ph")) {
+                addShape(out, QStringLiteral("f"), 1);
+                ++i;
+            } else if (two == QLatin1String("th") || two == QLatin1String("sh") || two == QLatin1String("ch")) {
+                ++i; // tongue and teeth: the vowels around it carry the shape
+            } else if (c == QLatin1Char('a') || c == QLatin1Char('i')) {
+                addShape(out, QStringLiteral("a"), 2);
+            } else if (c == QLatin1Char('e')) {
+                if (!(i == n - 1 && n > 2 && !isVowel(w.at(i - 1)))) // silent final e
+                    addShape(out, QStringLiteral("e"), 2);
+            } else if (c == QLatin1Char('o')) {
+                addShape(out, QStringLiteral("o"), 2);
+            } else if (c == QLatin1Char('u')) {
+                // "but", "run" sound like A; "blue", "flu" like U.
+                addShape(out, next.isNull() || isVowel(next) ? QStringLiteral("u") : QStringLiteral("a"), 2);
+            } else if (c == QLatin1Char('y')) {
+                if (i > 0 && !isVowel(w.at(i - 1)))
+                    addShape(out, i == n - 1 ? QStringLiteral("e") : QStringLiteral("a"), 2); // happy, my
+            } else if (c == QLatin1Char('m') || c == QLatin1Char('b') || c == QLatin1Char('p')) {
+                addShape(out, QStringLiteral("m"), 1);
+            } else if (c == QLatin1Char('f') || c == QLatin1Char('v')) {
+                addShape(out, QStringLiteral("f"), 1);
+            } else if (c == QLatin1Char('w')) {
+                addShape(out, QStringLiteral("u"), 1);
+            }
+        }
+    };
+    for (const QChar ch : text.toLower()) {
+        if (ch >= QLatin1Char('a') && ch <= QLatin1Char('z'))
+            word += ch;
+        else if (!word.isEmpty())
+            flush();
+    }
+    if (!word.isEmpty())
+        flush();
+    return out;
+}
+
+} // namespace
+
+QStringList mouthShapesForText(const QString& text)
+{
+    QStringList out;
+    for (const auto& [shape, weight] : weightedShapes(text)) {
+        for (int i = 0; i < weight; ++i)
+            out << shape;
+    }
+    return out;
+}
+
+QStringList frameMouthShapes(const std::vector<double>& openness, const QString& text)
+{
+    const QStringList units = mouthShapesForText(text);
+    int voiced = 0;
+    for (double v : openness)
+        voiced += v > kMouthClosed ? 1 : 0;
+    if (units.isEmpty() || voiced == 0)
+        return {};
+    QStringList out;
+    out.reserve(qsizetype(openness.size()));
+    int j = 0;
+    for (double v : openness) {
+        if (v <= kMouthClosed) {
+            out << QString();
+            continue;
+        }
+        const auto index = qsizetype((j + 0.5) * double(units.size()) / voiced);
+        out << units.at(std::clamp<qsizetype>(index, 0, units.size() - 1));
+        ++j;
+    }
+    return out;
+}
+
 QString speakerObject(const scene::Scene& scene, const QString& speaker)
 {
     const QString who = speaker.trimmed();
@@ -83,7 +191,7 @@ QString speakerObject(const scene::Scene& scene, const QString& speaker)
 }
 
 scene::Scene applyMouth(scene::Scene s, const QString& objectId, int startFrame, const std::vector<double>& shapes,
-                        int clearUntil)
+                        int clearUntil, const QStringList& frameShapes)
 {
     if (shapes.empty() || !s.object(objectId) || startFrame < 0)
         return s;
@@ -119,6 +227,39 @@ scene::Scene applyMouth(scene::Scene s, const QString& objectId, int startFrame,
         close.value = kMouthClosed;
         close.interpolation = anim::Interpolation::Step;
         track.setKey(close);
+    }
+
+    // Mouth shapes: written with the line, or cleared over it.
+    const bool withShapes = frameShapes.size() == qsizetype(shapes.size());
+    if (withShapes || s.animation.track(objectId, anim::Property::MouthShape)) {
+        const bool isNewShape = s.animation.track(objectId, anim::Property::MouthShape) == nullptr;
+        anim::Track& shapeTrack = s.animation.ensureTrack(objectId, anim::Property::MouthShape);
+        auto textKey = [](int frame, const QString& text) {
+            anim::Keyframe k;
+            k.frame = frame;
+            k.text = text;
+            k.interpolation = anim::Interpolation::Step;
+            return k;
+        };
+        if (isNewShape && startFrame > 0)
+            shapeTrack.setKey(textKey(0, QString()));
+        shapeTrack.keys.removeIf(
+            [&](const anim::Keyframe& k) { return k.frame >= startFrame && k.frame <= clearUntil; });
+        QString previousShape = QStringLiteral("?");
+        for (int i = 0; i < int(shapes.size()); ++i) {
+            const QString shape = withShapes ? frameShapes.at(i) : QString();
+            if (shape == previousShape)
+                continue;
+            shapeTrack.setKey(textKey(startFrame + i, shape));
+            previousShape = shape;
+        }
+        if (!shapeTrack.keyAt(end))
+            shapeTrack.setKey(textKey(end, QString()));
+        if (!withShapes && std::all_of(shapeTrack.keys.cbegin(), shapeTrack.keys.cend(),
+                                       [](const anim::Keyframe& k) { return k.text.isEmpty(); }))
+            s.animation.tracks.removeIf([&](const anim::Track& t) {
+                return t.targetId == objectId && t.property == anim::Property::MouthShape;
+            });
     }
     s.animation.durationFrames = std::max(s.animation.durationFrames, end + 1);
     return s;
@@ -160,7 +301,9 @@ scene::Scene lipSyncClip(scene::Scene s, const QString& clipId, const audio::Aud
         return s;
     if (ok)
         *ok = true;
-    return applyMouth(std::move(s), object, c->startFrame, shapes, c->startFrame + int(shapes.size()) - 1);
+    const QStringList frameShapes = frameMouthShapes(shapes, c->line);
+    return applyMouth(std::move(s), object, c->startFrame, shapes, c->startFrame + int(shapes.size()) - 1,
+                      frameShapes);
 }
 
 } // namespace cf::speech

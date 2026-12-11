@@ -42,7 +42,7 @@
 | KI-042 | Info | ~~Dialogue is placeholders only.~~ Fixed in 0.7.0: Make Voices / Speak (TD-024). | Closed. |
 | KI-043 | Low | Voice models read only the characters in their `voice.json` (e.g. a Sinhala voice skips English words); Windows voices read their own language. Numbers are not spelled out for model voices. | Pick a voice per character; number reading later. |
 | KI-044 | Info | ~~Animation not retimed for longer lines.~~ Fixed in 0.7.1: the rest of the scene moves later (TD-025). A shorter line leaves a pause; the scene is not shortened. | Optionally close gaps. |
-| KI-045 | Info | ~~No lip sync.~~ Fixed in 0.7.1: the mouth follows the loudness (4 openings, TD-025). It does not shape vowels (no "oo"/"ee" mouths), and characters made from imported artwork have no mouth to move. | Vowel shapes later. |
+| KI-045 | Info | ~~No lip sync.~~ Fixed in 0.7.1: the mouth follows the loudness (4 openings, TD-025). ~~No vowel shapes.~~ Fixed in 0.8.0: six mouth shapes from the words (TD-028). Characters made from imported artwork have no mouth to move. | Closed. |
 | KI-046 | Info | ONNX Runtime is not bundled: voice models need `onnxruntime.dll` next to the application or chosen in Settings (the dev build copies it when `CF_ONNXRUNTIME_DIR` is set). | Ship it with the installer (Phase 9) if model voices are offered. |
 | KI-047 | Info | whisper.cpp is not bundled: speech recognition needs `whisper.dll` and its ggml DLLs next to the application (`whisper\` folder) or chosen in Settings (the dev build copies them when `CF_WHISPER_DIR` is set). No recognition models are included. | Ship it with the installer (Phase 9) if recognition is offered. |
 | KI-048 | Low | whisper.dll stops the whole program on a model file it cannot read. Model headers are checked first, but a file with a good header and damaged contents can still close the app (projects are autosaved). | Run recognition in a helper process later. |
@@ -50,4 +50,5 @@
 | KI-050 | Low | The AI writer is slow on a laptop CPU: about 4 tokens/s with a 4B model (a short story in about a minute; 2–3 minutes when the model is read from disk the first time). No GPU is used. | Smaller models; GPU (Vulkan) build later. |
 | KI-051 | Info | Small models do not always follow the script rules (an odd feeling, "she" instead of a name, an extra scene). The script is shown for checking and the parser warns about what it cannot animate. | Better prompts / grammar-constrained output later. |
 | KI-052 | Info | No language model is included; the user adds a GGUF model (about 2.5–5 GB) to the story models folder. `cf_llm.exe` is built only when `CF_LLAMA_DIR` is set. | Offer a model download page with licences (Phase 9). |
-
+| KI-053 | Info | Mouth shapes come from English spelling, not from the sound: words not said the way they are written get a near shape, and lines without Latin letters (e.g. Sinhala) only open and close with the loudness. | Phoneme timing from speech recognition later. |
+| KI-054 | Info | Automatic eye looks in story scenes follow who speaks only; characters do not look at props or follow someone walking past. | Smarter staging later in Phase 8. |

@@ -28,15 +28,28 @@ std::vector<float> loudness(const audio::AudioBuffer& sound);
 /// mouth; single-frame flickers are smoothed out; the last frame is closed.
 std::vector<double> mouthShapes(const std::vector<float>& loudness, qint64 inMs, qint64 lengthMs, double fps);
 
+/// Mouth shapes (character::mouthShapeIds) for the words of a line, in
+/// order, from English spelling (TD-028): "a", "e", "o", "u" for vowel
+/// sounds (listed twice: they last longer), "m" for m/b/p, "f" for f/v,
+/// "u" for w. Text without Latin letters gives none.
+QStringList mouthShapesForText(const QString& text);
+
+/// A shape for every frame: the frames where the mouth is open share out
+/// the text's shapes in order; closed frames get "". Empty when the text
+/// gives no shapes.
+QStringList frameMouthShapes(const std::vector<double>& openness, const QString& text);
+
 /// The character object that says a speaker's lines: the character whose
 /// name in the scene is the speaker's (ignoring case). Empty if none.
 QString speakerObject(const scene::Scene& scene, const QString& speaker);
 
 /// Writes the mouth keys of a character for a line starting at startFrame.
 /// Earlier mouth keys from startFrame to clearUntil (a talk motion) are
-/// replaced; the mouth is closed after the line.
+/// replaced; the mouth is closed after the line. frameShapes (from
+/// frameMouthShapes) also keys the mouth shape; without it, earlier shape
+/// keys in that time are removed.
 scene::Scene applyMouth(scene::Scene scene, const QString& objectId, int startFrame,
-                        const std::vector<double>& shapes, int clearUntil);
+                        const std::vector<double>& shapes, int clearUntil, const QStringList& frameShapes = {});
 
 /// Makes room in a scene: every key and every sound clip at or after frame
 /// (except exceptClipId) moves frames later and the scene grows. Does
@@ -44,8 +57,8 @@ scene::Scene applyMouth(scene::Scene scene, const QString& objectId, int startFr
 scene::Scene insertTime(scene::Scene scene, int frame, int frames, const QString& exceptClipId = {});
 
 /// Lip sync for one clip from its sound: the speaker's character (or
-/// objectId if given) moves its mouth with the clip. ok = false if there is
-/// no character to move.
+/// objectId if given) moves its mouth with the clip, shaped by the clip's
+/// words when it has them. ok = false if there is no character to move.
 scene::Scene lipSyncClip(scene::Scene scene, const QString& clipId, const audio::AudioBuffer& sound, double fps,
                          const QString& objectId = {}, bool* ok = nullptr);
 

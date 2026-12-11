@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.7.3. This version covers projects, the Character Studio, the
+_Version 0.8.0. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -166,7 +166,14 @@ scene at that frame.
 
 **Changing things:** select an object on the canvas or in the timeline and
 drag it, or type values on the **Object** tab (position, rotation, scale,
-opacity; for characters also expression, joints and *Mouth open*).
+opacity; for characters also expression, joints and the face: *Mouth
+open*, *Mouth shape*, *Blink* and *Look left/right / up/down*).
+
+**Faces:** *Mouth shape* picks how the mouth looks while talking — *Ah*,
+*Ee*, *Oh*, *Oo*, *F/V* or *M/B/P*; *Automatic* follows the expression and
+*Mouth open*. *Blink* 1 closes the eyes (0.5 half-closes them). *Look*
+moves the eyes: −1 left/up, 1 right/down, in the character's own
+direction. **Set Key** leaves these alone until they have keys.
 
 - A value that **already has keys** gets a key at the playhead.
 - A value **without keys** changes for the whole animation — unless
@@ -186,7 +193,8 @@ Auto-key on (or once the camera has keys) this animates the camera — for a
 pan or a zoom-in.
 
 **Motions** tab: ready-made moves for characters — *Idle, Walk, Run, Jump,
-Sit, Stand, Fall, Wave, Dance, Talk, Cry, Laugh*. Select a character, put
+Sit, Stand, Fall, Wave, Dance, Talk, Cry, Laugh, Blink* (blinks every few
+seconds) and *Look around* (glances left, then right). Select a character, put
 the playhead where the motion should start, choose a motion and its length
 in seconds, and click **Apply**. The motion is written as ordinary keys, so
 you can change any of it afterwards. Motions can follow each other (e.g.
@@ -249,7 +257,8 @@ characters that you then change in the other studios.
    same language in turn).
 5. Click **Build Scenes**. The scenes appear in the Scene, Animation, Audio
    and Production studios. **Open in Animation Studio** shows the selected
-   scene. One **Ctrl+Z** undoes the whole build.
+   scene. One **Ctrl+Z** undoes the whole build. Built characters blink
+   now and then, and while someone speaks the others look at them.
 
 **How to write so the app understands:**
 
@@ -444,7 +453,9 @@ Made voices are added to the Asset Library like recordings.
 
 **Lip sync.** When a voice or a recording replaces a story line, the
 speaker's mouth follows the sound: closed in pauses, a little, half or wide
-open. For any other clip, select it in the Audio Studio, choose the
+open. The **words** of the line shape the mouth too — round for "oh",
+wide for "ee", pressed lips for "m", "b" and "p", teeth on the lip for "f"
+and "v" (English spelling; other scripts only open and close). For any other clip, select it in the Audio Studio, choose the
 character under **Mouth of** and click **Lip Sync**.
 
 **Timing.** When a story line (voice or recording) takes longer than the

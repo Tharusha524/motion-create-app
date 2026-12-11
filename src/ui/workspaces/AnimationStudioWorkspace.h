@@ -167,6 +167,7 @@ private:
     QWidget* m_poseGroup = nullptr;
     QHash<int, QDoubleSpinBox*> m_valueSpins; ///< key: int(anim::Property)
     QComboBox* m_expression = nullptr;
+    QComboBox* m_mouthShape = nullptr;
     QPushButton* m_setKey = nullptr;
     QPushButton* m_deleteKey = nullptr;
     QPushButton* m_resetPose = nullptr;

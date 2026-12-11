@@ -256,6 +256,52 @@ TEST(AnimationStudio, JumpBetweenKeys)
     EXPECT_EQ(f.studio->currentFrame(), 10);
 }
 
+TEST(AnimationStudio, FaceControlsKeyMouthShapeBlinkAndLook)
+{
+    AnimFixture f;
+    f.studio->selectObject(f.characterObjectId);
+    f.studio->setAutoKey(true);
+    auto* shape = f.child<QComboBox>(QStringLiteral("MouthShapeCombo"));
+    auto* blink = f.child<QDoubleSpinBox>(QStringLiteral("Value_blink"));
+    auto* lookX = f.child<QDoubleSpinBox>(QStringLiteral("Value_lookX"));
+    ASSERT_TRUE(shape && blink && lookX);
+    EXPECT_EQ(shape->count(), 7); // Automatic + six shapes
+    EXPECT_TRUE(shape->currentData().toString().isEmpty());
+
+    f.studio->setCurrentFrame(12);
+    shape->setCurrentIndex(shape->findData(QStringLiteral("o")));
+    blink->setValue(1.0);
+    lookX->setValue(-0.5);
+    const anim::Track* t = f.track(f.characterObjectId, Property::MouthShape);
+    ASSERT_NE(t, nullptr);
+    EXPECT_EQ(t->textAt(12), QStringLiteral("o"));
+    EXPECT_TRUE(t->textAt(0).isEmpty());
+    EXPECT_DOUBLE_EQ(f.track(f.characterObjectId, Property::Blink)->valueAt(12), 1.0);
+    EXPECT_DOUBLE_EQ(f.track(f.characterObjectId, Property::LookX)->valueAt(12), -0.5);
+    EXPECT_EQ(blink->maximum(), 1.0);
+    EXPECT_EQ(lookX->minimum(), -1.0);
+
+    // The controls follow the frame.
+    f.studio->setCurrentFrame(0);
+    EXPECT_TRUE(shape->currentData().toString().isEmpty());
+    EXPECT_NEAR(blink->value(), 0.0, 1e-6);
+    f.studio->setCurrentFrame(12);
+    EXPECT_EQ(shape->currentData().toString(), QStringLiteral("o"));
+
+    // Set Key keys face values only once they are animated.
+    f.studio->setCurrentFrame(30);
+    ASSERT_TRUE(f.studio->setKeyForSelected());
+    EXPECT_NE(f.track(f.characterObjectId, Property::Blink)->keyAt(30), nullptr);
+    EXPECT_EQ(f.track(f.characterObjectId, Property::LookY), nullptr);
+
+    // Blink and Look around presets.
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("blink"), 4.0));
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("look"), 2.0));
+    f.screenshot(QStringLiteral("phase8-face-controls"));
+    f.undo().undo();
+    EXPECT_EQ(f.track(f.characterObjectId, Property::LookX)->valueAt(12), -0.5);
+}
+
 TEST(AnimationStudio, PresetWritesKeysForCharacters)
 {
     AnimFixture f;

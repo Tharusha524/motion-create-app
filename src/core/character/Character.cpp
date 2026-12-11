@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QObject>
 #include <QRandomGenerator>
 #include <QUuid>
 
@@ -372,6 +373,25 @@ const PoseField kPoseFields[] = {
 };
 } // namespace
 
+QStringList mouthShapeIds()
+{
+    return {QStringLiteral("a"), QStringLiteral("e"), QStringLiteral("o"),
+            QStringLiteral("u"), QStringLiteral("f"), QStringLiteral("m")};
+}
+
+QString mouthShapeLabel(const QString& id)
+{
+    if (id == QLatin1String("a")) return QObject::tr("A, I (wide open)");
+    if (id == QLatin1String("e")) return QObject::tr("E (wide)");
+    if (id == QLatin1String("o")) return QObject::tr("O (round)");
+    if (id == QLatin1String("u")) return QObject::tr("U, W, OO (small)");
+    if (id == QLatin1String("f")) return QObject::tr("F, V (teeth on lip)");
+    if (id == QLatin1String("m")) return QObject::tr("M, B, P (closed)");
+    return QObject::tr("Automatic");
+}
+
+bool isMouthShape(const QString& id) { return mouthShapeIds().contains(id); }
+
 QJsonObject poseToJson(const Pose& pose)
 {
     QJsonObject o;
@@ -381,6 +401,15 @@ QJsonObject poseToJson(const Pose& pose)
     }
     if (!pose.bodyOffset.isNull())
         o[QStringLiteral("bodyOffset")] = QJsonArray{pose.bodyOffset.x(), pose.bodyOffset.y()};
+    // Face (Phase 8): optional keys, ignored by older builds.
+    if (!pose.mouthShape.isEmpty())
+        o[QStringLiteral("mouthShape")] = pose.mouthShape;
+    if (pose.blink != 0.0)
+        o[QStringLiteral("blink")] = pose.blink;
+    if (pose.lookX != 0.0)
+        o[QStringLiteral("lookX")] = pose.lookX;
+    if (pose.lookY != 0.0)
+        o[QStringLiteral("lookY")] = pose.lookY;
     return o;
 }
 
@@ -394,6 +423,15 @@ Pose poseFromJson(const QJsonObject& json)
     const QJsonArray offset = json.value(QStringLiteral("bodyOffset")).toArray();
     if (offset.size() == 2)
         pose.bodyOffset = QPointF(offset.at(0).toDouble(), offset.at(1).toDouble());
+    const QString shape = json.value(QStringLiteral("mouthShape")).toString();
+    pose.mouthShape = isMouthShape(shape) ? shape : QString();
+    auto unit = [&json](const char* key, double lo) {
+        const double v = json.value(QLatin1String(key)).toDouble();
+        return std::isfinite(v) ? std::clamp(v, lo, 1.0) : 0.0;
+    };
+    pose.blink = unit("blink", 0.0);
+    pose.lookX = unit("lookX", -1.0);
+    pose.lookY = unit("lookY", -1.0);
     return pose;
 }
 

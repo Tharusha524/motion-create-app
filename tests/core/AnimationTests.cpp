@@ -406,7 +406,7 @@ TEST(AnimationPresets, EveryPresetProducesValidKeys)
 {
     CharacterScene cs;
     const auto presets = animationPresets();
-    EXPECT_EQ(presets.size(), 12);
+    EXPECT_EQ(presets.size(), 14);
     for (const AnimationPreset& p : presets) {
         // "Stand" returns to rest, so start it from a bent pose.
         cs.scene.objects[0].pose = character::Pose{};
