@@ -80,14 +80,13 @@ TEST(MainWindow, NavigationSwitchesWorkspaces)
 TEST(MainWindow, UnbuiltWorkspacesAreHonestPlaceholders)
 {
     UiFixture f;
-    for (const QString& id : {QStringLiteral("animation"), QStringLiteral("audio"), QStringLiteral("production")})
+    // Every workspace in the navigation is built now (Phase 6); none is an
+    // information page any more.
+    for (const QString& id : {QStringLiteral("dashboard"), QStringLiteral("character"), QStringLiteral("scene"),
+                              QStringLiteral("animation"), QStringLiteral("story"), QStringLiteral("audio"),
+                              QStringLiteral("production"), QStringLiteral("assets"), QStringLiteral("settings")}) {
+        ASSERT_NE(f.window->workspace(id), nullptr) << id.toStdString();
         EXPECT_EQ(qobject_cast<PlannedWorkspace*>(f.window->workspace(id)), nullptr) << id.toStdString();
-    for (const QString& id : {QStringLiteral("story")}) {
-        auto* planned = qobject_cast<PlannedWorkspace*>(f.window->workspace(id));
-        ASSERT_NE(planned, nullptr) << id.toStdString();
-        EXPECT_GE(planned->phase(), 4);
-        // No buttons: a planned workspace must not pretend to be functional.
-        EXPECT_TRUE(planned->findChildren<QAbstractButton*>().isEmpty()) << id.toStdString();
     }
 }
 

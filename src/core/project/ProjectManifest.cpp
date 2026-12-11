@@ -25,6 +25,7 @@ const QString width = QStringLiteral("width");
 const QString height = QStringLiteral("height");
 const QString fps = QStringLiteral("fps");
 const QString film = QStringLiteral("film");
+const QString story = QStringLiteral("story");
 const QString order = QStringLiteral("order");
 const QString excluded = QStringLiteral("excluded");
 } // namespace key
@@ -97,6 +98,10 @@ QJsonObject ProjectManifest::toJson() const
     } else {
         json.remove(key::film);
     }
+    if (!story.isEmpty())
+        json[key::story] = story.toJson();
+    else if (!unknownFields.contains(key::story)) // a story this build could not read is kept as it was
+        json.remove(key::story);
     return json;
 }
 
@@ -183,10 +188,18 @@ Result<ProjectManifest> ProjectManifest::fromJson(const QJsonObject& input)
     m.film.order.removeAll(QString());
     m.film.excluded.removeAll(QString());
 
+    if (json.contains(key::story)) {
+        auto story = story::StoryDocument::fromJson(json.value(key::story).toObject());
+        if (story.ok())
+            m.story = std::move(story).value();
+        else // keep it unchanged rather than lose it; the Story Studio starts empty
+            m.unknownFields.insert(key::story, json.value(key::story));
+    }
+
     static const QStringList known = {key::format,      key::formatVersion, key::appVersion,
                                       key::id,          key::name,          key::description,
                                       key::createdUtc,  key::modifiedUtc,   key::video,
-                                      key::film};
+                                      key::film,        key::story};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             m.unknownFields.insert(it.key(), it.value());

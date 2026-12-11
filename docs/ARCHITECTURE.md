@@ -24,15 +24,10 @@
             ┌──────────────────────────────────────────────┐
   cf_ui     │ MainWindow, Workspaces, Dialogs, Theme       │  Qt Widgets
             └──────────────────────────────────────────────┘
-            ┌───────────────┐
-  planned   │ cf_story      │  Phase 6
-            │ (rule-based   │
-            │  parser)      │
-            └───────────────┘
             ┌──────────────────────────────────────────────┐
   cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
-            │ animation/ audio/ render/ settings/ system/  │  + miniaudio
-            │ util/                                        │
+            │ animation/ audio/ render/ story/ settings/   │  + miniaudio
+            │ system/ util/                                │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   external  │ ffmpeg.exe — separate process, found at run  │  optional (TD-019)
@@ -60,6 +55,7 @@ include any `QtWidgets` header.
 | `animation/` | Timeline data, independent of scenes | `anim::Animation`, `Track`, `Keyframe`, `Interpolation`, `Property`, `ease()` |
 | `audio/` | Scene sound: model, decoding, mixing, devices (TD-020) | `SceneAudio` / `AudioTrack` / `AudioClip`, `AudioBuffer` (48 kHz stereo float), `decodeAudioFile()`, `WavWriter`, `mixScene()` + `limit()`, `AudioCache` (decoded sounds + waveform peaks, background decoding, LRU ≤ 1 GB), `AudioPlayer`, `AudioRecorder` |
 | `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()` |
+| `story/` | Story → storyboard → scenes (TD-022) | `StoryDocument` / `Storyboard` / `StoryScene` / `StoryBeat` / `CastMember`; `parseStory()` (rule-based, offline); `planBuild()` (works out new characters and scenes without changing anything), `applyBuild()` (one undo macro); `storyWarnings()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -147,7 +143,7 @@ the canvas previews locally and pushes one command on mouse release.
 | Animation Studio | `AnimationStudioWorkspace` (+ `SceneCanvas`, `TimelineWidget`, `CurveEditor`) | Working. Shows `sceneAtFrame()` of the current scene at the playhead; every edit goes through `applyObjectEdit()` / `applyCameraEdit()` and `SceneLibrary::update()`. The timeline only reports requests (move, delete, paste…); the workspace applies them. |
 | Audio Studio | `AudioStudioWorkspace` (+ `AudioTimelineWidget`) | Working. The timeline reports requests (move, trim, delete); the workspace applies them with `SceneLibrary::update()`. Waveforms come from `AudioCache::peaks()`. |
 | Production Studio | `ProductionStudioWorkspace` | Working. Film order is project metadata (`Project::setFilm()`, undoable); exports run as `ExportJob`s. |
-| Story Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
+| Story Studio | `StoryStudioWorkspace` | Working. The story lives in `project.json` (`Project::setStory()`, undoable; typing is stored 0.4 s after it stops and merges into one step). Building goes through `story::planBuild()` / `applyBuild()`, so the result is ordinary characters and scenes. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
 | Settings | `SettingsWorkspace` | Working |
 

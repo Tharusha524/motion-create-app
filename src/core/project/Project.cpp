@@ -90,6 +90,43 @@ private:
     ProjectMetadata m_after;
 };
 
+class StoryCommand : public QUndoCommand {
+public:
+    StoryCommand(Project& project, story::StoryDocument before, story::StoryDocument after, const QString& text,
+                 int mergeKey)
+        : m_project(project)
+        , m_before(std::move(before))
+        , m_after(std::move(after))
+        , m_mergeKey(mergeKey)
+    {
+        setText(text);
+    }
+
+    void redo() override { apply(m_after); }
+    void undo() override { apply(m_before); }
+    int id() const override { return m_mergeKey >= 0 ? 0x5700 + m_mergeKey : -1; }
+    bool mergeWith(const QUndoCommand* other) override
+    {
+        const auto* o = static_cast<const StoryCommand*>(other);
+        if (o->m_mergeKey != m_mergeKey)
+            return false;
+        m_after = o->m_after;
+        return true;
+    }
+
+private:
+    void apply(const story::StoryDocument& story)
+    {
+        m_project.m_manifest.story = story;
+        emit m_project.storyChanged();
+    }
+
+    Project& m_project;
+    story::StoryDocument m_before;
+    story::StoryDocument m_after;
+    int m_mergeKey;
+};
+
 Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFile> lock,
                  std::unique_ptr<ProjectDatabase> db)
     : m_root(std::move(root))
@@ -341,6 +378,16 @@ void Project::setFilm(const FilmOrder& film, const QString& undoText)
     pushMetadata(m, undoText);
 }
 
+Status Project::setStory(const story::StoryDocument& story, const QString& undoText, int mergeKey)
+{
+    if (auto st = story::validateStory(story); !st.ok())
+        return st;
+    if (story == m_manifest.story)
+        return Status::success();
+    m_undo->push(new StoryCommand(*this, m_manifest.story, story, undoText, mergeKey));
+    return Status::success();
+}
+
 QStringList Project::filmSceneIds() const
 {
     QStringList all;
@@ -550,6 +597,7 @@ Status Project::recoverFromAutosave()
     m_forcedDirty = true;
     updateDirty();
     emit metadataChanged();
+    emit storyChanged();
     qCInfo(lcProject) << "Recovered autosaved changes for" << m_manifest.name;
     return Status::success();
 }

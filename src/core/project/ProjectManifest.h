@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/project/ProjectFormat.h"
+#include "core/story/Story.h"
 #include "core/util/Result.h"
 
 #include <QByteArray>
@@ -61,6 +62,7 @@ struct ProjectManifest {
     QDateTime modifiedUtc;
     VideoSettings video;
     FilmOrder film;
+    story::StoryDocument story; ///< Story Studio text and storyboard (TD-022)
     QJsonObject unknownFields;
 
     QJsonObject toJson() const;

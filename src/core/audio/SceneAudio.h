@@ -21,7 +21,7 @@ inline constexpr qint64 kMaxClipMs = 6LL * 60 * 60 * 1000; ///< 6 hours
 
 struct AudioClip {
     QString id;      ///< UUID without braces, unique within the scene
-    QString assetId; ///< Audio (or video) asset that is played
+    QString assetId; ///< Audio (or video) asset that is played; empty = placeholder
     QString name;
     int startFrame = 0;  ///< Where the clip starts on the scene timeline
     qint64 inMs = 0;     ///< Skipped at the start of the file (trim)
@@ -33,6 +33,9 @@ struct AudioClip {
 
     /// First frame after the clip at fps.
     int endFrame(double fps) const;
+    /// A placeholder marks where a line will go (made by the Story Studio)
+    /// and plays nothing until a recording replaces it.
+    bool isPlaceholder() const { return assetId.isEmpty(); }
 
     friend bool operator==(const AudioClip&, const AudioClip&) = default;
 };

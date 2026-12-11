@@ -1,0 +1,122 @@
+#pragma once
+
+#include "core/story/Story.h"
+#include "ui/workspaces/Workspace.h"
+
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QStackedWidget;
+class QTableWidget;
+class QTimer;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+namespace cf::ui {
+
+/// Story Studio: write a story, turn it into a storyboard, check and change
+/// the storyboard, then build ordinary scenes from it (TD-022).
+///
+/// Left: the story text. Right: the storyboard (scenes and their moments),
+/// details of the selected item, the cast (who plays whom), warnings and
+/// Build Scenes. Everything is stored in the project and is undoable; the
+/// built scenes are normal scenes that the other studios edit.
+class StoryStudioWorkspace : public Workspace {
+    Q_OBJECT
+
+public:
+    explicit StoryStudioWorkspace(QWidget* parent = nullptr);
+    ~StoryStudioWorkspace() override;
+
+    void setProject(Project* project) override;
+    void activated() override;
+
+    // Story text. Typing is stored shortly after it stops.
+    QString storyText() const;
+    void setStoryText(const QString& text); ///< Stored at once
+    void insertExample();
+
+    /// Makes the storyboard from the text. With confirm, asks before
+    /// replacing a storyboard that already exists.
+    bool makeStoryboard(bool confirm = true);
+    const story::Storyboard* storyboard() const;
+    QStringList warnings() const;
+
+    // Storyboard edits; each is one undo step.
+    bool selectItem(int scene, int beat = -1); ///< beat -1 = the scene itself
+    bool updateScene(int scene, const QString& title, const QString& setting);
+    bool updateBeat(int scene, int beat, const story::StoryBeat& value, int mergeKey = -1);
+    bool removeScene(int scene);
+    bool removeBeat(int scene, int beat);
+    bool setCastCharacter(const QString& name, const QString& characterId);
+
+    /// Builds the scenes. With confirm, asks before replacing scenes built
+    /// earlier from the story.
+    bool buildScenes(bool confirm = true);
+
+signals:
+    void statusMessage(const QString& text);
+    /// "Open in Animation Studio" was clicked for a built scene.
+    void openSceneRequested(const QString& sceneId);
+
+protected:
+    void hideEvent(QHideEvent* event) override;
+
+private:
+    QWidget* buildStoryPanel(QWidget* parent);
+    QWidget* buildBoardPanel(QWidget* parent);
+    QWidget* buildDetails(QWidget* parent);
+
+    void commitText();
+    bool applyStory(const story::StoryDocument& doc, const QString& undoText, int mergeKey = -1);
+    void onStoryChanged();
+    void refreshText();
+    void refreshBoard();
+    void refreshDetails();
+    void refreshCast();
+    void refreshWarnings();
+    QList<story::CastMember> libraryCast() const;
+    /// Selected scene and beat (-1 when none).
+    std::pair<int, int> selection() const;
+    void beatEdited(int mergeKey = -1);
+    QString sceneIdForOpening() const;
+
+    Project* m_project = nullptr;
+    bool m_updating = false;
+    QStringList m_parseWarnings;
+    QStringList m_buildWarnings;
+
+    QStackedWidget* m_stack = nullptr;
+    QPlainTextEdit* m_text = nullptr;
+    QTimer* m_commitTimer = nullptr;
+    QPushButton* m_make = nullptr;
+
+    QLabel* m_summary = nullptr;
+    QTreeWidget* m_tree = nullptr;
+    QStackedWidget* m_details = nullptr;
+    // Scene details
+    QLineEdit* m_sceneTitle = nullptr;
+    QComboBox* m_sceneSetting = nullptr;
+    // Moment details
+    QLabel* m_beatKind = nullptr;
+    QComboBox* m_beatWho = nullptr;
+    QLineEdit* m_beatText = nullptr;
+    QComboBox* m_beatMotion = nullptr;
+    QComboBox* m_beatFace = nullptr;
+    QDoubleSpinBox* m_beatSeconds = nullptr;
+    QCheckBox* m_beatTogether = nullptr;
+    QLabel* m_beatNote = nullptr;
+
+    QTableWidget* m_cast = nullptr;
+    QListWidget* m_warnings = nullptr;
+    QPushButton* m_build = nullptr;
+    QLabel* m_result = nullptr;
+    QPushButton* m_open = nullptr;
+};
+
+} // namespace cf::ui

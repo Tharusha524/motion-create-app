@@ -782,6 +782,8 @@ bool AnimationStudioWorkspace::startSound(int frame)
     int missing = 0;
     for (const audio::AudioTrack& t : s->audio.tracks) {
         for (const audio::AudioClip& c : t.clips) {
+            if (c.isPlaceholder())
+                continue;
             if (auto b = m_project->sounds().buffer(c.assetId))
                 m_playSounds.insert(c.assetId, b);
             else

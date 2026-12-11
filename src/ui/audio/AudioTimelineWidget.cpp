@@ -188,6 +188,21 @@ void AudioTimelineWidget::drawClip(QPainter& p, const audio::AudioClip& clip, co
     const QColor base = selected ? kSelectedClipColor : kClipColor;
     QPainterPath shape;
     shape.addRoundedRect(rect, 4, 4);
+    if (clip.isPlaceholder()) {
+        // A line still to be recorded: dashed outline, no waveform.
+        p.fillPath(shape, QColor(base.red(), base.green(), base.blue(), 45));
+        p.setPen(QPen(selected ? base.lighter(150) : base, selected ? 2 : 1, Qt::DashLine));
+        p.drawPath(shape);
+        p.save();
+        p.setClipPath(shape);
+        p.setPen(Qt::white);
+        p.drawText(rect.adjusted(6, 2, -4, 0), Qt::AlignTop | Qt::AlignLeft, clip.name);
+        p.setPen(base.lighter(140));
+        p.drawText(rect.adjusted(6, 0, -4, -3), Qt::AlignBottom | Qt::AlignLeft,
+                   tr("No sound yet: select it and click Record"));
+        p.restore();
+        return;
+    }
     p.fillPath(shape, clip.muted ? base.darker(220) : base.darker(160));
     p.setPen(QPen(selected ? base.lighter(150) : base, selected ? 2 : 1));
     p.drawPath(shape);

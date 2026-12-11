@@ -24,6 +24,7 @@ class SceneStudioWorkspace;
 class AnimationStudioWorkspace;
 class ProductionStudioWorkspace;
 class AudioStudioWorkspace;
+class StoryStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
 class Workspace;
@@ -94,6 +95,7 @@ private:
     AnimationStudioWorkspace* m_animation = nullptr;
     ProductionStudioWorkspace* m_production = nullptr;
     AudioStudioWorkspace* m_audio = nullptr;
+    StoryStudioWorkspace* m_story = nullptr;
     QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;

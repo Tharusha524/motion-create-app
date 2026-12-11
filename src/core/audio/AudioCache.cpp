@@ -39,6 +39,8 @@ void AudioCache::setFfmpegPath(const QString& path)
 
 AudioBufferPtr AudioCache::buffer(const QString& assetId)
 {
+    if (assetId.isEmpty())
+        return {}; // placeholder clip: nothing to play
     auto it = m_entries.find(assetId);
     if (it != m_entries.end()) {
         it->lastUse = ++m_clock;
@@ -73,6 +75,8 @@ AudioBufferPtr AudioCache::buffer(const QString& assetId)
 
 Result<AudioBufferPtr> AudioCache::load(const QString& assetId)
 {
+    if (assetId.isEmpty())
+        return Status::failure(QStringLiteral("The clip has no sound yet."));
     auto it = m_entries.find(assetId);
     if (it != m_entries.end() && it->buffer) {
         it->lastUse = ++m_clock;

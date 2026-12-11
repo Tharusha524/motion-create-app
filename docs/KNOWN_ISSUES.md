@@ -34,3 +34,10 @@
 | KI-034 | Low | Export draws frames on one thread. Measured only for test scenes (MP4 640×360, 48 frames with sound: under 1 s). Long 1080p films with many characters are not measured yet. | Measure; draw frames on several threads if needed. |
 | KI-035 | Info | Imported videos are used only for their sound; their pictures cannot be placed in scenes yet. | Later phase. |
 | KI-036 | Info | With sound, playback starts when the sound card first asks for sound (a short delay on some devices), so picture and sound begin together. | None. |
+| KI-037 | Low | The story parser understands English and simple sentences only. Unknown verbs are listed as warnings (the character stays still); unusual phrasing may be read as narration, and a capitalised word used as a subject with an unknown verb may be taken for a name. | Fix in the storyboard; optional AI parsing in Phase 7. |
+| KI-038 | Low | The storyboard can be edited and moments or scenes removed, but new moments or scenes cannot be added by hand; add them to the text and click Make Storyboard. | Add "Add moment" / "Add scene". |
+| KI-039 | Low | Building again replaces scenes built before from the story, including changes made to them in other studios (asked first; one Ctrl+Z undoes it). | Consider merging hand edits. |
+| KI-040 | Low | Story scenes are simple: characters stand in a row on the ground, facing the middle; there are no camera moves and no interaction with props ("sits on the bench" sits where the character is). Walks and runs are shortened to stay in the frame. Backgrounds are the four built-in templates; imported pictures are not used. | Smarter layout and background matching from the Asset Library later. |
+| KI-041 | Info | New characters made for a story get a look chosen from their name; descriptions in the text ("a tall girl with red hair") are not used. | Phase 7/8. |
+| KI-042 | Info | Dialogue is placeholders only: record it in the Audio Studio. There is no text-to-speech. | Optional local TTS in Phase 7. |
+

@@ -84,6 +84,12 @@ public:
     /// Ids of the scenes in the film, in order.
     QStringList filmSceneIds() const;
 
+    /// Story Studio text and storyboard (saved in project.json).
+    const story::StoryDocument& story() const { return m_manifest.story; }
+    /// One undo step; consecutive changes with the same mergeKey >= 0 merge
+    /// (typing). Fails when the story breaks a limit.
+    Status setStory(const story::StoryDocument& story, const QString& undoText, int mergeKey = -1);
+
     /// True when there are changes that have not been saved. Undoing back to
     /// the saved state makes the project clean again.
     bool isDirty() const { return m_lastDirty; }
@@ -132,10 +138,12 @@ public:
 signals:
     void dirtyChanged(bool dirty);
     void metadataChanged();
+    void storyChanged();
     void saved();
 
 private:
     friend class ProjectMetadataCommand;
+    friend class StoryCommand;
 
     Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFile> lock,
             std::unique_ptr<ProjectDatabase> db);

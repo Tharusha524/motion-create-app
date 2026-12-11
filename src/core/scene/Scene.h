@@ -18,8 +18,9 @@ namespace cf::scene {
 
 inline const QString kSceneFormatId = QStringLiteral("cartoonforge-scene");
 /// 1 = Phase 3 (no animation), 2 = adds "animation" (Phase 4),
-/// 3 = adds "audio" (Phase 5).
-inline constexpr int kSceneFormatVersion = 3;
+/// 3 = adds "audio" (Phase 5), 4 = audio clips may be placeholders without
+/// a sound (Phase 6).
+inline constexpr int kSceneFormatVersion = 4;
 inline constexpr int kMaxSceneNameLength = 100;
 inline constexpr int kMaxObjectsPerScene = 2000;
 inline constexpr double kMinObjectScale = 0.01;

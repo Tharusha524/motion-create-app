@@ -1,0 +1,1125 @@
+#include "core/story/StoryParser.h"
+
+#include "core/scene/AnimationPresets.h"
+
+#include <QHash>
+#include <QObject>
+#include <QRegularExpression>
+#include <QSet>
+
+#include <algorithm>
+#include <cmath>
+
+namespace cf::story {
+
+namespace {
+
+using WordMap = QHash<QString, QString>;
+
+void addForms(WordMap& map, const char* value, std::initializer_list<const char*> forms)
+{
+    for (const char* f : forms)
+        map.insert(QString::fromLatin1(f), QString::fromLatin1(value));
+}
+
+QSet<QString> wordSet(std::initializer_list<const char*> words)
+{
+    QSet<QString> s;
+    for (const char* w : words)
+        s.insert(QString::fromLatin1(w));
+    return s;
+}
+
+/// Verb forms → motion preset id.
+const WordMap& motionWords()
+{
+    static const WordMap map = [] {
+        WordMap m;
+        addForms(m, "walk", {"walk", "walks", "walked", "walking", "stroll", "strolls", "strolled", "wander",
+                             "wanders", "wandered", "go", "goes", "went", "come", "comes", "came", "step", "steps",
+                             "stepped", "march", "marches", "marched"});
+        addForms(m, "run", {"run", "runs", "ran", "running", "rush", "rushes", "rushed", "hurry", "hurries", "hurried",
+                            "dash", "dashes", "dashed", "race", "races", "raced", "chase", "chases", "chased", "sprint",
+                            "sprints", "sprinted"});
+        addForms(m, "jump", {"jump", "jumps", "jumped", "jumping", "hop", "hops", "hopped", "leap", "leaps", "leapt",
+                             "leaped", "bounce", "bounces", "bounced"});
+        addForms(m, "sit", {"sit", "sits", "sat", "sitting"});
+        addForms(m, "stand", {"stand", "stands", "stood", "rise", "rises", "rose"});
+        addForms(m, "fall", {"fall", "falls", "fell", "falling", "trip", "trips", "tripped", "slip", "slips", "slipped",
+                             "tumble", "tumbles", "tumbled"});
+        addForms(m, "wave", {"wave", "waves", "waved", "waving", "greet", "greets", "greeted"});
+        addForms(m, "dance", {"dance", "dances", "danced", "dancing"});
+        addForms(m, "talk", {"talk", "talks", "talked", "talking", "chat", "chats", "chatted", "speak", "speaks",
+                             "spoke"});
+        addForms(m, "cry", {"cry", "cries", "cried", "crying", "sob", "sobs", "sobbed", "weep", "weeps", "wept"});
+        addForms(m, "laugh", {"laugh", "laughs", "laughed", "laughing", "giggle", "giggles", "giggled", "chuckle",
+                              "chuckles", "chuckled"});
+        addForms(m, "idle", {"wait", "waits", "waited", "waiting", "rest", "rests", "rested", "stay", "stays",
+                             "stayed"});
+        return m;
+    }();
+    return map;
+}
+
+/// Words → expression id.
+const WordMap& feelingWords()
+{
+    static const WordMap map = [] {
+        WordMap m;
+        addForms(m, "happy", {"smile", "smiles", "smiled", "smiling", "happy", "happily", "glad", "cheerful",
+                              "cheerfully", "joyful", "joyfully", "delighted", "grin", "grins", "grinned", "grinning",
+                              "excited", "excitedly", "proud", "proudly"});
+        addForms(m, "sad", {"sad", "sadly", "unhappy", "upset", "sigh", "sighs", "sighed", "lonely", "gloomy"});
+        addForms(m, "angry", {"angry", "angrily", "mad", "furious", "furiously", "frown", "frowns", "frowned",
+                              "grumble", "grumbles", "grumbled"});
+        addForms(m, "surprised", {"surprised", "shocked", "amazed", "gasp", "gasps", "gasped", "astonished",
+                                  "stunned"});
+        addForms(m, "scared", {"scared", "afraid", "frightened", "terrified", "scream", "screams", "screamed", "shiver",
+                               "shivers", "shivered", "tremble", "trembles", "trembled", "nervous", "nervously"});
+        addForms(m, "confused", {"confused", "puzzled"});
+        addForms(m, "sleeping", {"asleep", "sleep", "sleeps", "slept", "sleeping", "sleepy", "nap", "naps", "napped"});
+        addForms(m, "neutral", {"calm", "calmly"});
+        return m;
+    }();
+    return map;
+}
+
+/// Verbs that introduce speech (no motion of their own except talking).
+const QSet<QString>& sayWords()
+{
+    static const QSet<QString> s = wordSet(
+        {"say", "says", "said", "ask", "asks", "asked", "reply", "replies", "replied", "answer", "answers", "answered",
+         "whisper", "whispers", "whispered", "call", "calls", "called", "tell", "tells", "told", "add", "adds", "added",
+         "exclaim", "exclaims", "exclaimed", "shout", "shouts", "shouted", "yell", "yells", "yelled", "mutter",
+         "mutters", "muttered"});
+    return s;
+}
+
+/// Words that may sit between a subject and its verb ("Mia is happy",
+/// "Leo slowly walks", "she starts to dance").
+const QSet<QString>& linkingWords()
+{
+    static const QSet<QString> s = wordSet(
+        {"is", "are", "was", "were", "be", "been", "am", "feel", "feels", "felt", "look", "looks", "looked", "seem",
+         "seems", "seemed", "become", "becomes", "became", "get", "gets", "got", "start", "starts", "started", "begin",
+         "begins", "began", "then", "also", "still", "just", "suddenly", "again", "keep", "keeps", "kept", "try",
+         "tries", "tried", "can", "could", "will", "would", "want", "wants", "wanted", "decide", "decides", "decided",
+         "to", "not", "really", "very", "so", "too", "both", "all"});
+    return s;
+}
+
+const QSet<QString>& skipWords()
+{
+    static const QSet<QString> s = wordSet({"the", "a", "an", "and", "or", "but", "he", "she", "they", "it", "his",
+                                            "her", "their", "its", "him", "them", "this", "that", "there"});
+    return s;
+}
+
+/// Capitalised words that are never character names.
+const QSet<QString>& notNames()
+{
+    static const QSet<QString> s = wordSet(
+        {"the", "a", "an", "and", "but", "or", "so", "then", "suddenly", "later", "after", "before", "when", "while",
+         "once", "one", "two", "three", "it", "he", "she", "they", "we", "i", "you", "there", "this", "that", "these",
+         "those", "everyone", "everybody", "nobody", "someone", "somebody", "finally", "meanwhile", "soon", "now",
+         "today", "tomorrow", "yesterday", "morning", "evening", "night", "day", "scene", "chapter", "part", "title",
+         "characters", "cast", "setting", "place", "location", "note", "narrator", "narration", "yes", "no", "oh",
+         "hello", "hi", "hey", "okay", "ok", "well", "what", "why", "where", "who", "how", "wow", "please", "thank",
+         "thanks", "let", "here", "at", "in", "on", "of", "to", "from", "with", "without", "by", "for", "into", "over",
+         "under", "next", "last", "first", "again", "still", "just", "even", "only", "also", "all", "both", "each",
+         "every", "some", "many", "much", "more", "most", "very", "mr", "mrs", "ms", "dr", "int", "ext", "end",
+         "fade", "cut", "his", "her", "their", "my", "our", "your", "its", "if", "as", "because", "not", "maybe",
+         "sometimes", "always", "never", "outside", "inside", "together", "slowly", "quickly", "time", "up", "down"});
+    return s;
+}
+
+bool isDictionaryWord(const QString& lower)
+{
+    return motionWords().contains(lower) || feelingWords().contains(lower) || sayWords().contains(lower) ||
+           linkingWords().contains(lower) || notNames().contains(lower);
+}
+
+bool isAdverb(const QString& lower) { return lower.size() > 4 && lower.endsWith(QLatin1String("ly")); }
+
+const QRegularExpression& wordRe()
+{
+    static const QRegularExpression re(QStringLiteral("[\\p{L}][\\p{L}'’\\-]*"));
+    return re;
+}
+
+struct Word {
+    QString text;
+    QString lower;
+    qsizetype pos = 0;
+    qsizetype end = 0;
+};
+
+QList<Word> words(const QString& text)
+{
+    QList<Word> out;
+    auto it = wordRe().globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out << Word{m.captured(), m.captured().toLower(), m.capturedStart(), m.capturedEnd()};
+    }
+    return out;
+}
+
+/// "MIA" → "Mia", "INT. KITCHEN" → "Int. Kitchen".
+QString tidyCaps(const QString& text)
+{
+    bool hasLower = false;
+    for (QChar c : text) {
+        if (c.isLower()) {
+            hasLower = true;
+            break;
+        }
+    }
+    if (hasLower)
+        return text;
+    QString out = text.toLower();
+    bool start = true;
+    for (QChar& c : out) {
+        if (start && c.isLetter())
+            c = c.toUpper();
+        start = !c.isLetter() && c != QChar(u'\'') && c != QChar(u'’');
+    }
+    return out;
+}
+
+bool looksLikeName(const QString& word)
+{
+    if (word.size() < 2 || word.size() > 30 || !word.at(0).isUpper())
+        return false;
+    return !isDictionaryWord(word.toLower());
+}
+
+/// A multi-word name ("Captain Rex") is a name when every word could be one.
+bool looksLikeFullName(const QString& name)
+{
+    const QStringList parts = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (parts.isEmpty() || parts.size() > 3 || name.size() > kMaxNameLength)
+        return false;
+    for (const QString& p : parts) {
+        if (!looksLikeName(p))
+            return false;
+    }
+    return true;
+}
+
+bool isNarratorName(const QString& name)
+{
+    const QString n = name.toLower();
+    return n == QLatin1String("narrator") || n == QLatin1String("narration");
+}
+
+// ---- Line forms -------------------------------------------------------
+
+struct Heading {
+    bool matched = false;
+    QString title;
+};
+
+Heading matchHeading(const QString& line)
+{
+    static const QRegularExpression scene(
+        QStringLiteral("^(?:scene|chapter|part)\\b\\s*(?:(?:\\d+|[ivxlc]+)\\b\\s*[:.)\\-–—]?\\s*(.*)|[:.\\-–—]\\s*(.*))?$"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression hash(QStringLiteral("^#{1,6}\\s*(.+)$"));
+    static const QRegularExpression slug(QStringLiteral("^(?:INT|EXT|INT\\.?/EXT|I/E)[.\\s]\\s*(.+)$"));
+    if (auto m = scene.match(line); m.hasMatch())
+        return {true, (m.captured(1) + m.captured(2)).trimmed()};
+    if (auto m = hash.match(line); m.hasMatch())
+        return {true, m.captured(1).trimmed()};
+    if (auto m = slug.match(line); m.hasMatch())
+        return {true, tidyCaps(m.captured(1).trimmed())};
+    return {};
+}
+
+struct DialogueLine {
+    bool matched = false;
+    QString name;
+    QString mood;
+    QString speech;
+};
+
+DialogueLine matchDialogueLine(const QString& line)
+{
+    static const QRegularExpression re(
+        QStringLiteral("^(\\p{Lu}[\\p{L}'’\\-]*(?:\\s+\\p{Lu}[\\p{L}'’\\-]*){0,2})\\s*(?:\\(([^)]{1,60})\\))?\\s*:\\s*(.+)$"));
+    const auto m = re.match(line);
+    if (!m.hasMatch())
+        return {};
+    const QString name = tidyCaps(m.captured(1).trimmed());
+    if (!isNarratorName(name) && !looksLikeFullName(name))
+        return {};
+    return {true, name, m.captured(2).trimmed(), m.captured(3).trimmed()};
+}
+
+/// Screenplay character cue: "MIA", "LEO (V.O.)".
+QString cueName(const QString& line)
+{
+    static const QRegularExpression re(QStringLiteral("^(\\p{Lu}[\\p{Lu} .'’\\-]{1,29}?)\\s*(\\([^)]*\\))?$"));
+    const auto m = re.match(line);
+    if (!m.hasMatch())
+        return {};
+    const QString name = tidyCaps(m.captured(1).trimmed());
+    if (name.size() < 2 || matchHeading(line).matched)
+        return {};
+    if (!isNarratorName(name) && !looksLikeFullName(name))
+        return {};
+    return name;
+}
+
+struct MetaLine {
+    QString key; ///< "title", "characters", "setting" or empty
+    QString value;
+};
+
+MetaLine matchMetaLine(const QString& line)
+{
+    static const QRegularExpression re(
+        QStringLiteral("^(title|characters|cast|setting|place|location)\\s*:\\s*(.*)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto m = re.match(line);
+    if (!m.hasMatch())
+        return {};
+    QString k = m.captured(1).toLower();
+    if (k == QLatin1String("cast"))
+        k = QStringLiteral("characters");
+    else if (k == QLatin1String("place") || k == QLatin1String("location"))
+        k = QStringLiteral("setting");
+    return {k, m.captured(2).trimmed()};
+}
+
+QStringList splitCastList(const QString& value)
+{
+    static const QRegularExpression paren(QStringLiteral("\\([^)]*\\)"));
+    static const QRegularExpression sep(QStringLiteral("\\s*(?:,|;|&|\\band\\b)\\s*"));
+    QString v = value;
+    v.remove(paren);
+    QStringList out;
+    for (const QString& part : v.split(sep, Qt::SkipEmptyParts)) {
+        const QString name = tidyCaps(part.trimmed());
+        if (!name.isEmpty() && name.size() <= kMaxNameLength && name.at(0).isLetter())
+            out << name;
+    }
+    return out;
+}
+
+// ---- Sentences --------------------------------------------------------
+
+QStringList splitSentences(const QString& paragraph)
+{
+    const bool trackQuotes = paragraph.count(QLatin1Char('"')) % 2 == 0;
+    static const QSet<QString> abbreviations = wordSet({"mr.", "mrs.", "ms.", "dr.", "st.", "mt."});
+    QStringList out;
+    QString cur;
+    bool inQuote = false;
+    for (qsizetype i = 0; i < paragraph.size(); ++i) {
+        const QChar c = paragraph.at(i);
+        cur += c;
+        if (trackQuotes && c == QLatin1Char('"'))
+            inQuote = !inQuote;
+        else if (c == QChar(u'“'))
+            inQuote = true;
+        else if (c == QChar(u'”'))
+            inQuote = false;
+        if (inQuote || (c != QLatin1Char('.') && c != QLatin1Char('!') && c != QLatin1Char('?')))
+            continue;
+        while (i + 1 < paragraph.size() && QStringLiteral(".!?’)").contains(paragraph.at(i + 1)))
+            cur += paragraph.at(++i);
+        if (i + 1 < paragraph.size() && !paragraph.at(i + 1).isSpace())
+            continue;
+        if (c == QLatin1Char('.')) {
+            const QList<Word> w = words(cur);
+            if (!w.isEmpty() && abbreviations.contains(w.last().lower + QLatin1Char('.')))
+                continue;
+        }
+        if (!cur.trimmed().isEmpty())
+            out << cur.trimmed();
+        cur.clear();
+    }
+    if (!cur.trimmed().isEmpty())
+        out << cur.trimmed();
+    return out;
+}
+
+struct Quote {
+    QString speech;
+    QString outside; ///< The sentence with the quoted parts replaced by spaces
+};
+
+Quote splitQuotes(const QString& sentence)
+{
+    static const QRegularExpression re(QStringLiteral("\"([^\"]+)\"|“([^”]+)”"));
+    Quote q;
+    q.outside = sentence;
+    QStringList parts;
+    auto it = re.globalMatch(sentence);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        parts << (m.captured(1) + m.captured(2)).trimmed();
+        for (qsizetype i = m.capturedStart(); i < m.capturedEnd(); ++i)
+            q.outside[i] = QLatin1Char(' ');
+    }
+    q.speech = parts.join(QLatin1Char(' '));
+    return q;
+}
+
+struct NameHit {
+    QString name;
+    qsizetype pos = 0;
+    qsizetype end = 0;
+};
+
+struct NamePattern {
+    QString name;
+    QRegularExpression re;
+};
+
+/// Longest names first, so "Captain Rex" wins over "Rex".
+QList<NamePattern> namePatterns(const QStringList& cast)
+{
+    QStringList byLength = cast;
+    std::sort(byLength.begin(), byLength.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    QList<NamePattern> out;
+    for (const QString& name : byLength) {
+        QRegularExpression re(QStringLiteral("(?<![\\p{L}'’])%1(?![\\p{L}])").arg(QRegularExpression::escape(name)),
+                              QRegularExpression::CaseInsensitiveOption);
+        re.optimize();
+        out << NamePattern{name, re};
+    }
+    return out;
+}
+
+/// Cast names in text, in order; a name must start with a capital letter.
+QList<NameHit> findNames(const QString& text, const QList<NamePattern>& patterns)
+{
+    QList<NameHit> hits;
+    for (const NamePattern& p : patterns) {
+        const QString& name = p.name;
+        auto it = p.re.globalMatch(text);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            if (!text.at(m.capturedStart()).isUpper())
+                continue;
+            const bool overlaps = std::any_of(hits.begin(), hits.end(), [&](const NameHit& h) {
+                return m.capturedStart() < h.end && h.pos < m.capturedEnd();
+            });
+            if (!overlaps)
+                hits << NameHit{name, m.capturedStart(), m.capturedEnd()};
+        }
+    }
+    std::sort(hits.begin(), hits.end(), [](const NameHit& a, const NameHit& b) { return a.pos < b.pos; });
+    return hits;
+}
+
+// ---- Name discovery ---------------------------------------------------
+
+class NameCollector {
+public:
+    explicit NameCollector(const QString& text)
+        : m_text(text)
+    {
+        for (const Word& w : words(text)) {
+            if (w.text.at(0).isLower())
+                m_lowercase.insert(w.lower);
+        }
+    }
+
+    /// strong = named on purpose (cast line, dialogue, library).
+    void add(const QString& name, qsizetype pos, bool strong = true)
+    {
+        const QString n = name.trimmed();
+        if (n.isEmpty() || isNarratorName(n))
+            return;
+        for (Found& f : m_found) {
+            if (sameName(f.name, n)) {
+                f.pos = std::min(f.pos, pos);
+                f.strong = f.strong || strong;
+                return;
+            }
+        }
+        m_found.append({pos, n, strong});
+    }
+
+    /// A capitalised word that is used as a subject; ignored when the same
+    /// word also appears in lower case ("Dogs run. The dogs bark.").
+    void addSubject(const QString& word, qsizetype pos)
+    {
+        if (looksLikeName(word) && !m_lowercase.contains(word.toLower()))
+            add(word, pos, false);
+    }
+
+    QStringList names() const
+    {
+        auto sorted = m_found;
+        std::sort(sorted.begin(), sorted.end(), [](const Found& a, const Found& b) { return a.pos < b.pos; });
+        QStringList out;
+        for (const Found& f : sorted) {
+            // "Rex" found as a subject is the "Captain Rex" named elsewhere.
+            const bool partOfLonger = !f.strong && std::any_of(m_found.begin(), m_found.end(), [&](const Found& o) {
+                return o.name.contains(QLatin1Char(' ')) &&
+                       o.name.split(QLatin1Char(' ')).contains(f.name, Qt::CaseInsensitive);
+            });
+            if (!partOfLonger)
+                out << f.name;
+        }
+        return out;
+    }
+
+private:
+    struct Found {
+        qsizetype pos = 0;
+        QString name;
+        bool strong = true;
+    };
+    QString m_text;
+    QSet<QString> m_lowercase;
+    QList<Found> m_found;
+};
+
+bool isVerbOrFeeling(const QString& lower)
+{
+    return motionWords().contains(lower) || feelingWords().contains(lower) || sayWords().contains(lower);
+}
+
+QStringList collectNames(const QString& text, const QList<CastMember>& library)
+{
+    NameCollector c(text);
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    qsizetype offset = 0;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString line = lines.at(i).trimmed();
+        if (const MetaLine meta = matchMetaLine(line); meta.key == QLatin1String("characters")) {
+            for (const QString& n : splitCastList(meta.value))
+                c.add(n, offset);
+        } else if (const DialogueLine d = matchDialogueLine(line); d.matched && meta.key.isEmpty()) {
+            c.add(d.name, offset);
+        } else if (const QString cue = cueName(line); !cue.isEmpty() && i + 1 < lines.size() &&
+                                                       !lines.at(i + 1).trimmed().isEmpty()) {
+            c.add(cue, offset);
+        }
+        offset += lines.at(i).size() + 1;
+    }
+
+    for (const CastMember& m : library) {
+        const QString first = m.name.section(QLatin1Char(' '), 0, 0);
+        for (const QString& candidate : {m.name, first}) {
+            if (candidate.size() < 2)
+                continue;
+            const auto hits = findNames(text, namePatterns({candidate}));
+            if (!hits.isEmpty()) {
+                c.add(candidate, hits.first().pos);
+                break;
+            }
+        }
+    }
+
+    // "Tom walks", "Tom is happy", "Tom slowly sits", "Tom and Ann dance".
+    const QList<Word> w = words(text);
+    for (int i = 0; i < w.size(); ++i) {
+        if (!w.at(i).text.at(0).isUpper())
+            continue;
+        int j = i + 1;
+        QList<int> subjects{i};
+        while (j + 1 < w.size() && w.at(j).lower == QLatin1String("and") && w.at(j + 1).text.at(0).isUpper()) {
+            subjects << j + 1;
+            j += 2;
+        }
+        if (j < w.size() && linkingWords().contains(w.at(j).lower))
+            ++j;
+        if (j < w.size() && isAdverb(w.at(j).lower) && !feelingWords().contains(w.at(j).lower))
+            ++j;
+        const bool verbLike = j < w.size() && !skipWords().contains(w.at(j).lower) &&
+                              !isDictionaryWord(w.at(j).lower) && w.at(j).text.at(0).isLower() &&
+                              (w.at(j).lower.endsWith(QLatin1Char('s')) || w.at(j).lower.endsWith(QLatin1String("ed")));
+        // A known verb, or an unknown one that looks like a verb ("Mia climbs").
+        if (j < w.size() && (isVerbOrFeeling(w.at(j).lower) || verbLike)) {
+            for (int s : subjects)
+                c.addSubject(w.at(s).text, w.at(s).pos);
+        }
+    }
+    // Inverted attribution: "said Tom".
+    for (int i = 0; i + 1 < w.size(); ++i) {
+        if (sayWords().contains(w.at(i).lower) && w.at(i + 1).text.at(0).isUpper())
+            c.addSubject(w.at(i + 1).text, w.at(i + 1).pos);
+    }
+    return c.names();
+}
+
+// ---- Building the storyboard ------------------------------------------
+
+struct SceneState {
+    StoryScene scene;
+    bool settingFixed = false;
+    QString body;
+    QStringList lastSubjects;
+    QString lastSpeaker;
+};
+
+class Parser {
+public:
+    explicit Parser(QStringList cast)
+        : m_cast(std::move(cast))
+        , m_patterns(namePatterns(m_cast))
+    {
+    }
+
+    void run(const QString& text)
+    {
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        QString paragraph;
+        auto flush = [&] {
+            if (!paragraph.trimmed().isEmpty())
+                prose(paragraph.trimmed());
+            paragraph.clear();
+        };
+        for (int i = 0; i < lines.size(); ++i) {
+            const QString line = lines.at(i).trimmed();
+            if (line.isEmpty()) {
+                flush();
+                continue;
+            }
+            if (const Heading h = matchHeading(line); h.matched) {
+                flush();
+                startScene(h.title);
+                continue;
+            }
+            if (const MetaLine meta = matchMetaLine(line); !meta.key.isEmpty()) {
+                flush();
+                if (meta.key == QLatin1String("setting")) {
+                    const QString s = settingForText(meta.value);
+                    if (!s.isEmpty()) {
+                        current().scene.setting = s;
+                        current().settingFixed = true;
+                    }
+                }
+                continue;
+            }
+            if (const DialogueLine d = matchDialogueLine(line); d.matched) {
+                flush();
+                dialogue(d.name, d.mood, d.speech);
+                continue;
+            }
+            if (const QString cue = cueName(line);
+                !cue.isEmpty() && i + 1 < lines.size() && !lines.at(i + 1).trimmed().isEmpty()) {
+                flush();
+                QString mood;
+                QStringList speech;
+                while (i + 1 < lines.size()) {
+                    const QString next = lines.at(i + 1).trimmed();
+                    if (next.isEmpty() || matchHeading(next).matched || !cueName(next).isEmpty() ||
+                        matchDialogueLine(next).matched)
+                        break;
+                    ++i;
+                    if (next.startsWith(QLatin1Char('(')) && next.endsWith(QLatin1Char(')')))
+                        mood += QLatin1Char(' ') + next.mid(1, next.size() - 2);
+                    else
+                        speech << next;
+                }
+                dialogue(cue, mood.trimmed(), speech.join(QLatin1Char(' ')));
+                continue;
+            }
+            paragraph += line + QLatin1Char(' ');
+        }
+        flush();
+    }
+
+    ParseResult finish(const QList<CastMember>& library)
+    {
+        ParseResult r;
+        for (SceneState& s : m_scenes) {
+            if (!s.settingFixed) {
+                const QString guess = settingForText(s.scene.title + QLatin1Char(' ') + s.body);
+                s.scene.setting = guess.isEmpty() ? QStringLiteral("blank") : guess;
+            }
+            if (s.scene.title.isEmpty())
+                s.scene.title = QObject::tr("Scene %1").arg(r.board.scenes.size() + 1);
+            s.scene.title = s.scene.title.left(100);
+            r.board.scenes << s.scene;
+        }
+        QStringList used;
+        for (const StoryScene& s : r.board.scenes) {
+            for (const QString& n : s.characters) {
+                if (!std::any_of(used.begin(), used.end(), [&](const QString& u) { return sameName(u, n); }))
+                    used << n;
+            }
+        }
+        QStringList all = m_cast;
+        for (const QString& n : used) {
+            if (!std::any_of(all.begin(), all.end(), [&](const QString& u) { return sameName(u, n); }))
+                all << n;
+        }
+        for (const QString& name : all) {
+            if (r.board.cast.size() >= kMaxCastMembers) {
+                r.warnings << QObject::tr("Only the first %1 characters were kept.").arg(kMaxCastMembers);
+                break;
+            }
+            r.board.cast << CastMember{name, matchLibrary(name, library)};
+        }
+        if (m_sceneLimitHit)
+            r.warnings << QObject::tr("The story has more than %1 scenes; the rest was left out.").arg(kMaxStoryScenes);
+        if (m_beatLimitHit)
+            r.warnings << QObject::tr("A scene has more than %1 moments; the rest of it was left out.")
+                              .arg(kMaxBeatsPerScene);
+        if (r.board.beatCount() == 0)
+            r.warnings << QObject::tr("Nothing to put on the storyboard: the story has no sentences.");
+        return r;
+    }
+
+private:
+    static QString matchLibrary(const QString& name, const QList<CastMember>& library)
+    {
+        for (const CastMember& m : library) {
+            if (sameName(m.name, name))
+                return m.characterId;
+        }
+        for (const CastMember& m : library) {
+            if (sameName(m.name.section(QLatin1Char(' '), 0, 0), name))
+                return m.characterId;
+        }
+        return {};
+    }
+
+    void startScene(const QString& title)
+    {
+        if (m_scenes.size() >= kMaxStoryScenes) {
+            m_sceneLimitHit = true;
+            m_ignoring = true;
+            return;
+        }
+        // Text before the first heading that produced nothing is dropped.
+        if (m_scenes.size() == 1 && m_scenes.first().scene.beats.isEmpty() && m_implicitFirst) {
+            m_scenes.clear();
+        }
+        m_implicitFirst = false;
+        SceneState s;
+        s.scene.title = title;
+        if (const QString setting = settingForText(title); !setting.isEmpty()) {
+            s.scene.setting = setting;
+            s.settingFixed = true;
+        }
+        m_scenes << s;
+    }
+
+    SceneState& current()
+    {
+        if (m_scenes.isEmpty()) {
+            m_scenes << SceneState{};
+            m_implicitFirst = true;
+        }
+        return m_scenes.last();
+    }
+
+    void mention(const QString& name)
+    {
+        QStringList& c = current().scene.characters;
+        if (!std::any_of(c.begin(), c.end(), [&](const QString& n) { return sameName(n, name); }))
+            c << name;
+    }
+
+    void addBeat(StoryBeat beat)
+    {
+        if (m_ignoring)
+            return;
+        SceneState& s = current();
+        if (s.scene.beats.size() >= kMaxBeatsPerScene) {
+            m_beatLimitHit = true;
+            return;
+        }
+        beat.text = beat.text.left(kMaxBeatTextLength);
+        beat.seconds = std::clamp(beat.seconds, kMinBeatSeconds, kMaxBeatSeconds);
+        if (s.scene.beats.isEmpty())
+            beat.withPrevious = false;
+        if (!beat.character.isEmpty())
+            mention(beat.character);
+        s.scene.beats << beat;
+    }
+
+    void narration(const QString& text)
+    {
+        if (m_ignoring)
+            return;
+        SceneState& s = current();
+        if (!s.scene.beats.isEmpty() && s.scene.beats.last().kind == BeatKind::Narration &&
+            s.scene.beats.last().text.size() + text.size() < 400) {
+            StoryBeat& last = s.scene.beats.last();
+            last.text += QLatin1Char(' ') + text;
+            last.seconds = speakingSeconds(last.text);
+            return;
+        }
+        StoryBeat b;
+        b.kind = BeatKind::Narration;
+        b.text = text;
+        b.seconds = speakingSeconds(text);
+        addBeat(b);
+    }
+
+    struct Verbs {
+        QStringList motions;
+        QString feeling;
+        bool say = false;
+        bool linking = false;
+        qsizetype firstVerbPos = -1;
+    };
+
+    static Verbs findVerbs(const QString& text, const QList<NameHit>& names)
+    {
+        Verbs v;
+        const QList<Word> w = words(text);
+        auto inName = [&](const Word& word) {
+            return std::any_of(names.begin(), names.end(),
+                               [&](const NameHit& h) { return word.pos >= h.pos && word.pos < h.end; });
+        };
+        auto mark = [&](const Word& word) {
+            if (v.firstVerbPos < 0)
+                v.firstVerbPos = word.pos;
+        };
+        for (int i = 0; i < w.size(); ++i) {
+            const Word& word = w.at(i);
+            if (inName(word))
+                continue;
+            const QString next = i + 1 < w.size() ? w.at(i + 1).lower : QString();
+            const QString next2 = i + 2 < w.size() ? w.at(i + 2).lower : QString();
+            // Phrases first.
+            if ((word.lower == QLatin1String("get") || word.lower == QLatin1String("gets") ||
+                 word.lower == QLatin1String("got")) &&
+                next == QLatin1String("up")) {
+                mark(word);
+                v.motions << QStringLiteral("stand");
+                ++i;
+                continue;
+            }
+            if (motionWords().value(word.lower) == QLatin1String("fall") && next == QLatin1String("asleep")) {
+                mark(word);
+                if (v.feeling.isEmpty())
+                    v.feeling = QStringLiteral("sleeping");
+                ++i;
+                continue;
+            }
+            if (motionWords().value(word.lower) == QLatin1String("walk") && next == QLatin1String("to") &&
+                (next2 == QLatin1String("sleep") || next2 == QLatin1String("bed"))) {
+                mark(word);
+                if (v.feeling.isEmpty())
+                    v.feeling = QStringLiteral("sleeping");
+                i += 2;
+                continue;
+            }
+            if (const auto m = motionWords().constFind(word.lower); m != motionWords().cend()) {
+                mark(word);
+                if (v.motions.isEmpty() || v.motions.last() != m.value())
+                    v.motions << m.value();
+            }
+            if (const auto f = feelingWords().constFind(word.lower); f != feelingWords().cend()) {
+                mark(word);
+                if (v.feeling.isEmpty())
+                    v.feeling = f.value();
+            }
+            if (sayWords().contains(word.lower)) {
+                mark(word);
+                v.say = true;
+            }
+            if (linkingWords().contains(word.lower) && word.lower != QLatin1String("to") &&
+                word.lower != QLatin1String("then") && word.lower != QLatin1String("so")) {
+                v.linking = true;
+            }
+        }
+        return v;
+    }
+
+    /// First word after the subject that may be an (unknown) verb.
+    static QString candidateVerb(const QString& text, const QList<NameHit>& names, qsizetype after)
+    {
+        for (const Word& w : words(text)) {
+            if (w.pos < after)
+                continue;
+            if (std::any_of(names.begin(), names.end(), [&](const NameHit& h) { return w.pos >= h.pos && w.pos < h.end; }))
+                continue;
+            if (linkingWords().contains(w.lower) || skipWords().contains(w.lower) || isAdverb(w.lower))
+                continue;
+            return w.text;
+        }
+        return {};
+    }
+
+    void dialogue(const QString& name, QString mood, QString speech)
+    {
+        if (isNarratorName(name)) {
+            narration(speech);
+            return;
+        }
+        static const QRegularExpression lead(QStringLiteral("^\\(([^)]*)\\)\\s*"));
+        if (const auto m = lead.match(speech); m.hasMatch()) {
+            mood += QLatin1Char(' ') + m.captured(1);
+            speech = speech.mid(m.capturedLength());
+        }
+        static const QRegularExpression quotes(QStringLiteral("^[\"“](.*)[\"”]$"));
+        if (const auto m = quotes.match(speech); m.hasMatch())
+            speech = m.captured(1);
+        const Verbs v = findVerbs(mood, {});
+        bool first = true;
+        for (const QString& motion : v.motions) {
+            if (motion == QLatin1String("talk"))
+                continue;
+            StoryBeat a;
+            a.character = name;
+            a.text = QStringLiteral("(%1)").arg(mood.trimmed());
+            a.motion = motion;
+            a.expression = first ? v.feeling : QString();
+            a.seconds = motionSeconds(motion);
+            addBeat(a);
+            first = false;
+        }
+        StoryBeat b;
+        b.kind = BeatKind::Dialogue;
+        b.character = name;
+        b.text = speech.trimmed();
+        b.motion = QStringLiteral("talk");
+        b.expression = first ? v.feeling : QString();
+        b.seconds = speakingSeconds(b.text);
+        b.withPrevious = !first;
+        addBeat(b);
+        current().lastSpeaker = name;
+        current().lastSubjects = {name};
+    }
+
+    void prose(const QString& paragraph)
+    {
+        if (m_ignoring)
+            return;
+        current().body += paragraph + QLatin1Char(' ');
+        for (const QString& sentence : splitSentences(paragraph))
+            this->sentence(sentence);
+    }
+
+    void sentence(const QString& text)
+    {
+        SceneState& s = current();
+        const Quote q = splitQuotes(text);
+        const QList<NameHit> names = findNames(q.outside, m_patterns);
+        const Verbs v = findVerbs(q.outside, names);
+
+        QStringList subjects;
+        qsizetype subjectEnd = 0;
+        for (const NameHit& h : names) {
+            if (v.firstVerbPos < 0 || h.pos < v.firstVerbPos) {
+                if (!subjects.contains(h.name))
+                    subjects << h.name;
+                subjectEnd = std::max(subjectEnd, h.end);
+            }
+        }
+        if (subjects.isEmpty()) {
+            static const QRegularExpression pronoun(QStringLiteral("\\b(he|she|they)\\b"),
+                                                    QRegularExpression::CaseInsensitiveOption);
+            const auto p = pronoun.match(q.outside);
+            if (p.hasMatch() && (v.firstVerbPos < 0 || p.capturedStart() < v.firstVerbPos) &&
+                !s.lastSubjects.isEmpty()) {
+                subjects = p.captured(1).compare(QLatin1String("they"), Qt::CaseInsensitive) == 0
+                               ? s.lastSubjects
+                               : QStringList{s.lastSubjects.first()};
+                subjectEnd = p.capturedEnd();
+            } else {
+                for (const NameHit& h : names) {
+                    if (!subjects.contains(h.name))
+                        subjects << h.name;
+                }
+                if (!names.isEmpty())
+                    subjectEnd = names.first().end;
+            }
+        }
+        for (const NameHit& h : names)
+            mention(h.name);
+
+        if (!q.speech.isEmpty()) {
+            QString speaker = subjects.isEmpty() ? QString() : subjects.first();
+            if (speaker.isEmpty()) {
+                if (s.scene.characters.size() == 2 && !s.lastSpeaker.isEmpty())
+                    speaker = sameName(s.scene.characters.at(0), s.lastSpeaker) ? s.scene.characters.at(1)
+                                                                                 : s.scene.characters.at(0);
+                else if (!s.lastSubjects.isEmpty())
+                    speaker = s.lastSubjects.first();
+            }
+            if (speaker.isEmpty()) {
+                narration(q.speech);
+                return;
+            }
+            bool first = true;
+            for (const QString& motion : v.motions) {
+                if (motion == QLatin1String("talk"))
+                    continue;
+                StoryBeat a;
+                a.character = speaker;
+                a.text = text;
+                a.motion = motion;
+                a.expression = first ? v.feeling : QString();
+                a.seconds = motionSeconds(motion);
+                a.withPrevious = !first;
+                addBeat(a);
+                first = false;
+            }
+            StoryBeat b;
+            b.kind = BeatKind::Dialogue;
+            b.character = speaker;
+            b.text = q.speech;
+            b.motion = QStringLiteral("talk");
+            b.expression = first ? v.feeling : QString();
+            b.seconds = speakingSeconds(q.speech);
+            b.withPrevious = !first;
+            addBeat(b);
+            s.lastSpeaker = speaker;
+            s.lastSubjects = {speaker};
+            return;
+        }
+
+        if (subjects.isEmpty()) {
+            narration(text);
+            return;
+        }
+
+        if (v.motions.isEmpty() && v.feeling.isEmpty()) {
+            if (v.say) {
+                for (int i = 0; i < subjects.size(); ++i) {
+                    StoryBeat b;
+                    b.kind = BeatKind::Dialogue;
+                    b.character = subjects.at(i);
+                    b.text = text;
+                    b.motion = QStringLiteral("talk");
+                    b.seconds = speakingSeconds(text);
+                    b.withPrevious = i > 0;
+                    addBeat(b);
+                }
+                s.lastSpeaker = subjects.first();
+            } else {
+                const QString verb = v.linking ? QString() : candidateVerb(q.outside, names, subjectEnd);
+                for (int i = 0; i < subjects.size(); ++i) {
+                    StoryBeat b;
+                    b.character = subjects.at(i);
+                    b.text = text;
+                    b.seconds = 1.0;
+                    b.withPrevious = i > 0;
+                    b.note = verb.isEmpty()
+                                 ? QObject::tr("Nothing to animate here; %1 stays still.").arg(subjects.at(i))
+                                 : QObject::tr("No motion for “%1”; %2 stays still.").arg(verb, subjects.at(i));
+                    addBeat(b);
+                }
+            }
+            s.lastSubjects = subjects;
+            return;
+        }
+
+        // Each motion in order ("sits down and cries"); everyone named does
+        // it together ("Mia and Leo dance").
+        const QStringList motions = v.motions.isEmpty() ? QStringList{QString()} : v.motions;
+        for (int m = 0; m < motions.size(); ++m) {
+            for (int i = 0; i < subjects.size(); ++i) {
+                StoryBeat b;
+                b.character = subjects.at(i);
+                b.text = text;
+                b.motion = motions.at(m);
+                b.expression = m == 0 ? v.feeling : QString();
+                b.seconds = b.motion.isEmpty() ? 1.0 : motionSeconds(b.motion);
+                b.withPrevious = i > 0;
+                addBeat(b);
+            }
+        }
+        s.lastSubjects = subjects;
+    }
+
+    QStringList m_cast;
+    QList<NamePattern> m_patterns;
+    QList<SceneState> m_scenes;
+    bool m_implicitFirst = false;
+    bool m_ignoring = false;
+    bool m_sceneLimitHit = false;
+    bool m_beatLimitHit = false;
+};
+
+} // namespace
+
+double speakingSeconds(const QString& line)
+{
+    const double secs = 0.6 + 0.38 * double(words(line).size());
+    return std::round(std::clamp(secs, 1.2, 15.0) * 10.0) / 10.0;
+}
+
+double motionSeconds(const QString& presetId)
+{
+    for (const scene::AnimationPreset& p : scene::animationPresets()) {
+        if (p.id == presetId)
+            return p.defaultSeconds;
+    }
+    return 2.0;
+}
+
+QString settingForText(const QString& text)
+{
+    static const QSet<QString> room = wordSet(
+        {"room", "house", "home", "kitchen", "bedroom", "bathroom", "inside", "indoors", "classroom", "school",
+         "office", "apartment", "hall", "hallway", "shop", "store", "cafe", "café", "restaurant", "int"});
+    static const QSet<QString> night = wordSet(
+        {"night", "midnight", "moon", "moonlight", "moonlit", "stars", "starry", "dark", "evening", "nighttime"});
+    static const QSet<QString> beach = wordSet(
+        {"beach", "sea", "ocean", "sand", "sandy", "shore", "seaside", "coast", "island"});
+    static const QSet<QString> park = wordSet(
+        {"park", "garden", "forest", "woods", "field", "meadow", "outside", "outdoors", "playground", "jungle", "tree",
+         "trees", "village", "farm", "hill", "hills", "street", "road", "path", "yard", "lake", "river", "grass"});
+    bool hasRoom = false, hasNight = false, hasBeach = false, hasPark = false;
+    for (const Word& w : words(text)) {
+        hasRoom = hasRoom || room.contains(w.lower);
+        hasNight = hasNight || night.contains(w.lower);
+        hasBeach = hasBeach || beach.contains(w.lower);
+        hasPark = hasPark || park.contains(w.lower);
+    }
+    if (hasRoom)
+        return QStringLiteral("room");
+    if (hasNight)
+        return QStringLiteral("night");
+    if (hasBeach)
+        return QStringLiteral("beach");
+    if (hasPark)
+        return QStringLiteral("park");
+    return {};
+}
+
+ParseResult parseStory(const QString& text, const QList<CastMember>& libraryCast)
+{
+    QString normalized = text;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    if (normalized.trimmed().isEmpty()) {
+        ParseResult r;
+        r.warnings << QObject::tr("The story is empty. Write or paste a story first.");
+        return r;
+    }
+    Parser parser(collectNames(normalized, libraryCast));
+    parser.run(normalized);
+    return parser.finish(libraryCast);
+}
+
+QString exampleStory()
+{
+    return QStringLiteral(
+        "Title: The Lost Kite\n"
+        "Characters: Mia, Leo\n"
+        "\n"
+        "Scene 1: A windy day in the park\n"
+        "Mia runs across the grass. Leo waves at her.\n"
+        "Mia: Have you seen my kite?\n"
+        "Leo (sad): No. I only found this string.\n"
+        "Mia sits on the bench and cries.\n"
+        "\n"
+        "Scene 2: The beach\n"
+        "Leo walks along the sand. Suddenly he jumps.\n"
+        "\"I see it!\" shouts Leo.\n"
+        "Mia laughs and dances.\n"
+        "Narrator: The kite was caught on a beach umbrella all along.\n"
+        "\n"
+        "Scene 3: Night at home\n"
+        "Mia and Leo sit in the room.\n"
+        "Mia (happy): Best day ever.\n"
+        "Leo yawns and falls asleep.\n");
+}
+
+} // namespace cf::story

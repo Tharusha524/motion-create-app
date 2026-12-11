@@ -1,6 +1,64 @@
 # Test Report
 
-## Run: 2026-12-11 — Phase 5, version 0.5.0
+## Run: 2026-12-11 — Phase 6, version 0.6.0
+
+**Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
+Iris Xe. MSVC 14.44, Qt 6.8.3, FFmpeg 8.1 (LGPL dev build). Project and
+test data on D: (HDD). UI tests use the silent "null" sound device.
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **202 / 202 passed** |
+| Release UI (desktop, real fonts) | `cf_ui_tests` | **61 / 61 passed** |
+| Debug | — | Not run this phase |
+| App launch | `CartoonForgeStudio.exe` 0.6.0, close via window | Responding, exit code 0, private memory 66.5 MB |
+
+### New automated tests in Phase 6 (23)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| StoryParser | 7 | **Example story → 3 scenes** with the expected moments, backgrounds and cast; screenplay format (INT./EXT., cues, parentheticals); prose quotes, "said Tom", he/she/they; **unknown verbs become notes, not guesses**; narration, name filtering ("Dogs run. The dogs bark."), settings; library casting incl. "Captain Rex"; 250-scene story is fast and capped |
+| StoryModel | 2 | JSON round trip, unknown fields kept, every limit; **placeholder clips are valid and silent** even with a careless lookup |
+| StoryBuilder | 4 | **Built scenes**: characters placed and facing each other, length = moments, motion in time, placeholders on Dialogue/Narrator tracks, expression held until it changes; **walkers stay in the frame**; story characters look the same for the same name; crowds and bad input |
+| StoryProject | 4 | Story undo/redo (typing merges), limits, **save, reopen and crash recovery**; an unreadable story is kept unchanged in project.json; **build = one undo step**, rebuild replaces the same scenes, a deleted scene is made again; sound cache ignores placeholders |
+| StoryStudio (UI) | 6 | Placeholder page replaced, page without a project; **typing stored and undoable**, cursor kept after undo/redo, stored when leaving the page; **Example → Make Storyboard → Build Scenes → Open in Animation Studio**, undo; editing scenes and moments through the widgets (spin-box steps merge); casting an existing character and building again; **recording replaces a dialogue placeholder** |
+
+Changed: `MainWindow.UnbuiltWorkspacesAreHonestPlaceholders` now checks that
+no workspace is an information page; `SceneAudioModel.SavedInsideTheSceneAndOldFilesOpen`
+checks scene format 4, that format 3 files open and that newer files are refused.
+
+### Measured performance (Release, D: HDD)
+
+| Operation | Result |
+|---|---|
+| Parse a 250-scene story (20 000 characters) | 14–23 ms |
+| Build the 3-scene example (planning) | under 15 ms for the whole test |
+| MP4 640×360, 48 frames with sound | 534 ms |
+
+### Problems found and fixed during this run
+
+1. A name used only with unknown verbs ("Mia climbs the tree") was not
+   recognised, so the sentence became narration → a capitalised subject
+   followed by a verb-like word now counts as a name.
+2. "Rex" (found as a subject) and "Captain Rex" (from the library) became
+   two characters → a short name inside a longer one is merged.
+3. After undo/redo in the story text the cursor jumped to the start →
+   it is placed at the end of what changed.
+4. Walks and runs carried characters out of the camera frame → the builder
+   shortens the travel of that moment.
+5. The storyboard list showed only 9 rows next to an empty details box →
+   details, cast and warnings now sit side by side under it.
+
+### Not tested yet
+
+- Recording over a placeholder with a real microphone (the null device is
+  used).
+- Stories written in other languages (KI-037).
+- Debug build of this phase.
+
+---
+
+## Previous run: 2026-12-11 — Phase 5, version 0.5.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
 Iris Xe. MSVC 14.44, Qt 6.8.3, FFmpeg 8.1 (LGPL dev build). Project and

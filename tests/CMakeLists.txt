@@ -55,6 +55,7 @@ add_executable(cf_core_tests
     core/AssetImportJobTests.cpp
     core/AnimationTests.cpp
     core/AudioExportTests.cpp
+    core/StoryTests.cpp
 )
 target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
@@ -74,6 +75,7 @@ add_executable(cf_ui_tests
     ui/AnimationStudioTests.cpp
     ui/ProductionStudioTests.cpp
     ui/AudioStudioTests.cpp
+    ui/StoryStudioTests.cpp
 )
 target_include_directories(cf_ui_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_ui_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")

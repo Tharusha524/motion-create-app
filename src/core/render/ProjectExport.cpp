@@ -64,7 +64,7 @@ ExportInput makeExportInput(Project& project, const QStringList& sceneIds, const
         }
         for (const audio::AudioTrack& t : s->audio.tracks) {
             for (const audio::AudioClip& c : t.clips) {
-                if (c.muted || t.muted || in.sounds.contains(c.assetId))
+                if (c.muted || t.muted || c.isPlaceholder() || in.sounds.contains(c.assetId))
                     continue;
                 auto sound = project.sounds().load(c.assetId);
                 if (sound.ok())

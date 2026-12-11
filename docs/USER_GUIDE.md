@@ -1,9 +1,8 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.5.0. This version covers projects, the Character Studio, the
-Scene Studio, the Animation Studio, the Audio Studio, the Production
-Studio, the Asset Library and Settings. The Story Studio will arrive in a
-later version._
+_Version 0.6.0. This version covers projects, the Character Studio, the
+Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
+the Production Studio, the Asset Library and Settings._
 
 ## The window
 
@@ -224,6 +223,61 @@ If the scene has sound (see Audio Studio), **Play** plays it with the
 picture; the picture follows the sound so the two stay together. A sound
 that is still loading is silent that time and the status bar says so.
 
+## Story Studio
+
+Write a story and let the app turn it into scenes. Everything works
+offline; no AI is used. The result is ordinary scenes and characters that
+you then change in the other studios.
+
+1. **Write** the story on the left (or click **Example**). It is saved
+   with the project; **Ctrl+Z** in the text undoes typing.
+2. Click **Make Storyboard**. The right side lists the scenes and, inside
+   each, its *moments*: who does what, the motion, the face and how long it
+   takes.
+3. **Check and change** the storyboard. Select a scene to change its title
+   or background; select a moment to change who it is, the text, the
+   motion, the face, the length, or to make it start together with the
+   moment before. **Remove** takes out what you do not want. Moments with a
+   ⚠ could not be turned into animation; the note says why.
+4. **Cast:** for each name, choose a character from your library or keep
+   **New character** (one is made for you; the same name always gets the
+   same look).
+5. Click **Build Scenes**. The scenes appear in the Scene, Animation, Audio
+   and Production studios. **Open in Animation Studio** shows the selected
+   scene. One **Ctrl+Z** undoes the whole build.
+
+**How to write so the app understands:**
+
+| You write | It becomes |
+|---|---|
+| `Scene 2: The beach`, `# The beach`, `INT. KITCHEN - NIGHT`, `Chapter 3` | A new scene. Words like park, forest, beach, sea, room, kitchen, home, night, moon choose the background |
+| `Characters: Mia, Leo` | The cast (optional: names are also found in the text) |
+| `Setting: beach` | The background of the current scene |
+| `Mia: Hello!` or `Mia (happy): Hello!` on its own line | Mia says the line (talking, with that face) |
+| `MIA` on one line, the words on the next (screenplay style) | Mia says the line |
+| `"Hello," said Mia.` | Mia says the line |
+| `Leo walks to the bench.` | Leo walks. Known motions: walk, run, jump, sit, stand up / get up, fall, wave, dance, talk, cry, laugh, wait (and similar words: strolls, hurries, hops, trips, giggles…) |
+| `Mia smiles.` / `Mia is sad.` / `Leo falls asleep.` | A change of face: happy, sad, angry, surprised, scared, confused, sleeping |
+| `Mia sits down and cries.` | Two moments, one after the other |
+| `Mia and Leo dance.` | Both dance at the same time |
+| `Suddenly he jumps.` | he / she / they mean the last character(s) mentioned |
+| `Narrator: Long ago…`, or any sentence without a character | Told by the narrator |
+
+A sentence with a verb the app does not know (*Mia climbs the tree*) keeps
+the character still and shows a warning; pick a motion for it in the
+storyboard.
+
+**Dialogue sound.** Every spoken or narrated line is put on the scene's
+**Dialogue** or **Narrator** sound track as a *placeholder*: a dashed clip
+that shows the words and where they go, but plays nothing. In the Audio
+Studio, select a placeholder and click **Record**: your recording replaces
+it at the same place.
+
+**Building again.** After changing the storyboard (or making it again from
+changed text), **Build Scenes** updates the scenes it made before instead of
+adding new ones. It asks first, because changes you made to those scenes in
+other studios are replaced. A scene you deleted is made again as a new one.
+
 ## Audio Studio
 
 Add dialogue, music and sound effects to a scene, or record your voice.
@@ -247,7 +301,8 @@ Add dialogue, music and sound effects to a scene, or record your voice.
 - **● Record** records from the microphone (Windows' default input)
   while a level meter shows it is working. **■ Stop** adds the take to
   the Asset Library and places it on a **Voice** track where recording
-  began.
+  began. If a dialogue placeholder (from the Story Studio) is selected when
+  you start, the take replaces that placeholder instead.
 
 Supported files: WAV, MP3 and FLAC work on their own; OGG and the sound
 of MP4/MOV/WEBM/MKV videos need FFmpeg (see Settings). Every change is one

@@ -153,14 +153,19 @@ TEST(SceneAudioModel, SavedInsideTheSceneAndOldFilesOpen)
     auto back = scene::Scene::fromJsonBytes(s.toJsonBytes());
     ASSERT_TRUE(back.ok()) << back.error().toStdString();
     EXPECT_EQ(back.value().audio, s.audio);
-    EXPECT_EQ(s.toJson().value(QStringLiteral("formatVersion")).toInt(), 3);
+    EXPECT_EQ(s.toJson().value(QStringLiteral("formatVersion")).toInt(), scene::kSceneFormatVersion);
 
-    // A scene without sound writes no "audio" field; a format 2 file opens.
+    // A scene without sound writes no "audio" field; format 2 and 3 files open.
     scene::Scene silent = scene::makeScene(QStringLiteral("Quiet"), QSizeF(1280, 720));
     QJsonObject json = silent.toJson();
     EXPECT_FALSE(json.contains(QStringLiteral("audio")));
     json[QStringLiteral("formatVersion")] = 2;
     EXPECT_TRUE(scene::Scene::fromJson(json).ok());
+    QJsonObject withSound = s.toJson();
+    withSound[QStringLiteral("formatVersion")] = 3;
+    EXPECT_TRUE(scene::Scene::fromJson(withSound).ok());
+    withSound[QStringLiteral("formatVersion")] = scene::kSceneFormatVersion + 1;
+    EXPECT_FALSE(scene::Scene::fromJson(withSound).ok()) << "newer files are refused";
 }
 
 // --------------------------------------------------------------------------

@@ -42,6 +42,9 @@ add_library(cf_core STATIC
     render/Ffmpeg.h             render/Ffmpeg.cpp
     render/ExportJob.h          render/ExportJob.cpp
     render/ProjectExport.h      render/ProjectExport.cpp
+    story/Story.h               story/Story.cpp
+    story/StoryParser.h         story/StoryParser.cpp
+    story/StoryBuilder.h        story/StoryBuilder.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )

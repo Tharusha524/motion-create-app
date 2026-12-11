@@ -33,7 +33,7 @@ void mixScene(const SceneAudio& audio, double fps, const BufferLookup& lookup, q
         if (track.muted || track.volume <= 0)
             continue;
         for (const AudioClip& clip : track.clips) {
-            if (clip.muted || clip.volume <= 0)
+            if (clip.muted || clip.volume <= 0 || clip.isPlaceholder())
                 continue;
             const qint64 clipStart = sampleForFrame(clip.startFrame, fps);
             const qint64 clipLength = clip.lengthMs * kSampleRate / 1000;

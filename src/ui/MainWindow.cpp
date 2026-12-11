@@ -18,8 +18,8 @@
 #include "ui/workspaces/AssetLibraryWorkspace.h"
 #include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/DashboardWorkspace.h"
-#include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/ProductionStudioWorkspace.h"
+#include "ui/workspaces/StoryStudioWorkspace.h"
 #include "ui/workspaces/SceneStudioWorkspace.h"
 #include "ui/workspaces/SettingsWorkspace.h"
 
@@ -125,16 +125,13 @@ void MainWindow::buildWorkspaces()
     connect(m_animation, &AnimationStudioWorkspace::statusMessage, this,
             [this](const QString& text) { showStatus(text); });
     addWorkspace(m_animation);
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("story"), tr("Story Studio"), loadIcon(QStringLiteral("story")), 6,
-        tr("Turn a written story into an editable storyboard and then into a cartoon project."),
-        {tr("Rule-based story parsing first (works offline, no paid AI service)"),
-         tr("Characters, locations, scenes, dialogue and actions extracted into an editable storyboard"),
-         tr("Matching against your character and asset libraries, with clear warnings when something is "
-            "missing"),
-         tr("Action-to-animation mapping (walk → walk cycle, speak → talking, …)"),
-         tr("Optional local AI models later (Phase 7). Nothing is sent to the internet.")},
-        m_stack));
+    m_story = new StoryStudioWorkspace(m_stack);
+    connect(m_story, &StoryStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
+    connect(m_story, &StoryStudioWorkspace::openSceneRequested, this, [this](const QString& sceneId) {
+        m_animation->selectScene(sceneId);
+        showWorkspace(QStringLiteral("animation"));
+    });
+    addWorkspace(m_story);
     m_audio = new AudioStudioWorkspace(m_stack);
     connect(m_audio, &AudioStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     addWorkspace(m_audio);

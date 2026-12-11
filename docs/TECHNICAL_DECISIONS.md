@@ -288,3 +288,40 @@ other metadata.
 
 **Why:** the order belongs to the film, not to any single scene, and the
 manifest already holds project-level metadata with undo support.
+
+## TD-022 — Story Studio: rule-based parser, storyboard as its own data (2026-12-11)
+
+**Decision:** The story text and the storyboard are stored in
+`project.json` under `story` and edited through the project's undo stack.
+The storyboard is made from the text once (**Make Storyboard**) and is
+then its own data that the user edits; it is not re-derived from the text.
+The parser is rule-based (headings, `Name:` lines, screenplay cues, quotes,
+a dictionary of motion and feeling words, he/she/they = last subject); a
+sentence it cannot map becomes a still moment with a note instead of a
+guess. **Build Scenes** first works out a plan (`planBuild()`) and then
+applies it as one undo macro; each storyboard scene remembers the scene it
+built, so building again replaces that scene (same id) instead of adding a
+copy.
+
+**Why:** offline, predictable and testable; the user sees and fixes what
+was understood before anything is built. Keeping the storyboard separate
+from the text means hand edits are not lost by typing. Remembering scene
+ids keeps the film order and anything that refers to the scenes.
+
+**Trade-offs:** English only, simple sentences. Rebuilding replaces hand
+edits made to those scenes in other studios (the user is asked first and
+can undo). Optional AI parsing (Phase 7) can produce the same storyboard
+data.
+
+## TD-023 — Dialogue placeholders on the sound tracks (2026-12-11)
+
+**Decision:** Spoken and narrated lines become audio clips without a sound
+(`asset` absent; scene format 4) on a **Dialogue** or **Narrator** track,
+named with the line and as long as the line takes to say. They are silent
+in playback and export. Recording while a placeholder is selected replaces
+it in place.
+
+**Why:** the timing of the scene depends on the lines; placeholders show
+where to record and keep that timing, and later text-to-speech (Phase 7)
+can fill the same clips.
+

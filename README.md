@@ -4,11 +4,10 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 5 (Audio & Production) — version 0.5.0.**
-> Projects, the Character, Scene, Animation, Audio and Production studios,
-> the asset library, settings, undo/redo, autosave and crash recovery work.
-> The Story Studio is planned for Phase 6 and is shown as an information
-> page in the app.
+> **Status: Phase 6 (Story Generation) — version 0.6.0.**
+> Projects, the Character, Scene, Animation, Story, Audio and Production
+> studios, the asset library, settings, undo/redo, autosave and crash
+> recovery work. Optional AI plugins are next (Phase 7).
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -46,6 +45,14 @@ NVIDIA GPU.
   - 12 motion presets (idle, walk, run, jump, sit, stand, fall, wave, dance,
     talk, cry, laugh) that write ordinary, editable keys
   - real-time preview with loop and a quality setting, with the scene's sound
+- Story Studio:
+  - write a story (or start from the example); it is turned into an
+    editable storyboard offline, with simple rules and no AI
+  - scenes, cast, dialogue, actions and feelings; warnings for anything it
+    cannot animate
+  - choose who plays each character, or let it make new ones
+  - Build Scenes makes ordinary, animated scenes with dialogue placeholders
+    to record; building again updates them; one undo step
 - Audio Studio:
   - sound tracks per scene: add sounds at the playhead, drag to move, drag
     edges to trim, volume, fades, mute

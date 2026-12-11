@@ -1,20 +1,18 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.5.0_
+_Last updated: 2026-12-11 — version 0.6.0_
 
-## Current phase: Phase 5 — Audio & Production ✅ complete
+## Current phase: Phase 6 — Story Generation ✅ complete
 
 | Item | Status | Notes |
 |---|---|---|
-| Sound model | ✅ Done | Tracks of clips inside each scene (scene format 3): start frame, trim (in/length ms), volume 0–200 %, fades, mute; track volume and mute. Older scene files open unchanged |
-| Decoding | ✅ Done | miniaudio for WAV/MP3/FLAC (TD-020); OGG and video sound through FFmpeg. Background decoding, waveform peaks, 1 GB LRU cache |
-| Mixing | ✅ Done | One mixer (`mixScene()`) for playback and export; soft limiter |
-| Audio Studio | ✅ Done | Sounds list and import, add at playhead, drag to move/trim, clip and track panels, waveforms, playback, microphone recording onto a Voice track; everything undoable |
-| Animation Studio sound | ✅ Done | Play plays the scene's sound; the picture follows the sound clock |
-| Production Studio | ✅ Done | Film order and exclusions (project.json `film`, undoable, TD-021); export of the whole film or one scene |
-| Export | ✅ Done | `ffmpeg.exe` as a separate program (TD-019): MP4 (`h264_mf` default, `h264_qsv`) + AAC, GIF (per-frame palette), PNG sequence, WAV. Presets and custom size/fps, letterboxing. Background job with progress, frames/s, time left, Cancel; `.part` files renamed only on success; log per export; history |
-| Settings | ✅ Done | FFmpeg location (or automatic) with the version found |
-| Tests | ✅ 240/240 | Core 185, UI 55. See TEST_REPORT |
+| Story storage | ✅ Done | Text and storyboard in `project.json` (`story`), undoable, saved, autosaved, recovered, copied by Save As; an unreadable story is kept unchanged (TD-022) |
+| Parser | ✅ Done | Rule-based and offline: scene headings (incl. screenplay `INT./EXT.`), `Characters:` / `Setting:` lines, `Name:` and `Name (mood):` dialogue, screenplay cues, quoted prose dialogue, motion and feeling words, he/she/they, several motions per sentence, several characters together; unknown verbs become notes. 250 scenes parse in ~15 ms |
+| Storyboard editor | ✅ Done | Story Studio: scenes and moments in a tree; edit title, background, who, text, motion, face, length, "together"; remove; cast table; warnings list |
+| Matching | ✅ Done | Cast from the character library (name, or first word of the name); otherwise a new character whose look comes from the name. Backgrounds from words in the heading/text → the 4 templates |
+| Building | ✅ Done | Plan first, then one undo step: new characters, scenes with characters placed and facing the middle, motion presets in time, expression keys, walks kept in frame; dialogue/narration placeholders on sound tracks (TD-023). Building again updates the same scenes |
+| Placeholders | ✅ Done | Scene format 4: clips without a sound; dashed in the Audio Studio; silent in playback and export; recording while one is selected replaces it |
+| Tests | ✅ 263/263 | Core 202, UI 61. See TEST_REPORT |
 
 ## Workspaces
 
@@ -28,16 +26,17 @@ _Last updated: 2026-12-11 — version 0.5.0_
 | Production Studio | Working |
 | Asset Library | Working (foundation) |
 | Settings | Working |
-| Story Studio | Planned — Phase 6 |
+| Story Studio | Working |
 
-## Next: Phase 6 — Story Generation
+## Next: Phase 7 — AI Integration (optional)
 
 Planned first steps:
 
-1. Rule-based story parser (offline): characters, places, scenes, dialogue
-   and actions into a structured, editable story.
-2. Storyboard editor in the Story Studio.
-3. Matching against the character and asset libraries, with clear warnings
-   for anything missing.
-4. Action → animation preset mapping; assembly into normal scenes (with
-   dialogue placeholders on the sound tracks) that stay fully editable.
+1. Plugin interface and a model manager page (name, version, size,
+   licence, RAM needed, execution provider); nothing installed by default,
+   nothing sent online.
+2. Optional local text-to-speech that fills dialogue placeholders.
+3. Optional local LLM that turns free-form stories into the same storyboard
+   data as the rule-based parser (which stays the default).
+4. Optional whisper.cpp speech recognition (e.g. subtitles from
+   recordings).

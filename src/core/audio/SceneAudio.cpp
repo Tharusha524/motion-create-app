@@ -206,8 +206,6 @@ Status validateSceneAudio(const SceneAudio& audio)
             if (c.id.isEmpty() || ids.contains(c.id))
                 return Status::failure(QStringLiteral("Audio clip \"%1\" has a missing or duplicate id.").arg(c.name));
             ids.insert(c.id);
-            if (c.assetId.isEmpty())
-                return Status::failure(QStringLiteral("Audio clip \"%1\" does not refer to a sound.").arg(c.name));
             if (c.startFrame < 0 || c.startFrame > 100000)
                 return Status::failure(QStringLiteral("Audio clip \"%1\" starts outside the timeline.").arg(c.name));
             if (c.lengthMs <= 0 || c.lengthMs > kMaxClipMs || c.inMs > kMaxClipMs)

@@ -21,7 +21,7 @@ A project is a folder:
 ├── .cache/import/        files being imported (deleted when the project opens)
 ├── .cache/recordings/    microphone takes while recording (moved into the library when stopped)
 ├── characters/<id>.json  one file per character (format 1, see below)
-├── scenes/<id>.json      one file per scene (scene format 3, see below)
+├── scenes/<id>.json      one file per scene (scene format 4, see below)
 ├── renders/              exports (MP4, GIF, PNG frames, WAV) and renders/logs/
 ├── backgrounds/  animations/  audio/
 └── imported_assets/
@@ -46,6 +46,25 @@ Folders starting with `.` are internal. `.cache` can be deleted at any time.
   "film": {                                  // optional (Phase 5); absent = all scenes in Scenes-list order
     "order": ["<scene id>", "<scene id>"],   // play order; scenes not listed follow at the end
     "excluded": ["<scene id>"]               // left out of the film export
+  },
+  "story": {                                 // optional (Phase 6); absent = no story yet
+    "text": "Scene 1: The park\nMia waves. …",   // the written story, up to 200 000 characters
+    "storyboard": {
+      "scenes": [
+        { "title": "The park", "setting": "park",  // scene template id: blank, park, night, room, beach
+          "characters": ["Mia", "Leo"],
+          "scene": "<scene id>",                // the scene built from it (absent = not built)
+          "beats": [
+            { "kind": "action", "character": "Mia", "text": "Mia waves.",
+              "motion": "wave", "seconds": 2 },
+            { "kind": "dialogue", "character": "Leo", "text": "Hi!", "motion": "talk",
+              "expression": "happy", "seconds": 1.4, "withPrevious": true },
+            { "kind": "narration", "text": "It was spring.", "seconds": 2.1 },
+            { "kind": "action", "character": "Mia", "text": "Mia climbs.", "seconds": 1,
+              "note": "No motion for “climbs”; Mia stays still." } ] } ],
+      "cast": [ { "name": "Mia", "character": "<character id>" },   // absent = make a new character
+                { "name": "Leo" } ]
+    }
   }
 }
 ```
@@ -60,6 +79,13 @@ Rules:
 - `id` is a UUID, kept for the life of the project; "Save As" makes a new one.
 - `video.width`/`height`: 16–8192, even numbers (required by H.264);
   `fps`: 1–120. Animation time is counted in whole frames at this rate.
+- `story` (TD-022): `kind` is `action`, `dialogue` or `narration`;
+  `motion` is a motion preset id, `expression` an expression id; `seconds`
+  0.25–60; `withPrevious` = starts together with the moment before. Limits:
+  200 scenes, 500 moments per scene, 100 cast names (unique, ignoring case),
+  2000 characters of text per moment, each built scene used once. Changing
+  the story is an undoable step. A `story` this build cannot read is kept
+  unchanged in the file and the Story Studio starts empty.
 - `film` is written only when the order was changed or a scene excluded.
   Ids of deleted scenes are ignored. Changing it is an undoable step.
 - **Unknown top-level fields are preserved** when saving, so data added by a
@@ -152,12 +178,12 @@ against its SHA-256 before anything changes, added to the Asset Library
 (duplicates reused), and the character gets a new id and, if needed, a
 unique name.
 
-## scenes/<id>.json (scene format 3)
+## scenes/<id>.json (scene format 4)
 
 ```jsonc
 {
   "format": "cartoonforge-scene",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "id": "3b0c…",                     // UUID, also the file name
   "name": "Park walk",               // 1–100 characters
   "background": "#eef3fa",
@@ -197,7 +223,8 @@ unique name.
           "length": 1800,            // ms played
           "volume": 1.0,             // 0–2 (200 %)
           "fadeIn": 100, "fadeOut": 300,   // ms, linear; together ≤ length
-          "muted": false }
+          "muted": false },
+        { "id": "…", "name": "Mia: Hello!", "start": 36, "length": 1500 }  // no "asset": placeholder (format 4)
       ] }
   ]
 }
@@ -242,6 +269,10 @@ Rules:
   clip length up to 6 hours, unique ids. A clip whose sound asset is missing
   is kept and stays silent. Format 1 and 2 files open unchanged; the
   `audio` key is written only when the scene has sound.
+- **Placeholders (format 4).** A clip without `asset` marks where a line
+  will go (made by the Story Studio). It plays nothing, is left out of
+  exports without a warning, and a recording made while it is selected
+  replaces it. Format 3 files open unchanged.
 
 ## Saving, autosave and recovery
 

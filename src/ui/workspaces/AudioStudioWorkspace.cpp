@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <utility>
 
 namespace cf::ui {
 
@@ -793,6 +794,11 @@ bool AudioStudioWorkspace::startRecording()
         return false;
     }
     m_recordStartFrame = currentFrame();
+    m_recordPlaceholder.clear();
+    if (const AudioClip* c = current()->audio.clip(selectedClipId()); c && c->isPlaceholder()) {
+        m_recordPlaceholder = c->id;
+        m_recordStartFrame = c->startFrame;
+    }
     m_recordButton->setText(tr("■ Stop"));
     m_level->show();
     m_recordTime->show();
@@ -827,6 +833,24 @@ QString AudioStudioWorkspace::stopRecording()
     QFile::remove(file.value()); // the Asset Library has its own copy
     if (id.isEmpty())
         return {};
+    const QString placeholder = std::exchange(m_recordPlaceholder, QString());
+    if (const Scene* s = current(); s && !placeholder.isEmpty() && s->audio.clip(placeholder)) {
+        auto sound = m_project->sounds().load(id);
+        if (sound.ok()) {
+            Scene after = *s;
+            AudioClip* c = after.audio.clip(placeholder);
+            c->assetId = id;
+            c->inMs = 0;
+            c->lengthMs = std::max<qint64>(1, sound.value()->durationMs());
+            c->fadeInMs = 0;
+            c->fadeOutMs = 0;
+            after.audio.sortClips();
+            if (applyScene(after, tr("Record line"))) {
+                emit statusMessage(tr("The recording replaced the placeholder line."));
+                return id;
+            }
+        }
+    }
     // Recordings go on a "Voice" track (made if needed).
     QString voice;
     if (const Scene* s = current()) {

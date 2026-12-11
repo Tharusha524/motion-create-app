@@ -1,0 +1,297 @@
+#include "core/character/CharacterLibrary.h"
+#include "core/project/Project.h"
+#include "core/project/ProjectManager.h"
+#include "core/scene/SceneLibrary.h"
+#include "core/settings/AppSettings.h"
+#include "core/story/StoryParser.h"
+#include "support/TestSupport.h"
+#include "ui/MainWindow.h"
+#include "ui/theme/ThemeManager.h"
+#include "ui/workspaces/AnimationStudioWorkspace.h"
+#include "ui/workspaces/AudioStudioWorkspace.h"
+#include "ui/workspaces/PlannedWorkspace.h"
+#include "ui/workspaces/StoryStudioWorkspace.h"
+
+#include <QComboBox>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTest>
+#include <QTreeWidget>
+#include <QUndoStack>
+
+#include <gtest/gtest.h>
+
+using namespace cf;
+using namespace cf::ui;
+
+namespace {
+
+QString s(const char* text) { return QString::fromUtf8(text); }
+
+struct StoryFixture {
+    std::unique_ptr<QTemporaryDir> tmp = test::makeTempDir();
+    std::unique_ptr<AppSettings> settings =
+        AppSettings::createAt(QDir(tmp->path()).filePath(QStringLiteral("settings.ini")));
+    ThemeManager theme;
+    ProjectManager projects{*settings};
+    std::unique_ptr<MainWindow> window;
+    StoryStudioWorkspace* studio = nullptr;
+
+    explicit StoryFixture(bool withProject = true)
+    {
+        theme.apply(settings->theme());
+        window = std::make_unique<MainWindow>(projects, *settings, theme);
+        window->resize(1440, 860);
+        studio = qobject_cast<StoryStudioWorkspace*>(window->workspace(QStringLiteral("story")));
+        if (withProject) {
+            EXPECT_TRUE(projects
+                            .createProject(QDir(tmp->path()).filePath(QStringLiteral("projects")),
+                                           QStringLiteral("Story Test"), {640, 360, 24})
+                            .ok());
+        }
+        window->showWorkspace(QStringLiteral("story"));
+        window->show();
+        QCoreApplication::processEvents();
+    }
+    ~StoryFixture()
+    {
+        projects.closeProject();
+        window.reset();
+    }
+
+    Project& project() { return *projects.current(); }
+    QUndoStack& undo() { return *project().undoStack(); }
+    template <typename T>
+    T* find(const char* name)
+    {
+        return studio->findChild<T*>(QString::fromLatin1(name));
+    }
+    void screenshot(const QString& name)
+    {
+        const QString dir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        QCoreApplication::processEvents();
+        window->grab().save(QDir(dir).filePath(name + QStringLiteral(".png")));
+    }
+};
+
+} // namespace
+
+TEST(StoryStudio, ReplacesThePlaceholderAndNeedsAProject)
+{
+    StoryFixture f(false);
+    ASSERT_NE(f.studio, nullptr);
+    EXPECT_EQ(qobject_cast<PlannedWorkspace*>(f.window->workspace(QStringLiteral("story"))), nullptr);
+    EXPECT_FALSE(f.find<QPlainTextEdit>("StoryText")->isVisible());
+    EXPECT_EQ(f.studio->storyboard(), nullptr);
+    EXPECT_FALSE(f.studio->makeStoryboard(false));
+    EXPECT_FALSE(f.studio->buildScenes(false));
+}
+
+TEST(StoryStudio, TypingIsStoredAndUndoable)
+{
+    StoryFixture f;
+    auto* text = f.find<QPlainTextEdit>("StoryText");
+    ASSERT_TRUE(text->isVisible());
+    text->setFocus();
+    QTest::keyClicks(text, s("Mia waves."));
+    QTest::qWait(700); // stored shortly after typing stops
+    EXPECT_EQ(f.project().story().text, s("Mia waves."));
+    EXPECT_EQ(f.undo().count(), 1); // all the typing is one step
+    EXPECT_TRUE(f.project().isDirty());
+
+    f.undo().undo();
+    EXPECT_TRUE(f.project().story().text.isEmpty());
+    EXPECT_TRUE(text->toPlainText().isEmpty());
+    f.undo().redo();
+    EXPECT_EQ(text->toPlainText(), s("Mia waves."));
+
+    // Switching away stores what was typed at once.
+    QTest::keyClicks(text, s(" Leo runs."));
+    f.window->showWorkspace(QStringLiteral("dashboard"));
+    EXPECT_EQ(f.project().story().text, s("Mia waves. Leo runs."));
+}
+
+TEST(StoryStudio, ExampleToStoryboardToScenes)
+{
+    StoryFixture f;
+    f.studio->setStoryText(story::exampleStory());
+    QTest::mouseClick(f.find<QPushButton>("MakeStoryboard"), Qt::LeftButton);
+    const story::Storyboard* board = f.studio->storyboard();
+    ASSERT_NE(board, nullptr);
+    ASSERT_EQ(board->scenes.size(), 3);
+
+    auto* tree = f.find<QTreeWidget>("Storyboard");
+    ASSERT_EQ(tree->topLevelItemCount(), 3);
+    EXPECT_EQ(tree->topLevelItem(0)->childCount(), 6);
+    EXPECT_TRUE(tree->topLevelItem(0)->text(0).contains(s("A windy day in the park")));
+    EXPECT_TRUE(tree->topLevelItem(0)->text(0).contains(s("Sunny park")));
+    EXPECT_FALSE(f.find<QLabel>("StorySummary")->text().isEmpty());
+    auto* cast = f.find<QTableWidget>("StoryCast");
+    ASSERT_EQ(cast->rowCount(), 2);
+    EXPECT_EQ(cast->item(0, 0)->text(), s("Mia"));
+    EXPECT_TRUE(f.studio->warnings().join(QLatin1Char('\n')).contains(s("new character will be made")));
+    f.screenshot(QStringLiteral("phase6-story-studio"));
+
+    QPushButton* build = f.find<QPushButton>("BuildScenes");
+    ASSERT_TRUE(build->isEnabled());
+    QTest::mouseClick(build, Qt::LeftButton); // first build: nothing to replace, no question
+    EXPECT_EQ(f.project().scenes().count(), 3);
+    EXPECT_EQ(f.project().characters().count(), 2);
+    EXPECT_TRUE(f.find<QLabel>("StoryResult")->text().contains(s("3 scene")));
+
+    // Open a built scene in the Animation Studio.
+    QPushButton* open = f.find<QPushButton>("StoryOpenScene");
+    ASSERT_TRUE(open->isVisible());
+    ASSERT_TRUE(f.studio->selectItem(1));
+    QTest::mouseClick(open, Qt::LeftButton);
+    auto* anim = qobject_cast<AnimationStudioWorkspace*>(f.window->workspace(QStringLiteral("animation")));
+    ASSERT_NE(anim, nullptr);
+    EXPECT_TRUE(anim->isVisible());
+    EXPECT_EQ(anim->currentSceneId(), f.project().story().board.scenes.at(1).sceneId);
+    anim->setCurrentFrame(60);
+    f.screenshot(QStringLiteral("phase6-built-scene"));
+
+    // Undo removes the whole build in one step.
+    f.undo().undo();
+    EXPECT_EQ(f.project().scenes().count(), 0);
+    EXPECT_EQ(f.project().characters().count(), 0);
+}
+
+TEST(StoryStudio, EditingTheStoryboard)
+{
+    StoryFixture f;
+    f.studio->setStoryText(story::exampleStory());
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    const int steps = f.undo().count();
+
+    // Scene details.
+    ASSERT_TRUE(f.studio->selectItem(0));
+    auto* setting = f.find<QComboBox>("StorySceneSetting");
+    ASSERT_TRUE(setting->isVisible());
+    setting->setCurrentIndex(setting->findData(s("night")));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).setting, s("night"));
+    EXPECT_EQ(f.undo().count(), steps + 1);
+
+    // Moment details: motion, face, length (steps merge), together.
+    ASSERT_TRUE(f.studio->selectItem(0, 0));
+    auto* motion = f.find<QComboBox>("StoryBeatMotion");
+    ASSERT_TRUE(motion->isVisible());
+    motion->setCurrentIndex(motion->findData(s("jump")));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).beats.at(0).motion, s("jump"));
+    auto* face = f.find<QComboBox>("StoryBeatFace");
+    face->setCurrentIndex(face->findData(s("surprised")));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).beats.at(0).expression, s("surprised"));
+    auto* seconds = f.find<QDoubleSpinBox>("StoryBeatSeconds");
+    const int before = f.undo().count();
+    seconds->stepUp();
+    seconds->stepUp();
+    seconds->stepUp();
+    EXPECT_EQ(f.undo().count(), before + 1);
+    // The run was 2 s; three steps of 0.5 s.
+    EXPECT_DOUBLE_EQ(f.project().story().board.scenes.at(0).beats.at(0).seconds, 3.5);
+
+    ASSERT_TRUE(f.studio->selectItem(0, 1));
+    auto* who = f.find<QComboBox>("StoryBeatWho");
+    who->setCurrentIndex(who->findData(s("Mia")));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).beats.at(1).character, s("Mia"));
+
+    // Remove a moment and a scene; undo brings them back.
+    ASSERT_TRUE(f.studio->selectItem(0, 5));
+    QTest::mouseClick(f.find<QPushButton>("StoryRemoveBeat"), Qt::LeftButton);
+    EXPECT_EQ(f.project().story().board.scenes.at(0).beats.size(), 5);
+    EXPECT_TRUE(f.studio->removeScene(2));
+    EXPECT_EQ(f.project().story().board.scenes.size(), 2);
+    f.undo().undo();
+    f.undo().undo();
+    EXPECT_EQ(f.project().story().board.scenes.size(), 3);
+    EXPECT_EQ(f.project().story().board.scenes.at(0).beats.size(), 6);
+    EXPECT_EQ(f.find<QTreeWidget>("Storyboard")->topLevelItem(0)->childCount(), 6);
+}
+
+TEST(StoryStudio, CastingAndBuildingAgain)
+{
+    StoryFixture f;
+    character::Character hero = character::makeCharacter(s("Hero"));
+    auto heroId = f.project().characters().add(hero);
+    ASSERT_TRUE(heroId.ok());
+    f.studio->setStoryText(story::exampleStory());
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+
+    // Mia is played by the existing "Hero".
+    auto* combo = f.studio->findChild<QComboBox*>(s("CastFor_Mia"));
+    ASSERT_NE(combo, nullptr);
+    combo->setCurrentIndex(combo->findData(heroId.value()));
+    QCoreApplication::processEvents(); // applied after the combo's signal
+    EXPECT_EQ(f.project().story().board.castMember(s("Mia"))->characterId, heroId.value());
+    EXPECT_FALSE(f.studio->warnings().join(QLatin1Char('\n')).contains(s("Mia is not")));
+
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    EXPECT_EQ(f.project().characters().count(), 2); // Hero + new Leo
+    const QString park = f.project().story().board.scenes.at(0).sceneId;
+    bool heroInPark = false;
+    for (const scene::SceneObject& o : f.project().scenes().find(park)->objects)
+        heroInPark = heroInPark || o.refId == heroId.value();
+    EXPECT_TRUE(heroInPark);
+
+    // Make the storyboard again: built scenes and casting are kept, and
+    // building again replaces the same scenes.
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).sceneId, park);
+    EXPECT_EQ(f.project().story().board.castMember(s("Mia"))->characterId, heroId.value());
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    EXPECT_EQ(f.project().scenes().count(), 3);
+    EXPECT_EQ(f.project().characters().count(), 2);
+    EXPECT_TRUE(f.find<QLabel>("StoryResult")->text().contains(s("updated 3 scene")));
+
+    // The story survives save and reopen.
+    ASSERT_TRUE(f.project().save().ok());
+    const QString root = f.project().rootPath();
+    f.projects.closeProject();
+    ASSERT_TRUE(f.projects.openProject(root).ok());
+    EXPECT_EQ(f.studio->storyboard()->scenes.size(), 3);
+    EXPECT_EQ(f.find<QPlainTextEdit>("StoryText")->toPlainText(), story::exampleStory());
+    EXPECT_EQ(f.find<QTreeWidget>("Storyboard")->topLevelItemCount(), 3);
+}
+
+TEST(StoryStudio, RecordingReplacesADialoguePlaceholder)
+{
+    StoryFixture f; // tests use the silent "null" audio device
+    f.studio->setStoryText(s("Mia: Hello there, Leo!\nLeo: Hi!"));
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    const QString sceneId = f.project().story().board.scenes.at(0).sceneId;
+    const scene::Scene* sc = f.project().scenes().find(sceneId);
+    ASSERT_NE(sc, nullptr);
+    ASSERT_EQ(sc->audio.clipCount(), 2);
+    const audio::AudioClip line = sc->audio.tracks.first().clips.first();
+    ASSERT_TRUE(line.isPlaceholder());
+
+    f.window->showWorkspace(QStringLiteral("audio"));
+    auto* audioStudio = qobject_cast<AudioStudioWorkspace*>(f.window->workspace(QStringLiteral("audio")));
+    ASSERT_NE(audioStudio, nullptr);
+    audioStudio->selectScene(sceneId);
+    audioStudio->selectClip(line.id);
+    f.screenshot(QStringLiteral("phase6-dialogue-placeholders"));
+    ASSERT_TRUE(audioStudio->startRecording());
+    QTest::qWait(400);
+    const QString asset = audioStudio->stopRecording();
+    ASSERT_FALSE(asset.isEmpty());
+
+    sc = f.project().scenes().find(sceneId);
+    ASSERT_EQ(sc->audio.clipCount(), 2); // replaced, not added
+    const audio::AudioClip* recorded = sc->audio.clip(line.id);
+    ASSERT_NE(recorded, nullptr);
+    EXPECT_EQ(recorded->assetId, asset);
+    EXPECT_EQ(recorded->startFrame, line.startFrame);
+    EXPECT_EQ(recorded->name, line.name);
+    f.undo().undo();
+    EXPECT_TRUE(f.project().scenes().find(sceneId)->audio.clip(line.id)->isPlaceholder());
+}

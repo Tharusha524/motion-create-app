@@ -6,6 +6,7 @@ add_library(cf_ui STATIC
     MainWindow.h                            MainWindow.cpp
     workspaces/Workspace.h                  workspaces/Workspace.cpp
     workspaces/PlannedWorkspace.h           workspaces/PlannedWorkspace.cpp
+    workspaces/StoryStudioWorkspace.h       workspaces/StoryStudioWorkspace.cpp
     workspaces/DashboardWorkspace.h         workspaces/DashboardWorkspace.cpp
     workspaces/AssetLibraryWorkspace.h      workspaces/AssetLibraryWorkspace.cpp
     workspaces/CharacterStudioWorkspace.h   workspaces/CharacterStudioWorkspace.cpp

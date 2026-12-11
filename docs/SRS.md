@@ -57,13 +57,13 @@ creating 2D cartoons:
 ### 4.3 Workspaces
 | ID | Requirement | Status |
 |---|---|---|
-| W-1 | Dashboard, Character, Scene, Animation, Story, Audio, Production, Asset Library, Settings | Navigation done; Character and Scene Studio done; other studios Planned (Phases 4–6) |
+| W-1 | Dashboard, Character, Scene, Animation, Story, Audio, Production, Asset Library, Settings | Done (all studios working, Phase 6) |
 | W-2 | Character customization, expressions, library, PNG/SVG import, rigging | Done (Phase 2), except rigging/bone editing: the model is rig-ready (joint pose), bones Planned (4) |
 | W-3 | Scene composition with layers, camera, templates | Done (Phase 3): characters, images and shapes; move/rotate/scale/flip/opacity; layers with order, hide, lock; align; camera frame; 4 templates. Parallax and lighting Planned (8) |
 | W-4 | Timeline, keyframes, interpolation, presets, bones and IK | Planned (4) |
 | W-5 | Audio tracks, recording, fades, sync | Planned (5) |
 | W-6 | Export MP4/GIF/PNG sequence/WAV with background render, progress and cancel | Planned (5) |
-| W-7 | Story → storyboard → editable project; action→animation mapping with warnings | Planned (6) |
+| W-7 | Story → storyboard → editable project; action→animation mapping with warnings | Done (Phase 6): rule-based parser, editable storyboard, casting from the character library, backgrounds from templates, dialogue placeholders; see KI-037–042 |
 | W-8 | Optional AI plugins with model information; removable without breaking editing | Planned (7) |
 
 ### 4.4 User experience

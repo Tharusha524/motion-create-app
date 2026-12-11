@@ -78,7 +78,9 @@ public:
     void pause();
     bool isPlaying() const;
     bool startRecording();
-    /// Stops, imports the take and places it at the frame where recording began.
+    /// Stops, imports the take and places it at the frame where recording
+    /// began. When a placeholder line was selected at the start, the take
+    /// replaces it instead (same track and start).
     QString stopRecording();
     bool isRecording() const;
 
@@ -112,6 +114,7 @@ private:
     QTimer* m_timer = nullptr;
     int m_playStartFrame = 0;
     int m_recordStartFrame = 0;
+    QString m_recordPlaceholder; ///< Placeholder line the take replaces (Story Studio)
     struct PendingAdd {
         QString assetId;
         QString sceneId;
