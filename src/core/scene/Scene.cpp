@@ -97,6 +97,10 @@ QJsonObject objectToJson(const SceneObject& o)
     j[QStringLiteral("locked")] = o.locked;
     if (o.depth != 1.0)
         j[QStringLiteral("depth")] = o.depth;
+    if (o.castShadow != (o.kind == SceneObjectKind::Character))
+        j[QStringLiteral("shadow")] = o.castShadow;
+    if (o.glow > 0.0)
+        j[QStringLiteral("glow")] = o.glow;
     switch (o.kind) {
     case SceneObjectKind::Character:
         if (!o.expressionId.isEmpty())
@@ -136,6 +140,8 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
     o.visible = j.value(QStringLiteral("visible")).toBool(true);
     o.locked = j.value(QStringLiteral("locked")).toBool(false);
     o.depth = std::clamp(finiteOr(j.value(QStringLiteral("depth")), 1.0), kMinDepth, kMaxDepth);
+    o.castShadow = j.value(QStringLiteral("shadow")).toBool(o.kind == SceneObjectKind::Character);
+    o.glow = std::clamp(finiteOr(j.value(QStringLiteral("glow")), 0.0), 0.0, 1.0);
     o.expressionId = j.value(QStringLiteral("expression")).toString();
     o.pose = character::poseFromJson(j.value(QStringLiteral("pose")).toObject());
     const QJsonArray size = j.value(QStringLiteral("size")).toArray();
@@ -152,7 +158,7 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
         QStringLiteral("position"), QStringLiteral("rotation"), QStringLiteral("scale"),    QStringLiteral("flipped"),
         QStringLiteral("opacity"), QStringLiteral("visible"),  QStringLiteral("locked"),   QStringLiteral("expression"),
         QStringLiteral("pose"),    QStringLiteral("size"),     QStringLiteral("shape"),    QStringLiteral("fill"),
-        QStringLiteral("fill2"),   QStringLiteral("depth")};
+        QStringLiteral("fill2"),   QStringLiteral("depth"),    QStringLiteral("shadow"),   QStringLiteral("glow")};
     for (auto it = j.constBegin(); it != j.constEnd(); ++it) {
         if (!known.contains(it.key()))
             o.unknownFields.insert(it.key(), it.value());
@@ -228,6 +234,8 @@ QJsonObject Scene::toJson() const
     o[QStringLiteral("background")] = background.name();
     o[QStringLiteral("camera")] =
         QJsonObject{{QStringLiteral("center"), pointToJson(camera.center)}, {QStringLiteral("zoom"), camera.zoom}};
+    if (lighting != Lighting{})
+        o[QStringLiteral("lighting")] = lightingToJson(lighting);
     o[QStringLiteral("createdUtc")] = toIso(createdUtc);
     o[QStringLiteral("modifiedUtc")] = toIso(modifiedUtc);
     QJsonArray array;
@@ -265,6 +273,8 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
     const QJsonObject cam = json.value(QStringLiteral("camera")).toObject();
     s.camera.center = pointFromJson(cam.value(QStringLiteral("center")));
     s.camera.zoom = std::clamp(finiteOr(cam.value(QStringLiteral("zoom")), 1.0), kMinCameraZoom, kMaxCameraZoom);
+    if (json.contains(QStringLiteral("lighting")))
+        s.lighting = lightingFromJson(json.value(QStringLiteral("lighting")).toObject());
     s.createdUtc = fromIso(json.value(QStringLiteral("createdUtc")));
     s.modifiedUtc = fromIso(json.value(QStringLiteral("modifiedUtc")));
 
@@ -292,7 +302,7 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
                                       QStringLiteral("background"), QStringLiteral("camera"),
                                       QStringLiteral("createdUtc"), QStringLiteral("modifiedUtc"),
                                       QStringLiteral("objects"),    QStringLiteral("animation"),
-                                      QStringLiteral("audio")};
+                                      QStringLiteral("audio"),      QStringLiteral("lighting")};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             s.unknownFields.insert(it.key(), it.value());
@@ -341,6 +351,7 @@ SceneObject makeCharacterObject(const character::Character& c, const QPointF& fe
     o.kind = SceneObjectKind::Character;
     o.refId = c.id;
     o.position = feet;
+    o.castShadow = true;
     // A standing character is about 55 % of the frame height.
     o.scale = std::clamp(videoHeight * 0.55 / character::kStandardHeight, kMinObjectScale, kMaxObjectScale);
     return o;

@@ -1,5 +1,28 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (lighting and shadows), version 0.8.2
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **253 / 253 passed** (the optional real AI-writer model test was run separately: passed in 236 s (about 1 token/s on a busy machine)) |
+| Release UI | `cf_ui_tests` | **75 / 75 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.2, close via window | Responding, exit code 0, private memory 70.2 MB |
+
+Measured: a lit night frame with three characters at 1920×1080 takes
+35 ms; the busy 133-object scene (now with shadows) 78 ms at 1280×720
+(42 ms without lighting).
+
+New tests (6):
+
+| Test | Covers |
+|---|---|
+| Lighting.PresetsAndJson | Six presets, None is neutral, each matches itself (also with another shadow direction), JSON round trip, a hand-changed value is "custom", bad values clamped or dropped |
+| Lighting.SceneAndObjectsSaveTheirLight | Night template lighting and lamp glow; scene round trip; defaults not written; characters cast shadows unless `shadow: false`; glow clamped |
+| Lighting.ShadowsFallOnTheGroundAtTheLightsAngle | Shadow transform keeps the feet, lays the head back flattened, falls right/left with the angle; drawn shadow darkens the ground beside the feet; nothing drawn when the object casts none; shapes can cast shadows |
+| Lighting.TintBrightnessAndGlows | Night darkens and keeps blue; brightness above 100 % lightens; a glowing lamp lights its surroundings; **neutral light draws exactly as before** |
+| Lighting.TemplatesAreLitAndFast | Every built-in background is lit with shadows; screenshot sheet; lit full-HD frame under 400 ms |
+| SceneStudio.LightingAndShadowControls | Light preset keeps the shadow direction, "Custom" after a hand change, every lighting control, shadow controls disabled without shadows, Casts a shadow / Glow on objects, undo, night template shows "Night" |
+
 ## Run: 2026-12-12 — Phase 8 (parallax), version 0.8.1
 
 | Run | Command | Result |

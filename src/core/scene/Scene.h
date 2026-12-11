@@ -3,6 +3,7 @@
 #include "core/animation/Animation.h"
 #include "core/audio/SceneAudio.h"
 #include "core/character/Character.h"
+#include "core/scene/Lighting.h"
 #include "core/util/Result.h"
 
 #include <QColor>
@@ -63,6 +64,11 @@ struct SceneObject {
     /// 1 = normal; 0 = stays where it is in the picture (sky); between =
     /// far away (moves and zooms less); above 1 = in front (moves more).
     double depth = 1.0;
+    /// Draws a shadow on the ground when the scene's light has shadows
+    /// (TD-030). New characters cast one; shapes and images do not.
+    bool castShadow = false;
+    /// 0 … 1: the object is a light (lamp, moon, sun) and glows (TD-030).
+    double glow = 0.0;
 
     // Character
     QString expressionId; ///< Empty = the character's default expression
@@ -95,6 +101,7 @@ struct Scene {
     QString name;
     QColor background{0xEE, 0xF3, 0xFA};
     Camera camera;
+    Lighting lighting;          ///< Colour of the light and shadows (TD-030)
     QList<SceneObject> objects; ///< Back to front
     anim::Animation animation;  ///< Timeline (empty = still scene)
     audio::SceneAudio audio;    ///< Sound tracks (empty = silent)

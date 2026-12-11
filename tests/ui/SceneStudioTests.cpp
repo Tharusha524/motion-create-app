@@ -14,6 +14,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QDropEvent>
@@ -428,6 +429,64 @@ TEST(SceneStudio, BackgroundImportThenUseImageInScene)
     ASSERT_EQ(f.current().objects.size(), 1);
     EXPECT_EQ(f.selected().kind, SceneObjectKind::Image);
     EXPECT_EQ(f.selected().size, QSizeF(640, 200));
+}
+
+TEST(SceneStudio, LightingAndShadowControls)
+{
+    SceneFixture f;
+    const QString mia = f.addCharacter(QStringLiteral("Mia"));
+    f.studio->createScene(QStringLiteral("blank"));
+    EXPECT_TRUE(f.current().lighting.isNeutral());
+    f.studio->selectObject(QString());
+    auto* preset = f.child<QComboBox>(QStringLiteral("LightingPreset"));
+    ASSERT_NE(preset, nullptr);
+    EXPECT_EQ(preset->currentData().toString(), QStringLiteral("none"));
+    EXPECT_FALSE(f.child<QDoubleSpinBox>(QStringLiteral("ShadowAngle"))->isEnabled());
+
+    // Choosing a light keeps the shadow direction; one undo step.
+    f.undo().clear();
+    f.child<QDoubleSpinBox>(QStringLiteral("ShadowAngle"))->setValue(-50);
+    preset->setCurrentIndex(preset->findData(QStringLiteral("evening")));
+    emit preset->activated(preset->currentIndex());
+    EXPECT_EQ(matchingLightingPreset(f.current().lighting), QStringLiteral("evening"));
+    EXPECT_DOUBLE_EQ(f.current().lighting.shadowAngle, -50);
+    EXPECT_TRUE(f.child<QCheckBox>(QStringLiteral("ShadowsCheck"))->isChecked());
+    EXPECT_TRUE(f.child<QDoubleSpinBox>(QStringLiteral("ShadowAngle"))->isEnabled());
+
+    // Changing a value by hand shows "Custom".
+    f.child<QDoubleSpinBox>(QStringLiteral("LightBrightness"))->setValue(60);
+    EXPECT_DOUBLE_EQ(f.current().lighting.brightness, 0.6);
+    EXPECT_TRUE(preset->currentData().toString().isEmpty());
+    f.child<QDoubleSpinBox>(QStringLiteral("ShadowLength"))->setValue(150);
+    f.child<QDoubleSpinBox>(QStringLiteral("ShadowStrength"))->setValue(45);
+    f.child<QDoubleSpinBox>(QStringLiteral("LightAmount"))->setValue(20);
+    EXPECT_DOUBLE_EQ(f.current().lighting.shadowLength, 1.5);
+    EXPECT_DOUBLE_EQ(f.current().lighting.shadowOpacity, 0.45);
+    EXPECT_DOUBLE_EQ(f.current().lighting.tintAmount, 0.2);
+    f.child<QCheckBox>(QStringLiteral("ShadowsCheck"))->setChecked(false);
+    EXPECT_FALSE(f.current().lighting.shadows);
+    f.child<QCheckBox>(QStringLiteral("ShadowsCheck"))->setChecked(true);
+
+    // Objects: characters cast shadows; shapes can, and can glow.
+    const QString who = f.studio->addItem(QStringLiteral("character:") + mia, QPointF(500, 640));
+    EXPECT_TRUE(f.current().object(who)->castShadow);
+    EXPECT_TRUE(f.child<QCheckBox>(QStringLiteral("ObjectShadow"))->isChecked());
+    const QString lamp = f.studio->addItem(QStringLiteral("shape:ellipse"), QPointF(900, 200));
+    EXPECT_FALSE(f.current().object(lamp)->castShadow);
+    f.child<QDoubleSpinBox>(QStringLiteral("ObjectGlow"))->setValue(80);
+    f.child<QCheckBox>(QStringLiteral("ObjectShadow"))->setChecked(true);
+    EXPECT_DOUBLE_EQ(f.current().object(lamp)->glow, 0.8);
+    EXPECT_TRUE(f.current().object(lamp)->castShadow);
+    f.undo().undo();
+    EXPECT_FALSE(f.current().object(lamp)->castShadow);
+
+    // Built-in backgrounds come lit.
+    f.studio->createScene(QStringLiteral("night"), QStringLiteral("Night"));
+    f.studio->addItem(QStringLiteral("character:") + mia, QPointF(560, 650));
+    f.studio->selectObject(QString());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(preset->currentData().toString(), QStringLiteral("night"));
+    f.screenshot(QStringLiteral("phase8-lighting"));
 }
 
 TEST(SceneStudio, Screenshots)

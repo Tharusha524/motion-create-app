@@ -523,3 +523,43 @@ be wide enough for the camera's travel; the user's own backgrounds may show
 their edges on long pans (KI-055). Old builds ignore `depth` and draw
 without parallax (no format change).
 
+## TD-030 — Lighting and shadows: a light per scene, drawn as 2D passes (2026-12-12)
+
+**Decision:** Each scene has a **lighting**: a light colour and how
+strongly it colours the picture, a brightness, and shadows on or off with
+a direction, length and darkness. Six presets (None, Daylight, Morning,
+Evening, Night, Indoor) fill these in; the shadow direction is kept when a
+preset is chosen. Objects get two settings: **Casts a shadow** (on for new
+characters, off for shapes and images) and **Glow** (0–100 %: the object is
+a light). Drawing stays 2D and happens in passes inside `paintScene`:
+
+1. each shadow-casting object first draws its **shadow**: its own outline
+   laid on the ground by a shear-and-flatten transform around its ground
+   point (feet, or the bottom of its bounds), painted into a small mask at
+   a quarter of the resolution (which softens the edge) and filled dark;
+2. the objects;
+3. the **light colour**: a multiply wash plus a soft-light wash of the
+   light's colour, then a brightness (black over, or white screen);
+4. **glows**: a radial gradient in the object's colour, screened over the
+   picture, so a lamp lights up whoever stands next to it.
+
+The built-in backgrounds come lit (park and beach: daylight with the
+shadows away from the sun; night: moonlight with a glowing lamp and moon;
+room: indoor), so story scenes are lit without any work. The default
+lighting changes nothing, so older scenes look the same.
+
+**Why:** a 2D cartoon reads light mostly through colour, a contact shadow
+and glows; real light simulation or normal maps would need artwork the app
+does not have. Each pass is cheap (a lit full-HD frame with three
+characters takes about 35 ms on the test laptop), works the same in the
+editor, thumbnails and export, and needs no new animation types.
+
+**Consequences:** lighting is not animated yet (no day-to-night change in
+one scene). Shadows are the object's outline, so a floating object (a tree
+top drawn separately from its trunk) casts a shadow from its own bottom;
+the built-in trees do not cast shadows for this reason. Shadows fall on
+whatever is drawn behind the object, also on walls and the sky when the
+light comes from the front. A colour wash cannot turn a blue sky fully
+orange at sunset (KI-056). Old builds ignore `lighting`, `shadow` and
+`glow` (no format change).
+

@@ -42,7 +42,13 @@ bool isObjectMissing(const SceneObject& object, const SceneContext& context);
 /// Draws one object at the painter's current transform (scene coordinates).
 void paintObject(QPainter& painter, const SceneObject& object, const SceneContext& context);
 
-/// Draws the background colour over area and every visible object.
+/// Scene → scene transform that lays an object's outline on the ground as
+/// its shadow (TD-030): the object's ground point stays, its height falls
+/// back at the light's angle, flattened.
+QTransform shadowTransform(const SceneObject& object, const SceneContext& context, const Lighting& lighting);
+
+/// Draws the background colour over area and every visible object, with
+/// the scene's lighting: shadows, the colour of the light and glows.
 void paintScene(QPainter& painter, const Scene& scene, const SceneContext& context, const QRectF& area);
 
 /// Renders what the camera sees into an image of the given size. This is

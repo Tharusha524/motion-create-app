@@ -3,6 +3,10 @@
 #include "core/scene/CharacterSpriteCache.h"
 
 #include <QLinearGradient>
+#include <QRadialGradient>
+
+#include <cmath>
+#include <numbers>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -177,11 +181,145 @@ void paintObject(QPainter& p, const SceneObject& o, const SceneContext& ctx)
     p.restore();
 }
 
+namespace {
+
+/// The point where an object stands: a character's feet, the bottom
+/// middle of anything else.
+QPointF groundPoint(const SceneObject& o, const SceneContext& ctx)
+{
+    if (o.kind == SceneObjectKind::Character)
+        return o.position;
+    const QRectF b = objectBounds(o, ctx);
+    return QPointF(b.center().x(), b.bottom());
+}
+
+/// Ground-plane shadows look flatter than the object is tall.
+constexpr double kShadowFlatten = 0.45;
+/// Shadows are drawn at this fraction of the picture's resolution and
+/// stretched back up, which softens their edges.
+constexpr double kShadowResolution = 0.25;
+
+void paintShadow(QPainter& p, const SceneObject& o, const SceneContext& ctx, const Lighting& light)
+{
+    if (!o.visible || o.opacity <= 0.0 || light.shadowOpacity <= 0.0)
+        return;
+    const QTransform toDevice = shadowTransform(o, ctx, light) * p.worldTransform();
+    const QRectF window = QRectF(p.window());
+    // Bounds of the shadow on the painter's device.
+    const QRectF shadowBounds =
+        (objectTransform(o) * toDevice).map(QPolygonF(objectLocalRect(o, ctx))).boundingRect();
+    const double pad = 4.0 / kShadowResolution;
+    const QRectF target = shadowBounds.adjusted(-pad, -pad, pad, pad).intersected(window);
+    if (target.isEmpty())
+        return;
+    const QSize size(std::max(1, int(std::ceil(target.width() * kShadowResolution))),
+                     std::max(1, int(std::ceil(target.height() * kShadowResolution))));
+    QImage mask(size, QImage::Format_ARGB32_Premultiplied);
+    mask.fill(Qt::transparent);
+    {
+        QPainter mp(&mask);
+        mp.setRenderHint(QPainter::Antialiasing, true);
+        QTransform t = toDevice;
+        t *= QTransform::fromTranslate(-target.left(), -target.top());
+        t *= QTransform::fromScale(double(size.width()) / target.width(), double(size.height()) / target.height());
+        mp.setTransform(t);
+        SceneObject solid = o;
+        solid.opacity = 1.0;
+        paintObject(mp, solid, ctx);
+        mp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        mp.resetTransform();
+        mp.fillRect(mask.rect(), QColor(10, 12, 30));
+    }
+    p.save();
+    p.resetTransform();
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    p.setOpacity(p.opacity() * light.shadowOpacity * o.opacity);
+    p.drawImage(target, mask);
+    p.restore();
+}
+
+void paintLight(QPainter& p, const Lighting& light, const QRectF& area)
+{
+    if (light.tint.isValid() && light.tintAmount > 0.0) {
+        // Multiply darkens towards the light's colour; soft light then
+        // shifts the hue without losing contrast (a sky turns orange at
+        // sunset instead of grey).
+        const double amount = std::clamp(light.tintAmount, 0.0, 1.0);
+        QColor wash = light.tint;
+        p.save();
+        wash.setAlphaF(float(amount * 0.6));
+        p.setCompositionMode(QPainter::CompositionMode_Multiply);
+        p.fillRect(area, wash);
+        wash.setAlphaF(float(std::min(1.0, amount * 1.6)));
+        p.setCompositionMode(QPainter::CompositionMode_SoftLight);
+        p.fillRect(area, wash);
+        p.restore();
+    }
+    if (light.brightness < 1.0) {
+        p.fillRect(area, QColor(0, 0, 0, int(std::lround((1.0 - std::max(0.0, light.brightness)) * 255))));
+    } else if (light.brightness > 1.0) {
+        p.save();
+        p.setCompositionMode(QPainter::CompositionMode_Screen);
+        p.fillRect(area, QColor(255, 255, 255, int(std::lround(std::min(1.0, light.brightness - 1.0) * 255))));
+        p.restore();
+    }
+}
+
+void paintGlow(QPainter& p, const SceneObject& o, const SceneContext& ctx)
+{
+    if (!o.visible || o.opacity <= 0.0 || o.glow <= 0.0)
+        return;
+    const QRectF b = objectBounds(o, ctx);
+    const double size = std::max(b.width(), b.height());
+    if (size <= 0.0)
+        return;
+    const double radius = size * (0.8 + 3.0 * o.glow);
+    const QColor colour = o.kind == SceneObjectKind::Shape ? o.fill : QColor(255, 232, 176);
+    auto withAlpha = [&colour](double a) {
+        QColor c = colour;
+        c.setAlphaF(float(std::clamp(a, 0.0, 1.0)));
+        return c;
+    };
+    const double strength = 0.3 + 0.55 * o.glow;
+    QRadialGradient g(b.center(), radius);
+    g.setColorAt(0.0, withAlpha(strength));
+    g.setColorAt(size / 2 / radius, withAlpha(strength * 0.8));
+    g.setColorAt(std::min(0.99, size / radius), withAlpha(strength * 0.3));
+    g.setColorAt(1.0, withAlpha(0.0));
+    p.save();
+    p.setCompositionMode(QPainter::CompositionMode_Screen);
+    p.setOpacity(p.opacity() * o.opacity);
+    p.setPen(Qt::NoPen);
+    p.setBrush(g);
+    p.drawEllipse(b.center(), radius, radius);
+    p.restore();
+}
+
+} // namespace
+
+QTransform shadowTransform(const SceneObject& o, const SceneContext& ctx, const Lighting& light)
+{
+    // Height above the ground point h (= −dy) moves to
+    // (h · len · sin a, −h · len · cos a · flatten).
+    const QPointF g = groundPoint(o, ctx);
+    const double a = std::clamp(light.shadowAngle, -kMaxShadowAngle, kMaxShadowAngle) * std::numbers::pi / 180.0;
+    const double len = std::clamp(light.shadowLength, kMinShadowLength, kMaxShadowLength);
+    const QTransform m(1.0, 0.0, -len * std::sin(a), len * std::cos(a) * kShadowFlatten, 0.0, 0.0);
+    return QTransform::fromTranslate(-g.x(), -g.y()) * m * QTransform::fromTranslate(g.x(), g.y());
+}
+
 void paintScene(QPainter& p, const Scene& scene, const SceneContext& ctx, const QRectF& area)
 {
     p.fillRect(area, scene.background);
-    for (const SceneObject& o : scene.objects)
+    const Lighting& light = scene.lighting;
+    for (const SceneObject& o : scene.objects) {
+        if (light.shadows && o.castShadow)
+            paintShadow(p, o, ctx, light);
         paintObject(p, o, ctx);
+    }
+    paintLight(p, light, area);
+    for (const SceneObject& o : scene.objects)
+        paintGlow(p, o, ctx);
 }
 
 QImage renderCameraFrame(const Scene& scene, const SceneContext& ctx, const QSize& size)

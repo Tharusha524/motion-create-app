@@ -143,6 +143,8 @@ private:
     QDoubleSpinBox* m_objScale = nullptr;
     QDoubleSpinBox* m_objOpacity = nullptr;
     QDoubleSpinBox* m_objDepth = nullptr;
+    QCheckBox* m_objShadow = nullptr;
+    QDoubleSpinBox* m_objGlow = nullptr;
     QCheckBox* m_objFlip = nullptr;
     QWidget* m_characterRow = nullptr;
     QComboBox* m_objExpression = nullptr;
@@ -157,6 +159,14 @@ private:
 
     QLineEdit* m_sceneName = nullptr;
     QPushButton* m_sceneBackground = nullptr;
+    QComboBox* m_lightPreset = nullptr;
+    QPushButton* m_lightTint = nullptr;
+    QDoubleSpinBox* m_lightAmount = nullptr;
+    QDoubleSpinBox* m_lightBrightness = nullptr;
+    QCheckBox* m_shadows = nullptr;
+    QDoubleSpinBox* m_shadowAngle = nullptr;
+    QDoubleSpinBox* m_shadowLength = nullptr;
+    QDoubleSpinBox* m_shadowStrength = nullptr;
     QDoubleSpinBox* m_cameraX = nullptr;
     QDoubleSpinBox* m_cameraY = nullptr;
     QDoubleSpinBox* m_cameraZoom = nullptr;

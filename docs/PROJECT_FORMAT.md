@@ -193,6 +193,8 @@ unique name.
   "name": "Park walk",               // 1–100 characters
   "background": "#eef3fa",
   "camera": { "center": [640, 360], "zoom": 1.0 },   // zoom 0.1–10
+  "lighting": { "tint": "#5069be", "tintAmount": 0.4, "brightness": 0.8,   // optional (0.8.2)
+                "shadows": true, "shadowAngle": -25, "shadowLength": 0.9, "shadowOpacity": 0.22 },
   "createdUtc": "2026-12-11T10:00:00.000Z",
   "modifiedUtc": "2026-12-11T10:05:00.000Z",
   "objects": [                       // back to front = layer order
@@ -200,6 +202,8 @@ unique name.
       "position": [480, 640], "rotation": 0, "scale": 0.99, "flipped": false,
       "opacity": 1, "visible": true, "locked": false,
       "depth": 0.4,                  // optional (0.8.1): parallax 0–3, absent = 1
+      "shadow": true,                // optional (0.8.2): casts a shadow; absent = true for characters only
+      "glow": 0.8,                   // optional (0.8.2): 0–1, the object is a light
       "expression": "happy",         // optional; empty = character's default
       "pose": { "rightShoulder": 90, "bodyOffset": [0, 0] } },   // optional, non-zero joints only
     { "id": "…", "name": "Tree", "kind": "image", "ref": "<asset id>",
@@ -280,6 +284,14 @@ Rules:
   written only when not 1) sets how much it follows camera moves away from
   the camera at frame 0. Values outside 0–3 are clamped on load. Older
   builds ignore it (no format change).
+- **Lighting (0.8.2, TD-030).** `lighting` is written only when it is not
+  the default (no tint, brightness 1, no shadows). Ranges: `tintAmount`
+  0–1, `brightness` 0.2–1.5, `shadowAngle` −80–80 degrees (0 = straight
+  back, positive = to the right), `shadowLength` 0.1–2, `shadowOpacity`
+  0–1; values outside are clamped and a bad `tint` is dropped. Objects:
+  `shadow` is written only when it differs from the default for the kind
+  (characters cast shadows); `glow` 0–1 only when above 0. Older builds
+  ignore these keys (no format change).
   - Limits: 5000 tracks, 20000 keys per track, one key per frame. Tracks
     whose object was deleted are removed with it.
 - **Audio (format 3).** Tracks are mixed together (clip volume × track

@@ -50,7 +50,8 @@ const QSize kPaletteIcon(56, 56);
 // Merge keys: consecutive edits of the same field of the same object form
 // one undo step (e.g. holding a spin box arrow).
 enum Field { FieldX = 1, FieldY, FieldRotation, FieldScale, FieldOpacity, FieldWidth, FieldHeight, FieldCamX,
-             FieldCamY, FieldCamZoom, FieldDepth };
+             FieldCamY, FieldCamZoom, FieldDepth, FieldGlow, FieldLightAmount, FieldBrightness,
+             FieldShadowAngle, FieldShadowLength, FieldShadowStrength };
 
 int mergeKeyFor(const QString& objectId, Field field)
 {
@@ -471,6 +472,102 @@ QWidget* SceneStudioWorkspace::buildSceneProperties(QWidget* parent)
     });
     form->addRow(tr("Background"), m_sceneBackground);
 
+    // Lighting (TD-030)
+    auto* lightTitle = new QLabel(tr("Lighting"), page);
+    lightTitle->setObjectName(QStringLiteral("SectionTitle"));
+    form->addRow(lightTitle);
+    auto editLight = [this](const std::function<void(Lighting&)>& change, const QString& text, int mergeKey = -1) {
+        if (m_updating || !current())
+            return;
+        Scene after = *current();
+        change(after.lighting);
+        if (after.lighting != current()->lighting)
+            applyScene(after, text, mergeKey);
+    };
+    m_lightPreset = new QComboBox(page);
+    m_lightPreset->setObjectName(QStringLiteral("LightingPreset"));
+    m_lightPreset->setToolTip(tr("The time of day and kind of light. Changes the colours and the shadows."));
+    for (const LightingPreset& lp : lightingPresets()) {
+        m_lightPreset->addItem(lp.name, lp.id);
+        m_lightPreset->setItemData(m_lightPreset->count() - 1, lp.description, Qt::ToolTipRole);
+    }
+    m_lightPreset->addItem(tr("Custom"), QString());
+    connect(m_lightPreset, &QComboBox::activated, this, [this, editLight] {
+        const QString id = m_lightPreset->currentData().toString();
+        if (id.isEmpty())
+            return; // "Custom" is shown, not chosen
+        editLight(
+            [id](Lighting& l) {
+                const double angle = l.shadowAngle;
+                l = lightingPreset(id);
+                l.shadowAngle = angle; // keep the direction the user chose
+            },
+            tr("Change lighting"));
+    });
+    form->addRow(tr("Light"), m_lightPreset);
+
+    m_lightTint = new QPushButton(page);
+    m_lightTint->setObjectName(QStringLiteral("LightTint"));
+    m_lightTint->setToolTip(tr("Colour of the light"));
+    connect(m_lightTint, &QPushButton::clicked, this, [this, editLight] {
+        if (!current())
+            return;
+        const QColor start = current()->lighting.tint.isValid() ? current()->lighting.tint : QColor(Qt::white);
+        const QColor c = QColorDialog::getColor(start, this, tr("Light Colour"));
+        if (c.isValid())
+            editLight([c](Lighting& l) { l.tint = c; }, tr("Change light colour"));
+    });
+    form->addRow(tr("Light colour"), m_lightTint);
+    m_lightAmount = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("LightAmount"));
+    m_lightAmount->setSingleStep(5);
+    m_lightAmount->setToolTip(tr("How strongly the light colours the picture"));
+    connect(m_lightAmount, &QDoubleSpinBox::valueChanged, this, [this, editLight](double v) {
+        editLight([v](Lighting& l) { l.tintAmount = v / 100.0; }, tr("Change light"), mergeKeyFor(m_currentId, FieldLightAmount));
+    });
+    form->addRow(tr("Colour strength"), m_lightAmount);
+    m_lightBrightness = makeSpin(page, kMinBrightness * 100, kMaxBrightness * 100, 0, QStringLiteral(" %"),
+                                 QStringLiteral("LightBrightness"));
+    m_lightBrightness->setSingleStep(5);
+    connect(m_lightBrightness, &QDoubleSpinBox::valueChanged, this, [this, editLight](double v) {
+        editLight([v](Lighting& l) { l.brightness = v / 100.0; }, tr("Change brightness"),
+                  mergeKeyFor(m_currentId, FieldBrightness));
+    });
+    form->addRow(tr("Brightness"), m_lightBrightness);
+
+    m_shadows = new QCheckBox(tr("Shadows"), page);
+    m_shadows->setObjectName(QStringLiteral("ShadowsCheck"));
+    m_shadows->setToolTip(tr("Characters and objects marked \"Casts a shadow\" draw a shadow on the ground"));
+    connect(m_shadows, &QCheckBox::toggled, this, [editLight](bool on) {
+        editLight([on](Lighting& l) { l.shadows = on; }, on ? tr("Turn shadows on") : tr("Turn shadows off"));
+    });
+    form->addRow(QString(), m_shadows);
+    m_shadowAngle = makeSpin(page, -kMaxShadowAngle, kMaxShadowAngle, 0, QStringLiteral("°"),
+                             QStringLiteral("ShadowAngle"));
+    m_shadowAngle->setSingleStep(5);
+    m_shadowAngle->setToolTip(tr("Where shadows fall: 0° = straight back, negative = to the left, positive = to the "
+                                 "right (put the light on the other side)"));
+    connect(m_shadowAngle, &QDoubleSpinBox::valueChanged, this, [this, editLight](double v) {
+        editLight([v](Lighting& l) { l.shadowAngle = v; }, tr("Change shadow direction"),
+                  mergeKeyFor(m_currentId, FieldShadowAngle));
+    });
+    form->addRow(tr("Shadow direction"), m_shadowAngle);
+    m_shadowLength = makeSpin(page, kMinShadowLength * 100, kMaxShadowLength * 100, 0, QStringLiteral(" %"),
+                              QStringLiteral("ShadowLength"));
+    m_shadowLength->setSingleStep(10);
+    m_shadowLength->setToolTip(tr("Long shadows for a low sun (morning, evening), short for midday or a lamp above"));
+    connect(m_shadowLength, &QDoubleSpinBox::valueChanged, this, [this, editLight](double v) {
+        editLight([v](Lighting& l) { l.shadowLength = v / 100.0; }, tr("Change shadow length"),
+                  mergeKeyFor(m_currentId, FieldShadowLength));
+    });
+    form->addRow(tr("Shadow length"), m_shadowLength);
+    m_shadowStrength = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("ShadowStrength"));
+    m_shadowStrength->setSingleStep(5);
+    connect(m_shadowStrength, &QDoubleSpinBox::valueChanged, this, [this, editLight](double v) {
+        editLight([v](Lighting& l) { l.shadowOpacity = v / 100.0; }, tr("Change shadow darkness"),
+                  mergeKeyFor(m_currentId, FieldShadowStrength));
+    });
+    form->addRow(tr("Shadow darkness"), m_shadowStrength);
+
     auto* camTitle = new QLabel(tr("Camera"), page);
     camTitle->setObjectName(QStringLiteral("SectionTitle"));
     form->addRow(camTitle);
@@ -583,6 +680,21 @@ QWidget* SceneStudioWorkspace::buildObjectProperties(QWidget* parent)
     form->addRow(tr("Scale"), m_objScale);
     form->addRow(tr("Opacity"), m_objOpacity);
     form->addRow(tr("Depth"), m_objDepth);
+
+    m_objShadow = new QCheckBox(tr("Casts a shadow"), page);
+    m_objShadow->setObjectName(QStringLiteral("ObjectShadow"));
+    m_objShadow->setToolTip(tr("Draws a shadow on the ground when the scene's lighting has shadows. Best for things "
+                               "standing on the ground."));
+    connect(m_objShadow, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_updating)
+            editSelected([on](SceneObject& o) { o.castShadow = on; }, tr("Change shadow"));
+    });
+    form->addRow(QString(), m_objShadow);
+    m_objGlow = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("ObjectGlow"));
+    m_objGlow->setSingleStep(10);
+    m_objGlow->setToolTip(tr("Makes the object a light (lamp, moon, sun): it glows and lights up what is around it"));
+    numeric(m_objGlow, FieldGlow, tr("Change glow"), [](SceneObject& o, double v) { o.glow = v / 100.0; });
+    form->addRow(tr("Glow"), m_objGlow);
 
     m_objFlip = new QCheckBox(tr("Mirror horizontally"), page);
     m_objFlip->setObjectName(QStringLiteral("ObjectFlip"));
@@ -990,6 +1102,19 @@ void SceneStudioWorkspace::refreshProperties()
         if (!m_sceneName->hasFocus())
             m_sceneName->setText(s->name);
         setSwatch(m_sceneBackground, s->background);
+        const Lighting& light = s->lighting;
+        const QString preset = matchingLightingPreset(light);
+        m_lightPreset->setCurrentIndex(std::max(0, m_lightPreset->findData(preset)));
+        setSwatch(m_lightTint, light.tint.isValid() ? light.tint : QColor(Qt::white));
+        m_lightAmount->setValue(light.tintAmount * 100);
+        m_lightBrightness->setValue(light.brightness * 100);
+        m_shadows->setChecked(light.shadows);
+        m_shadowAngle->setValue(light.shadowAngle);
+        m_shadowLength->setValue(light.shadowLength * 100);
+        m_shadowStrength->setValue(light.shadowOpacity * 100);
+        for (QWidget* w : {static_cast<QWidget*>(m_shadowAngle), static_cast<QWidget*>(m_shadowLength),
+                           static_cast<QWidget*>(m_shadowStrength)})
+            w->setEnabled(light.shadows);
         const Camera& camera = shownScene()->camera;
         m_cameraX->setValue(camera.center.x());
         m_cameraY->setValue(camera.center.y());
@@ -1016,6 +1141,8 @@ void SceneStudioWorkspace::refreshProperties()
         m_objScale->setValue(o->scale * 100);
         m_objOpacity->setValue(o->opacity * 100);
         m_objDepth->setValue(o->depth);
+        m_objShadow->setChecked(o->castShadow);
+        m_objGlow->setValue(o->glow * 100);
         m_objFlip->setChecked(o->flipped);
 
         const bool isCharacter = o->kind == SceneObjectKind::Character;

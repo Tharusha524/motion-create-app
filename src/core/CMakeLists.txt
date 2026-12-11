@@ -29,6 +29,7 @@ add_library(cf_core STATIC
     scene/SceneRenderer.h       scene/SceneRenderer.cpp
     scene/SceneLibrary.h        scene/SceneLibrary.cpp
     scene/SceneTemplates.h      scene/SceneTemplates.cpp
+    scene/Lighting.h            scene/Lighting.cpp
     scene/SceneAnimation.h      scene/SceneAnimation.cpp
     scene/AnimationPresets.h    scene/AnimationPresets.cpp
     scene/CharacterSpriteCache.h scene/CharacterSpriteCache.cpp

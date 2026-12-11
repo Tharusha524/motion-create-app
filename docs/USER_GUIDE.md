@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.1. This version covers projects, the Character Studio, the
+_Version 0.8.2. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -153,6 +153,26 @@ autosave, crash recovery and Save As.
 
 If a scene is animated, the Scene Studio shows and edits its **first
 frame**.
+
+### Lighting and shadows
+
+Select nothing (click an empty part of the canvas) to see the scene's
+**Lighting**:
+
+- **Light:** *None, Daylight, Morning, Evening, Night* or *Indoor*. It
+  colours the whole picture and turns shadows on. Change any value below
+  and it shows *Custom*.
+- **Light colour**, **Colour strength** and **Brightness** fine-tune the
+  look.
+- **Shadows**, **Shadow direction** (0° = straight back, negative = to the
+  left, positive = to the right — put it on the side away from the sun or
+  lamp), **Shadow length** (long for morning and evening) and **Shadow
+  darkness**.
+
+For each object: **Casts a shadow** (on for characters; turn it on for
+things standing on the ground, like a bench or a ball) and **Glow** (makes
+it a light: a lamp, the moon, the sun). The built-in backgrounds are
+already lit.
 
 ## Animation Studio
 
