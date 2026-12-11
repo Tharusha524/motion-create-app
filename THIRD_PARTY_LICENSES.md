@@ -1,6 +1,6 @@
 # Third-Party Licences and Dependency Inventory
 
-_Last reviewed: 2026-12-10 (Phase 1). This is the dependency inventory
+_Last reviewed: 2026-12-11 (Phase 5). This is the dependency inventory
 (SBOM-lite) until a generated SBOM is added in Phase 9._
 
 ## Shipped with the application
@@ -9,6 +9,7 @@ _Last reviewed: 2026-12-10 (Phase 1). This is the dependency inventory
 |---|---|---|---|---|
 | Qt — Core, Gui, Widgets, Sql, Svg, Concurrent | 6.8.3 | LGPL-3.0 (open-source option) | Dynamically linked DLLs and plugins, unmodified | Ship the LGPL-3.0 and GPL-3.0 texts; state that Qt is used (Help → About Qt); provide Qt source or a written offer; allow users to replace the Qt DLLs; no EULA terms that forbid reverse engineering for that purpose |
 | SQLite | bundled inside Qt's `qsqlite` plugin | Public domain | Project database | None |
+| miniaudio | 0.11.26 (vendored header, SHA-256 `6b376c7f…c3e0e`) | Public domain (Unlicense) or MIT-0, at the user's choice | Compiled into `cf_core` (`third_party/miniaudio`): sound decoding, playback, recording | None; licence text kept in `third_party/miniaudio/LICENSE` |
 | Microsoft Visual C++ runtime | 14.44 | Microsoft redistributable licence | Required by the executable (to be bundled by the installer) | Redistribute only the official redistributable |
 
 Qt plugins deployed: platforms (`qwindows`), styles, imageformats (`qgif`,
@@ -26,11 +27,16 @@ and TLS plugins. None of these are loaded. The installer will leave them out
 | Qt Test | 6.8.3 | LGPL-3.0 | `QSignalSpy` in tests |
 | CMake, Ninja, MSVC Build Tools | 3.31.6 / bundled / 14.44 | BSD-3 / Apache-2.0 / Microsoft | Build |
 
+## Used at run time, not shipped yet
+
+| Component | Version | Licence | Use / notes |
+|---|---|---|---|
+| FFmpeg (shared, `lgpl` build) | 8.1 | LGPL-2.1+ (verified `--disable-libx264`, no `--enable-gpl` or `--enable-nonfree`) | `ffmpeg.exe` run as a separate program for MP4/GIF export and OGG/video sound (TD-019). The dev build copies it to `bin/ffmpeg/` for testing. **This build compiles in OpenH264, which Cisco's patent licence does not cover. Do not ship it** (TD-008, KI-012). When a build is shipped: include its LGPL text and source offer, unmodified and replaceable. |
+
 ## Present on the dev machine, not yet used
 
 | Component | Version | Licence | Planned use / notes |
 |---|---|---|---|
-| FFmpeg (shared, `lgpl` build) | 8.1 | LGPL-2.1+ (verified `--disable-libx264`, no `--enable-gpl` or `--enable-nonfree`) | Phase 5 export. **This build compiles in OpenH264, which Cisco's patent licence does not cover.** Do not ship it; see TD-008. |
 | OpenCV | 4.14.0 | Apache-2.0 | Possible image processing (Phase 3+) |
 | ONNX Runtime | 1.31.1 | MIT | Optional AI plugins (Phase 7) |
 | whisper.cpp | 1.9.5 | MIT (code). Model weights are licensed separately. | Optional speech recognition (Phase 7) |

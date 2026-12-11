@@ -11,6 +11,9 @@ add_library(cf_ui STATIC
     workspaces/CharacterStudioWorkspace.h   workspaces/CharacterStudioWorkspace.cpp
     workspaces/SceneStudioWorkspace.h       workspaces/SceneStudioWorkspace.cpp
     workspaces/AnimationStudioWorkspace.h   workspaces/AnimationStudioWorkspace.cpp
+    workspaces/ProductionStudioWorkspace.h  workspaces/ProductionStudioWorkspace.cpp
+    workspaces/AudioStudioWorkspace.h       workspaces/AudioStudioWorkspace.cpp
+    audio/AudioTimelineWidget.h             audio/AudioTimelineWidget.cpp
     scene/SceneCanvas.h                     scene/SceneCanvas.cpp
     animation/TimelineWidget.h              animation/TimelineWidget.cpp
     animation/CurveEditor.h                 animation/CurveEditor.cpp

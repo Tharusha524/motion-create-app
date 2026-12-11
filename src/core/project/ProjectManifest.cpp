@@ -3,6 +3,7 @@
 #include "core/util/FileUtils.h"
 
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 
@@ -23,6 +24,9 @@ const QString video = QStringLiteral("video");
 const QString width = QStringLiteral("width");
 const QString height = QStringLiteral("height");
 const QString fps = QStringLiteral("fps");
+const QString film = QStringLiteral("film");
+const QString order = QStringLiteral("order");
+const QString excluded = QStringLiteral("excluded");
 } // namespace key
 
 QString toIso(const QDateTime& dt) { return dt.isValid() ? dt.toUTC().toString(Qt::ISODateWithMs) : QString(); }
@@ -87,7 +91,34 @@ QJsonObject ProjectManifest::toJson() const
     v[key::height] = video.height;
     v[key::fps] = video.fps;
     json[key::video] = v;
+    if (!film.isEmpty()) {
+        json[key::film] = QJsonObject{{key::order, QJsonArray::fromStringList(film.order)},
+                                      {key::excluded, QJsonArray::fromStringList(film.excluded)}};
+    } else {
+        json.remove(key::film);
+    }
     return json;
+}
+
+QStringList FilmOrder::arrange(const QStringList& allSceneIds) const
+{
+    QStringList ids;
+    for (const QString& id : order) {
+        if (allSceneIds.contains(id) && !ids.contains(id))
+            ids << id;
+    }
+    for (const QString& id : allSceneIds) {
+        if (!ids.contains(id))
+            ids << id;
+    }
+    return ids;
+}
+
+QStringList FilmOrder::resolve(const QStringList& allSceneIds) const
+{
+    QStringList ids = arrange(allSceneIds);
+    ids.removeIf([this](const QString& id) { return excluded.contains(id); });
+    return ids;
 }
 
 QByteArray ProjectManifest::toJsonBytes() const { return QJsonDocument(toJson()).toJson(QJsonDocument::Indented); }
@@ -144,9 +175,18 @@ Result<ProjectManifest> ProjectManifest::fromJson(const QJsonObject& input)
     if (auto st = validateVideoSettings(m.video); !st.ok())
         return Status::failure(QStringLiteral("The project's video settings are invalid: %1").arg(st.error()));
 
+    const QJsonObject film = json.value(key::film).toObject();
+    for (const QJsonValue& id : film.value(key::order).toArray())
+        m.film.order << id.toString();
+    for (const QJsonValue& id : film.value(key::excluded).toArray())
+        m.film.excluded << id.toString();
+    m.film.order.removeAll(QString());
+    m.film.excluded.removeAll(QString());
+
     static const QStringList known = {key::format,      key::formatVersion, key::appVersion,
                                       key::id,          key::name,          key::description,
-                                      key::createdUtc,  key::modifiedUtc,   key::video};
+                                      key::createdUtc,  key::modifiedUtc,   key::video,
+                                      key::film};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             m.unknownFields.insert(it.key(), it.value());

@@ -2,6 +2,7 @@
 
 #include "core/Version.h"
 #include "core/assets/AssetImageCache.h"
+#include "core/audio/AudioCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/scene/SceneLibrary.h"
@@ -101,6 +102,13 @@ Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFi
     m_thumbnails = std::make_unique<ThumbnailCache>(
         QDir(m_root).filePath(format::kCacheDir + QStringLiteral("/thumbnails")));
     m_assetImages = std::make_unique<AssetImageCache>(*m_assets);
+    m_sounds = std::make_unique<audio::AudioCache>([this](const QString& assetId) -> QString {
+        auto record = m_assets->find(assetId);
+        if (!record.ok() || !record.value())
+            return {};
+        const QString path = m_assets->absolutePath(*record.value());
+        return QFileInfo::exists(path) ? path : QString();
+    });
 
     m_undo = new QUndoStack(this);
     m_undo->setUndoLimit(500);
@@ -120,6 +128,7 @@ Project::~Project()
     m_undo->clear();
     m_scenes.reset();
     m_characters.reset();
+    m_sounds.reset();
     m_assetImages.reset();
     m_thumbnails.reset();
     m_assets.reset();
@@ -293,7 +302,7 @@ void Project::updateDirty()
 
 ProjectMetadata Project::metadata() const
 {
-    return {m_manifest.name, m_manifest.description, m_manifest.video};
+    return {m_manifest.name, m_manifest.description, m_manifest.video, m_manifest.film};
 }
 
 void Project::applyMetadata(const ProjectMetadata& metadata)
@@ -301,6 +310,7 @@ void Project::applyMetadata(const ProjectMetadata& metadata)
     m_manifest.name = metadata.name;
     m_manifest.description = metadata.description;
     m_manifest.video = metadata.video;
+    m_manifest.film = metadata.film;
     emit metadataChanged();
 }
 
@@ -322,6 +332,21 @@ Status Project::setMetadata(const ProjectMetadata& metadata, const QString& undo
         return st;
     pushMetadata(m, undoText);
     return Status::success();
+}
+
+void Project::setFilm(const FilmOrder& film, const QString& undoText)
+{
+    ProjectMetadata m = metadata();
+    m.film = film;
+    pushMetadata(m, undoText);
+}
+
+QStringList Project::filmSceneIds() const
+{
+    QStringList all;
+    for (const scene::Scene& s : m_scenes->scenes())
+        all << s.id;
+    return m_manifest.film.resolve(all);
 }
 
 void Project::setName(const QString& name)

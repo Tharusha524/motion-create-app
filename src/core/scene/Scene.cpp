@@ -233,6 +233,8 @@ QJsonObject Scene::toJson() const
     o[QStringLiteral("objects")] = array;
     if (!animation.isEmpty() || animation.durationFrames != anim::kDefaultDurationFrames)
         o[QStringLiteral("animation")] = animation.toJson();
+    if (!audio.isEmpty())
+        o[QStringLiteral("audio")] = audio.toJson();
     return o;
 }
 
@@ -275,12 +277,19 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
             return animation.status();
         s.animation = animation.value();
     }
+    if (json.contains(QStringLiteral("audio"))) {
+        auto audio = audio::SceneAudio::fromJson(json.value(QStringLiteral("audio")).toArray());
+        if (!audio.ok())
+            return audio.status();
+        s.audio = audio.value();
+    }
 
     static const QStringList known = {QStringLiteral("format"),     QStringLiteral("formatVersion"),
                                       QStringLiteral("id"),         QStringLiteral("name"),
                                       QStringLiteral("background"), QStringLiteral("camera"),
                                       QStringLiteral("createdUtc"), QStringLiteral("modifiedUtc"),
-                                      QStringLiteral("objects"),    QStringLiteral("animation")};
+                                      QStringLiteral("objects"),    QStringLiteral("animation"),
+                                      QStringLiteral("audio")};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             s.unknownFields.insert(it.key(), it.value());
@@ -412,7 +421,7 @@ Status validateScene(const Scene& s)
              o.size.height() > kMaxObjectSize))
             return Status::failure(QStringLiteral("Object \"%1\" has an invalid size.").arg(o.name));
     }
-    return Status::success();
+    return audio::validateSceneAudio(s.audio);
 }
 
 } // namespace cf::scene

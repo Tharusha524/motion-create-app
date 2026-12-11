@@ -1,8 +1,9 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.4.0. This version covers projects, the Character Studio, the
-Scene Studio, the Animation Studio, the Asset Library and Settings. The
-other studios will arrive in later versions._
+_Version 0.5.0. This version covers projects, the Character Studio, the
+Scene Studio, the Animation Studio, the Audio Studio, the Production
+Studio, the Asset Library and Settings. The Story Studio will arrive in a
+later version._
 
 ## The window
 
@@ -219,6 +220,67 @@ draw, frames are skipped rather than slowing down.
 Every change is one undo step (**Ctrl+Z**). Animation is saved inside the
 scene, so it is included in save, autosave, crash recovery and Save As.
 
+If the scene has sound (see Audio Studio), **Play** plays it with the
+picture; the picture follows the sound so the two stay together. A sound
+that is still loading is silent that time and the status bar says so.
+
+## Audio Studio
+
+Add dialogue, music and sound effects to a scene, or record your voice.
+
+- Pick the **Scene** at the top. The tracks show the scene's sound; the
+  shaded part after the end of the scene is not heard.
+- **Sounds** (left) lists the project's audio files, and videos whose sound
+  can be used (those need FFmpeg). **Import Sound…** adds a file to the
+  Asset Library. Double-click a sound, or select it and click **Add at
+  Playhead**, to put it at the playhead on the selected track (a new track
+  is made if none is selected).
+- **Move** a clip by dragging it, also to another track; it snaps to the
+  playhead. **Trim** it by dragging its left or right edge. **Delete**
+  removes the selected clip.
+- **Clip** panel: volume (0–200 %), fade in and fade out (ms), mute.
+- **Track** panel: name, volume, mute, **Remove Track**; **New Track**
+  adds one.
+- **▶ Play** (or **Space** in the tracks) plays from the playhead and
+  stops at the end of the scene. Click the ruler to move the playhead;
+  **Home** goes to the start.
+- **● Record** records from the microphone (Windows' default input)
+  while a level meter shows it is working. **■ Stop** adds the take to
+  the Asset Library and places it on a **Voice** track where recording
+  began.
+
+Supported files: WAV, MP3 and FLAC work on their own; OGG and the sound
+of MP4/MOV/WEBM/MKV videos need FFmpeg (see Settings). Every change is one
+undo step and is saved inside the scene.
+
+## Production Studio
+
+Put the scenes in order and make the finished video.
+
+- **Film** (left): the scenes play in this order. Select a scene and use
+  **Earlier** / **Later** to move it; untick a scene to leave it out. Both
+  are undoable and saved with the project. Until you change the order the
+  film follows the Scenes list (by name); after that, new scenes are added
+  at the end.
+- **Export**: the **Whole film** or **One scene**, then:
+  - **Format**: MP4 video (H.264 + AAC sound), animated GIF, PNG image
+    sequence (a folder of numbered frames) or WAV sound only.
+  - **Size**: the project size, 720p 24 fps, 1080p 24 fps, 1080p 30 fps,
+    GIF 480p 12 fps, or **Custom** width, height and fps. When the shape
+    differs from the project's, the picture is centred with black bars.
+  - **Quality** (Smaller file / Normal / High quality) and **Encoder**
+    (the Windows encoder is recommended; Intel Quick Sync needs an Intel
+    graphics chip) for MP4.
+  - **Include sound** for MP4.
+  - **Save to**: by default the project's `renders` folder.
+- **Export** runs in the background: you can keep working. The progress
+  bar shows the frame, speed and time left; **Cancel** stops it and
+  nothing half-finished is left behind.
+- **Finished exports** lists results; **Show in Folder** and **Open Log**
+  (each export writes a log in `renders/logs`).
+
+MP4 and GIF need FFmpeg. PNG and WAV export always work.
+
 ## Asset Library
 
 Use it to bring your own pictures and sounds into a project.
@@ -247,6 +309,10 @@ Use it to bring your own pictures and sounds into a project.
   memory use and file details (hash, paths).
 - **Autosave every:** 1–60 minutes, or Off.
 - **Default folder** and **New project video** used by New Project.
+- **FFmpeg:** where `ffmpeg.exe` is. **Automatic** looks next to the
+  application and in the `CF_FFMPEG` environment variable. The line below
+  shows the version found. FFmpeg is needed for MP4 and GIF export and for
+  OGG and video sound.
 
 ## Privacy
 

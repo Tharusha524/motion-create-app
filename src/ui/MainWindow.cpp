@@ -1,6 +1,8 @@
 #include "ui/MainWindow.h"
 
 #include "core/Version.h"
+#include "core/audio/AudioCache.h"
+#include "core/render/Ffmpeg.h"
 #include "core/project/Project.h"
 #include "core/project/ProjectManager.h"
 #include "core/settings/AppSettings.h"
@@ -12,10 +14,12 @@
 #include "ui/dialogs/ProjectPropertiesDialog.h"
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/AnimationStudioWorkspace.h"
+#include "ui/workspaces/AudioStudioWorkspace.h"
 #include "ui/workspaces/AssetLibraryWorkspace.h"
 #include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/DashboardWorkspace.h"
 #include "ui/workspaces/PlannedWorkspace.h"
+#include "ui/workspaces/ProductionStudioWorkspace.h"
 #include "ui/workspaces/SceneStudioWorkspace.h"
 #include "ui/workspaces/SettingsWorkspace.h"
 
@@ -78,6 +82,10 @@ MainWindow::MainWindow(ProjectManager& projects, AppSettings& settings, ThemeMan
     });
     connect(&m_settings, &AppSettings::themeChanged, &m_theme, &ThemeManager::apply);
     connect(&m_settings, &AppSettings::interfaceLevelChanged, this, &MainWindow::applyInterfaceLevel);
+    connect(&m_settings, &AppSettings::ffmpegPathChanged, this, [this] {
+        if (Project* p = m_projects.current())
+            p->sounds().setFfmpegPath(ffmpeg::find(m_settings.ffmpegPath()));
+    });
 
     if (!restoreGeometry(m_settings.windowGeometry()))
         resize(1360, 840);
@@ -127,20 +135,13 @@ void MainWindow::buildWorkspaces()
          tr("Action-to-animation mapping (walk → walk cycle, speak → talking, …)"),
          tr("Optional local AI models later (Phase 7). Nothing is sent to the internet.")},
         m_stack));
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("audio"), tr("Audio Studio"), loadIcon(QStringLiteral("audio")), 5,
-        tr("Record and arrange dialogue, music and sound effects."),
-        {tr("Multiple audio tracks with volume, trimming and fades"), tr("Microphone recording"),
-         tr("Synchronization with the animation timeline"),
-         tr("Optional offline speech features later (text-to-speech, subtitles, lip-sync assistance)")},
-        m_stack));
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("production"), tr("Production Studio"), loadIcon(QStringLiteral("production")), 5,
-        tr("Render finished cartoons to video files in the background while you keep editing."),
-        {tr("MP4 (H.264 via Windows Media Foundation or Intel Quick Sync), GIF, PNG sequences and WAV"),
-         tr("Presets: 720p 24 fps, 1080p 24 fps, 1080p 30 fps, or custom"),
-         tr("Progress, estimated time remaining, cancel and render logs")},
-        m_stack));
+    m_audio = new AudioStudioWorkspace(m_stack);
+    connect(m_audio, &AudioStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
+    addWorkspace(m_audio);
+    m_production = new ProductionStudioWorkspace(m_settings, m_stack);
+    connect(m_production, &ProductionStudioWorkspace::statusMessage, this,
+            [this](const QString& text) { showStatus(text); });
+    addWorkspace(m_production);
 
     m_assets = new AssetLibraryWorkspace(m_settings, m_stack);
     connect(m_assets, &AssetLibraryWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
@@ -465,6 +466,7 @@ void MainWindow::onCurrentProjectChanged(Project* project)
         m_undoGroup->setActiveStack(project->undoStack());
         connect(project, &Project::dirtyChanged, this, &MainWindow::updateWindowTitle);
         connect(project, &Project::metadataChanged, this, &MainWindow::updateWindowTitle);
+        project->sounds().setFfmpegPath(ffmpeg::find(m_settings.ffmpegPath()));
     }
     for (Workspace* w : std::as_const(m_workspaces))
         w->setProject(project);

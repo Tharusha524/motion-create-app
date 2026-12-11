@@ -21,6 +21,8 @@ const QString width = QStringLiteral("project/defaultWidth");
 const QString height = QStringLiteral("project/defaultHeight");
 const QString fps = QStringLiteral("project/defaultFps");
 const QString recent = QStringLiteral("recent/projects");
+const QString ffmpeg = QStringLiteral("export/ffmpegPath");
+const QString exportPrefs = QStringLiteral("export/preferences");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
 } // namespace key
@@ -99,6 +101,24 @@ QString AppSettings::builtInProjectsDirectory()
         return QStringLiteral("D:/CartoonForge/Projects");
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     return QDir(docs).filePath(QStringLiteral("CartoonForge Projects"));
+}
+
+QString AppSettings::ffmpegPath() const { return m_settings->value(key::ffmpeg).toString(); }
+
+void AppSettings::setFfmpegPath(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : QDir::cleanPath(path.trimmed());
+    if (cleaned == ffmpegPath())
+        return;
+    m_settings->setValue(key::ffmpeg, cleaned);
+    emit ffmpegPathChanged(cleaned);
+}
+
+QVariantMap AppSettings::exportPreferences() const { return m_settings->value(key::exportPrefs).toMap(); }
+
+void AppSettings::setExportPreferences(const QVariantMap& preferences)
+{
+    m_settings->setValue(key::exportPrefs, preferences);
 }
 
 QString AppSettings::defaultProjectsDirectory() const

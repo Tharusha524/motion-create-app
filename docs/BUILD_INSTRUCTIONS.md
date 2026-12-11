@@ -15,8 +15,17 @@ The developer machine has these under `D:\devtools\` (Qt in
 `D:\devtools\Qt\6.8.3\msvc2022_64`, Build Tools in `D:\devtools\VSBuildTools`).
 Everything lives on D: because C: has very little free space.
 
-FFmpeg, OpenCV, ONNX Runtime and whisper.cpp are **not** needed yet. They
-will be added as optional components in later phases.
+miniaudio is vendored in `third_party/miniaudio` (nothing to install).
+
+**FFmpeg** is optional. It is not needed to build, but MP4/GIF export, OGG
+and video sound, and some tests need `ffmpeg.exe` (an LGPL build; see
+TD-008 and TD-019). Set `CF_FFMPEG_DIR` to the folder that contains
+`ffmpeg.exe` and its DLLs, and the build copies them to `bin\ffmpeg\`.
+`scripts\build.bat` uses
+`D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin` by default.
+Tests that need FFmpeg are skipped when it is missing.
+
+OpenCV, ONNX Runtime and whisper.cpp are **not** needed yet.
 
 ## Build and test
 
@@ -34,6 +43,7 @@ set CF_QT_DIR=C:\Qt\6.8.3\msvc2022_64
 set CF_VS_DIR=C:\Program Files\Microsoft Visual Studio\2022\BuildTools
 set CF_GTEST_ARCHIVE=C:\downloads\googletest-1.15.2.zip   :: optional, avoids a download
 set CF_TEMP=D:\tmp\cf-build                              :: optional, compiler temp folder (default build\tmp)
+set CF_FFMPEG_DIR=C:\ffmpeg\bin                          :: optional, copied to bin\ffmpeg
 ```
 
 The GoogleTest archive is verified against a pinned SHA-256 in
@@ -46,6 +56,7 @@ The GoogleTest archive is verified against a pinned SHA-256 in
 - `CartoonForgeStudio.exe` — the application
 - `cf_core_tests.exe`, `cf_ui_tests.exe` — test runners
 - Qt DLLs and plugins, copied there by `windeployqt` after each build
+- `ffmpeg\` — FFmpeg, when `CF_FFMPEG_DIR` is set
 
 ## Running tests manually
 

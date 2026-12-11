@@ -1,23 +1,20 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.4.0_
+_Last updated: 2026-12-11 — version 0.5.0_
 
-## Current phase: Phase 4 — Animation Engine ✅ complete
+## Current phase: Phase 5 — Audio & Production ✅ complete
 
 | Item | Status | Notes |
 |---|---|---|
-| Animation model | ✅ Done | `anim::Animation`: duration + tracks of keyframes per object value or camera value; integer frames at the project fps; limits validated |
-| Storage | ✅ Done | Inside each scene file (scene format 2, TD-017); format 1 files still open. On the same undo stack and in save, autosave, recovery and Save As as scenes |
-| Interpolation | ✅ Done | Step, linear, ease-in, ease-out, ease-in-out (default), Bézier with a curve editor; expression keys always step |
-| Editing rule | ✅ Done | Keyed value → key at the playhead; unkeyed value → new track with Auto-key (earlier frames keep the old value), otherwise the base value changes. One undo step per edit, drags and spin-box steps merge |
-| Timeline | ✅ Done | Custom widget: ruler scrubbing, object and track rows, click/Ctrl/box select, drag keys (snap to playhead), copy/paste at the playhead, delete, curve type menu, zoom/scroll, keyboard control, Space play/pause |
-| Bones and IK | ✅ Done | Character joints (head, shoulders, elbows, hips, knees, body offset, mouth) are animatable; with **Bones** on, dragging a hand or foot solves two-bone IK, keeping the bend closest to the current pose |
-| Camera animation | ✅ Done | Camera centre and zoom keyed the same way (target `camera`) |
-| Presets | ✅ Done | 12: idle, walk, run, jump, sit, stand, fall, wave, dance, talk, cry, laugh. They write ordinary keys relative to the pose at the playhead, so they chain and stay editable; sit keeps the feet on the ground |
-| Playback | ✅ Done | Real-time (frame follows the clock; slow frames are skipped and counted), loop, Full/Half/Quarter preview quality |
-| Drawing speed (old KI-020) | ✅ Done | Character sprite cache (TD-018): 20 characters 54 ms → 6.7 ms per frame, 12 MB |
-| Scene Studio | ✅ Updated | Shows and edits frame 0 of animated scenes; camera edits go through the same rule |
-| Tests | ✅ 204/204 | Core 164, UI 40. One timing test is flaky when the whole suite runs (KI-027). See TEST_REPORT |
+| Sound model | ✅ Done | Tracks of clips inside each scene (scene format 3): start frame, trim (in/length ms), volume 0–200 %, fades, mute; track volume and mute. Older scene files open unchanged |
+| Decoding | ✅ Done | miniaudio for WAV/MP3/FLAC (TD-020); OGG and video sound through FFmpeg. Background decoding, waveform peaks, 1 GB LRU cache |
+| Mixing | ✅ Done | One mixer (`mixScene()`) for playback and export; soft limiter |
+| Audio Studio | ✅ Done | Sounds list and import, add at playhead, drag to move/trim, clip and track panels, waveforms, playback, microphone recording onto a Voice track; everything undoable |
+| Animation Studio sound | ✅ Done | Play plays the scene's sound; the picture follows the sound clock |
+| Production Studio | ✅ Done | Film order and exclusions (project.json `film`, undoable, TD-021); export of the whole film or one scene |
+| Export | ✅ Done | `ffmpeg.exe` as a separate program (TD-019): MP4 (`h264_mf` default, `h264_qsv`) + AAC, GIF (per-frame palette), PNG sequence, WAV. Presets and custom size/fps, letterboxing. Background job with progress, frames/s, time left, Cancel; `.part` files renamed only on success; log per export; history |
+| Settings | ✅ Done | FFmpeg location (or automatic) with the version found |
+| Tests | ✅ 240/240 | Core 185, UI 55. See TEST_REPORT |
 
 ## Workspaces
 
@@ -27,19 +24,20 @@ _Last updated: 2026-12-11 — version 0.4.0_
 | Character Studio | Working |
 | Scene Studio | Working |
 | Animation Studio | Working |
+| Audio Studio | Working |
+| Production Studio | Working |
 | Asset Library | Working (foundation) |
 | Settings | Working |
-| Audio Studio / Production Studio | Planned — Phase 5 |
 | Story Studio | Planned — Phase 6 |
 
-## Next: Phase 5 — Audio & Production
+## Next: Phase 6 — Story Generation
 
 Planned first steps:
 
-1. Video export of a scene: render each frame with `renderCameraFrame()` at
-   full quality in a background job, with progress, estimate and cancel.
-2. FFmpeg (LGPL build, TD-008) for MP4 via `h264_mf` / `h264_qsv`; also PNG
-   sequence and GIF.
-3. Audio tracks per scene (miniaudio): import, trim, fades, volume, synced
-   to the timeline; WAV export and muxing into the video.
-4. Microphone recording.
+1. Rule-based story parser (offline): characters, places, scenes, dialogue
+   and actions into a structured, editable story.
+2. Storyboard editor in the Story Studio.
+3. Matching against the character and asset libraries, with clear warnings
+   for anything missing.
+4. Action → animation preset mapping; assembly into normal scenes (with
+   dialogue placeholders on the sound tracks) that stay fully editable.

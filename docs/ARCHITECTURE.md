@@ -24,14 +24,19 @@
             ┌──────────────────────────────────────────────┐
   cf_ui     │ MainWindow, Workspaces, Dialogs, Theme       │  Qt Widgets
             └──────────────────────────────────────────────┘
-            ┌───────────────┬───────────────┐
-  planned   │ cf_render     │ cf_story      │  Phases 5–6
-            │ (FFmpeg out,  │ (rule-based   │
-            │  audio)       │  parser)      │
-            └───────────────┴───────────────┘
+            ┌───────────────┐
+  planned   │ cf_story      │  Phase 6
+            │ (rule-based   │
+            │  parser)      │
+            └───────────────┘
             ┌──────────────────────────────────────────────┐
   cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
-            │ animation/ settings/ system/ util/           │
+            │ animation/ audio/ render/ settings/ system/  │  + miniaudio
+            │ util/                                        │
+            └──────────────────────────────────────────────┘
+            ┌──────────────────────────────────────────────┐
+  external  │ ffmpeg.exe — separate process, found at run  │  optional (TD-019)
+            │ time; only MP4/GIF and some decoding need it │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   plugins   │ AI plugin interfaces (Phase 7), loaded only  │  optional
@@ -53,6 +58,8 @@ include any `QtWidgets` header.
 | `document/` | Shared storage for "one JSON file per document" libraries | `DocumentFileStore` (read all, save only changed files, delete removed ones, never touch unreadable files), `document::Add/Remove/UpdateCommand<Library, Doc>` |
 | `scene/` | Scene model, drawing, library, templates and scene animation | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()`, `makeSceneFromTemplate()`; `sceneAtFrame()`, `applyObjectEdit()` / `applyCameraEdit()` (TD-017), `applyAnimationPreset()`, `CharacterSpriteCache` (TD-018) |
 | `animation/` | Timeline data, independent of scenes | `anim::Animation`, `Track`, `Keyframe`, `Interpolation`, `Property`, `ease()` |
+| `audio/` | Scene sound: model, decoding, mixing, devices (TD-020) | `SceneAudio` / `AudioTrack` / `AudioClip`, `AudioBuffer` (48 kHz stereo float), `decodeAudioFile()`, `WavWriter`, `mixScene()` + `limit()`, `AudioCache` (decoded sounds + waveform peaks, background decoding, LRU ≤ 1 GB), `AudioPlayer`, `AudioRecorder` |
+| `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -123,7 +130,9 @@ the canvas previews locally and pushes one command on mouse release.
 | Asset import: copy + SHA-256 | One `QThread` per import job, low priority | `AssetManager::prepareImport()` is static and touches no database; it copies into `.cache/import/` in 1 MB chunks and checks the cancel flag between chunks (TD-016) |
 | Asset import: register | Main (queued call per file) | `commitImport()` does the duplicate check, moves the staged file into `imported_assets/` and inserts the database row |
 | Palette and scene thumbnails | Image palette: `QThreadPool` (1 thread); scene list: main | Scene thumbnails are 96×54 `renderCameraFrame()` images cached per modification time |
-| Rendering/export (Phase 5) | Separate worker, low priority | The UI must stay usable while rendering |
+| Sound decoding | `AudioCache`'s own `QThreadPool`, max 2 threads | Result handed back with a queued call; a generation counter drops results after `clear()`; cancelled and waited for on destruction |
+| Sound playback / recording | miniaudio's device thread | The callback only mixes from an immutable snapshot (replaced while the device is stopped) or copies input into a locked buffer; a 100 ms main-thread timer writes recordings to disk |
+| Export | One `QThread` per `ExportJob`, low priority | Receives copies of scenes, characters, images and decoded sounds (`ExportInput`); never touches `Project`. Pipes raw frames to `ffmpeg.exe` (blocking `QProcess` in the worker); cancel flag checked every frame; outputs written as `.part` and renamed only on success |
 
 ## UI structure
 
@@ -136,7 +145,9 @@ the canvas previews locally and pushes one command on mouse release.
 | Character Studio | `CharacterStudioWorkspace` (+ `CharacterCanvas`, `CharacterEditorPanel`, `ColorSwatchRow`, `ExpressionEditorDialog`, `AssetPickerDialog`) | Working. The editor panel never edits directly: it emits `editRequested(after, undoText, mergeKey)` and the workspace applies it through the library, then refreshes from the library's signals, so Undo/Redo and the UI cannot get out of step. |
 | Scene Studio | `SceneStudioWorkspace` (+ `SceneCanvas`) | Working. The canvas never edits the project: it emits `objectEdited` / `cameraEdited` / `itemDropped`, and the workspace applies them through `SceneLibrary`, then refreshes from the library's signals. |
 | Animation Studio | `AnimationStudioWorkspace` (+ `SceneCanvas`, `TimelineWidget`, `CurveEditor`) | Working. Shows `sceneAtFrame()` of the current scene at the playhead; every edit goes through `applyObjectEdit()` / `applyCameraEdit()` and `SceneLibrary::update()`. The timeline only reports requests (move, delete, paste…); the workspace applies them. |
-| Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
+| Audio Studio | `AudioStudioWorkspace` (+ `AudioTimelineWidget`) | Working. The timeline reports requests (move, trim, delete); the workspace applies them with `SceneLibrary::update()`. Waveforms come from `AudioCache::peaks()`. |
+| Production Studio | `ProductionStudioWorkspace` | Working. Film order is project metadata (`Project::setFilm()`, undoable); exports run as `ExportJob`s. |
+| Story Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
 | Settings | `SettingsWorkspace` | Working |
 

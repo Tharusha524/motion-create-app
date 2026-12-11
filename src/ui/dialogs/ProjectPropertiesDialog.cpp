@@ -83,7 +83,7 @@ void ProjectPropertiesDialog::accept()
         m_error->show();
         return;
     }
-    ProjectMetadata metadata;
+    ProjectMetadata metadata = m_project.metadata(); // keeps fields this dialog does not show
     metadata.name = m_name->text();
     metadata.description = m_description->toPlainText().trimmed();
     metadata.video = VideoSettings{m_width->value(), m_height->value(), m_fps->value()};

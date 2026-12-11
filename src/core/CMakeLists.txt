@@ -33,6 +33,15 @@ add_library(cf_core STATIC
     scene/AnimationPresets.h    scene/AnimationPresets.cpp
     scene/CharacterSpriteCache.h scene/CharacterSpriteCache.cpp
     animation/Animation.h       animation/Animation.cpp
+    audio/SceneAudio.h          audio/SceneAudio.cpp
+    audio/AudioBuffer.h         audio/AudioBuffer.cpp
+    audio/AudioMixer.h          audio/AudioMixer.cpp
+    audio/AudioCache.h          audio/AudioCache.cpp
+    audio/AudioDevice.h         audio/AudioDevice.cpp
+    audio/MiniaudioImpl.cpp
+    render/Ffmpeg.h             render/Ffmpeg.cpp
+    render/ExportJob.h          render/ExportJob.cpp
+    render/ProjectExport.h      render/ProjectExport.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )
@@ -40,6 +49,12 @@ add_library(cf_core STATIC
 target_include_directories(cf_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+# miniaudio (public domain / MIT-0), vendored single header: decoding,
+# playback and recording. Only the parts we use are compiled.
+target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/miniaudio")
+target_compile_definitions(cf_core PRIVATE MA_NO_ENGINE MA_NO_NODE_GRAPH MA_NO_ENCODING MA_NO_GENERATION)
+set_source_files_properties(audio/MiniaudioImpl.cpp PROPERTIES COMPILE_OPTIONS "/W0" SKIP_PRECOMPILE_HEADERS ON)
 
 target_link_libraries(cf_core
     PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql

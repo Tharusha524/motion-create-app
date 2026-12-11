@@ -22,6 +22,8 @@ class AssetLibraryWorkspace;
 class CharacterStudioWorkspace;
 class SceneStudioWorkspace;
 class AnimationStudioWorkspace;
+class ProductionStudioWorkspace;
+class AudioStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
 class Workspace;
@@ -90,6 +92,8 @@ private:
     CharacterStudioWorkspace* m_characters = nullptr;
     SceneStudioWorkspace* m_scenes = nullptr;
     AnimationStudioWorkspace* m_animation = nullptr;
+    ProductionStudioWorkspace* m_production = nullptr;
+    AudioStudioWorkspace* m_audio = nullptr;
     QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;

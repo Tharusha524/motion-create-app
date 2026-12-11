@@ -24,6 +24,7 @@ public:
 private:
     void loadFromSettings();
     void saveDefaultVideo();
+    void refreshFfmpegStatus();
 
     AppSettings& m_settings;
     QComboBox* m_theme = nullptr;
@@ -35,6 +36,8 @@ private:
     QSpinBox* m_fps = nullptr;
     QLabel* m_videoError = nullptr;
     QLabel* m_settingsFile = nullptr;
+    QLineEdit* m_ffmpegPath = nullptr;
+    QLabel* m_ffmpegStatus = nullptr;
     bool m_loading = false;
 };
 

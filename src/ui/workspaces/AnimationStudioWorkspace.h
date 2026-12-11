@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/audio/AudioBuffer.h"
 #include "core/scene/SceneRenderer.h"
 #include "ui/animation/TimelineWidget.h"
 #include "ui/workspaces/Workspace.h"
@@ -9,6 +10,7 @@
 #include <QPointer>
 
 #include <functional>
+#include <memory>
 
 class QCheckBox;
 class QComboBox;
@@ -21,6 +23,10 @@ class QStackedWidget;
 class QTabWidget;
 class QTimer;
 class QToolButton;
+
+namespace cf::audio {
+class AudioPlayer;
+}
 
 namespace cf::ui {
 
@@ -63,6 +69,8 @@ public:
     void setLooping(bool loop);
     void setQuality(int index); ///< 0 = full, 1 = half, 2 = quarter resolution
     int droppedFrames() const { return m_droppedFrames; }
+    /// True while the sound card drives playback (the scene has sound).
+    bool isPlayingSound() const;
 
     // Editing
     void setAutoKey(bool on);
@@ -111,6 +119,8 @@ private:
     void refreshKeyPanel();
     void refreshTransport();
     void onTick();
+    bool startSound(int frame);
+    void preloadSounds();
 
     QPointer<Project> m_project;
     QString m_currentId;
@@ -132,6 +142,9 @@ private:
     int m_playStartFrame = 0;
     int m_droppedFrames = 0;
     bool m_loop = true;
+    std::unique_ptr<audio::AudioPlayer> m_player;
+    QHash<QString, audio::AudioBufferPtr> m_playSounds;
+    bool m_soundClock = false;
 
     QStackedWidget* m_stack = nullptr;
     QComboBox* m_sceneCombo = nullptr;

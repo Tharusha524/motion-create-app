@@ -1,6 +1,68 @@
 # Test Report
 
-## Run: 2026-12-11 — Phase 4, version 0.4.0
+## Run: 2026-12-11 — Phase 5, version 0.5.0
+
+**Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
+Iris Xe. MSVC 14.44, Qt 6.8.3, FFmpeg 8.1 (LGPL dev build). Project and
+test data on D: (HDD). UI tests use the silent "null" sound device.
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **185 / 185 passed** (an earlier full run hit KI-027 once) |
+| Release UI (desktop, real fonts) | `cf_ui_tests` | **55 / 55 passed** |
+| Debug | — | Not run this phase |
+| App launch | `CartoonForgeStudio.exe` 0.5.0, close via window | Responding, exit code 0, private memory 64.3 MB |
+
+### New automated tests in Phase 5 (36)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| SceneAudioModel | 3 | JSON round trip and limits; saved inside the scene, **format 1–2 files still open**; editing a copy leaves the original alone |
+| AudioFiles | 4 | WAV write/read round trip; resampling and bad files; MP3/OGG/FLAC through FFmpeg; waveform peaks |
+| AudioMixer | 2 | Trim, fades, volumes, mute, start offsets; limiter |
+| Export | 6 | Film timing and frame choice, letterboxing; settings validation and bitrate; **WAV of a film**; **PNG sequence and Cancel** (nothing left behind); **MP4 with sound and GIF** checked with FFmpeg; clear error without FFmpeg |
+| AudioCacheTest | 2 | Background decoding, peaks, errors; memory limit |
+| AudioDevices | 2 | Null device plays in real time and the clock stops with it; recording writes a WAV |
+| FilmOrderTest | 2 | Order and exclusions resolved against the scene list; undo, save and reopen |
+| ProductionStudio (UI) | 6 | Placeholder replaced; **film order undoable**; WAV export; PNG sequence and the Cancel button; **MP4 while editing**; bad settings refused |
+| AudioStudio (UI) | 9 | Page without a project; **import and add sounds, undo, save and reopen**; sound still loading added when ready, broken file refused; move, trim, fades, volume, **one undo step per edit**; **mouse drag and trim**, Delete; track properties; playback stops at the end; **recording onto a Voice track**; Animation Studio plays the scene's sound |
+
+Changed: `MainWindow.UnbuiltWorkspacesAreHonestPlaceholders` now lists only
+the Story Studio; `AnimationStudio.PlaybackAdvancesInRealTime` waits longer
+when a busy machine stalls the event loop but still checks the frame never
+runs ahead of the clock.
+
+### Measured performance (Release, D: HDD)
+
+| Operation | Result |
+|---|---|
+| MP4 640×360, 48 frames with sound (render + encode) | 520–710 ms |
+| 10 s 1080p24 from raw frames (FFmpeg only) | `h264_mf` 3.1 s, `h264_qsv` 18.7 s → `h264_mf` default (TD-008) |
+| Busy scene (133 objects), 1280×720 frame, direct drawing (as export does) | 45.3 ms |
+
+### Problems found and fixed during this run
+
+1. **Edits to clips skipped undo and changed the scene directly**: the
+   editable clip lookup wrote through Qt's shared list data into the
+   library's copy → it now detaches first (regression test added).
+2. Starting playback with sound froze the picture for a moment and then
+   jumped, because the sound card asks for sound in bursts → the clock now
+   runs smoothly from the card's first request, and stops when sound stops.
+3. Editing a project's properties dropped the film order (the dialog
+   rebuilt the metadata from its own fields) → it keeps fields it does not
+   show.
+4. A failed export opened a message box → the result is shown inline.
+
+### Not tested yet
+
+- Real microphones and speakers in automated tests (the null device is
+  used; recording and playback were not checked by ear this run).
+- Long 1080p film exports with many characters (KI-034).
+- Debug build of this phase.
+
+---
+
+## Previous run: 2026-12-11 — Phase 4, version 0.4.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
 Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).

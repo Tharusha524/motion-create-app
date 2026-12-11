@@ -19,9 +19,11 @@ A project is a folder:
 ├── .backup/project.db.bak database copy made on each save
 ├── .cache/thumbnails/    regenerable preview images
 ├── .cache/import/        files being imported (deleted when the project opens)
+├── .cache/recordings/    microphone takes while recording (moved into the library when stopped)
 ├── characters/<id>.json  one file per character (format 1, see below)
-├── scenes/<id>.json      one file per scene (scene format 1, see below)
-├── backgrounds/  animations/  audio/  renders/
+├── scenes/<id>.json      one file per scene (scene format 3, see below)
+├── renders/              exports (MP4, GIF, PNG frames, WAV) and renders/logs/
+├── backgrounds/  animations/  audio/
 └── imported_assets/
     ├── images/  vector/  audio/  video/
 ```
@@ -40,7 +42,11 @@ Folders starting with `.` are internal. `.cache` can be deleted at any time.
   "description": "",
   "createdUtc": "2026-12-10T10:00:00.000Z",
   "modifiedUtc": "2026-12-10T10:05:00.000Z",
-  "video": { "width": 1920, "height": 1080, "fps": 24 }
+  "video": { "width": 1920, "height": 1080, "fps": 24 },
+  "film": {                                  // optional (Phase 5); absent = all scenes in Scenes-list order
+    "order": ["<scene id>", "<scene id>"],   // play order; scenes not listed follow at the end
+    "excluded": ["<scene id>"]               // left out of the film export
+  }
 }
 ```
 
@@ -54,6 +60,8 @@ Rules:
 - `id` is a UUID, kept for the life of the project; "Save As" makes a new one.
 - `video.width`/`height`: 16–8192, even numbers (required by H.264);
   `fps`: 1–120. Animation time is counted in whole frames at this rate.
+- `film` is written only when the order was changed or a scene excluded.
+  Ids of deleted scenes are ignored. Changing it is an undoable step.
 - **Unknown top-level fields are preserved** when saving, so data added by a
   newer build is not dropped by an older one.
 - Written atomically (temporary file + rename).
@@ -144,12 +152,12 @@ against its SHA-256 before anything changes, added to the Asset Library
 (duplicates reused), and the character gets a new id and, if needed, a
 unique name.
 
-## scenes/<id>.json (scene format 2)
+## scenes/<id>.json (scene format 3)
 
 ```jsonc
 {
   "format": "cartoonforge-scene",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "id": "3b0c…",                     // UUID, also the file name
   "name": "Park walk",               // 1–100 characters
   "background": "#eef3fa",
@@ -179,7 +187,19 @@ unique name.
         "keys": [ { "f": 0, "t": "happy" }, { "f": 30, "t": "sad" } ] },
       { "target": "camera", "property": "cameraZoom", "keys": [ … ] }
     ]
-  }
+  },
+  "audio": [                         // optional (format 3); absent = silent scene
+    { "id": "…", "name": "Voice", "volume": 1.0, "muted": false,
+      "clips": [
+        { "id": "…", "asset": "<audio asset id>", "name": "hello",
+          "start": 24,               // scene frame where the clip starts
+          "in": 250,                 // ms skipped at the start of the file (trim)
+          "length": 1800,            // ms played
+          "volume": 1.0,             // 0–2 (200 %)
+          "fadeIn": 100, "fadeOut": 300,   // ms, linear; together ≤ length
+          "muted": false }
+      ] }
+  ]
 }
 ```
 
@@ -216,6 +236,12 @@ Rules:
     text (`t`) and always step.
   - Limits: 5000 tracks, 20000 keys per track, one key per frame. Tracks
     whose object was deleted are removed with it.
+- **Audio (format 3).** Tracks are mixed together (clip volume × track
+  volume, then a soft limiter). Sound after the scene's last frame is not
+  heard. Limits: 32 tracks, 1000 clips per track, start 0–100000 frames,
+  clip length up to 6 hours, unique ids. A clip whose sound asset is missing
+  is kept and stays silent. Format 1 and 2 files open unchanged; the
+  `audio` key is written only when the scene has sound.
 
 ## Saving, autosave and recovery
 

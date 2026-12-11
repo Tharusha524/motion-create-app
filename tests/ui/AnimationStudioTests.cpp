@@ -294,13 +294,15 @@ TEST(AnimationStudio, PlaybackAdvancesInRealTime)
     EXPECT_TRUE(f.studio->isPlaying());
     QElapsedTimer clock;
     clock.start();
-    while (clock.elapsed() < 400)
+    // At least 400 ms; longer if a busy machine stalls the event loop (KI-027).
+    while (clock.elapsed() < 400 || (f.studio->currentFrame() < 5 && clock.elapsed() < 5000))
         QTest::qWait(20);
+    const qint64 ms = clock.elapsed();
     f.studio->pause();
     EXPECT_FALSE(f.studio->isPlaying());
-    // ~9.6 frames at 24 fps; generous bounds for a busy test machine.
+    // 24 fps: the frame follows the clock, never runs ahead of it.
     EXPECT_GE(f.studio->currentFrame(), 5);
-    EXPECT_LE(f.studio->currentFrame(), 20);
+    EXPECT_LE(f.studio->currentFrame(), ms * 24 / 1000 + 3);
 
     // Space in the timeline toggles playback; arrows step the playhead.
     f.studio->timeline()->setFocus();

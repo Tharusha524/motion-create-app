@@ -80,12 +80,14 @@ LGPL shared build (`--disable-libx264`) that offers `h264_mf` (Windows Media
 Foundation), `h264_qsv` (Intel Quick Sync) and `libopenh264`. Cisco's
 OpenH264 patent licence covers only Cisco-distributed binaries, and in this
 build OpenH264 is compiled into `avcodec`.
-**Decision (proposed):** Default MP4 encoder is `h264_mf`, using the encoder
-built into Windows. Offer `h264_qsv` when Intel Quick Sync is detected. Do
-not ship a build with OpenH264 compiled in. Load FFmpeg DLLs dynamically and
-only when exporting.
-**Consequences:** To be confirmed in Phase 5 after testing `h264_mf` quality
-and speed on Iris Xe and reviewing licence obligations.
+**Decision:** Default MP4 encoder is `h264_mf`, using the encoder built into
+Windows; `h264_qsv` can be chosen. Do not ship a build with OpenH264
+compiled in. FFmpeg runs as a separate program (TD-019), not linked.
+**Confirmed in Phase 5 (2026-12-11):** 10 s of 1080p24 from raw frames
+encodes in 3.1 s with `h264_mf` and 18.7 s with `h264_qsv` on the Iris Xe
+dev machine, so `h264_mf` is the default. The FFmpeg build used for
+development still contains OpenH264, so it is only for development; the
+build to ship is chosen in Phase 9 (KI-012).
 
 ## TD-009 — Unbuilt workspaces are information pages, not mock UIs (2026-12-10)
 **Decision:** Workspaces from later phases appear in navigation as
@@ -237,3 +239,52 @@ every frame, does not fill the cache with images used once.
 
 **Trade-off:** rounding the scale up means a cached image can be slightly
 larger than needed; it is drawn scaled down, so quality is unchanged.
+
+## TD-019 — FFmpeg as a separate program (2026-12-11)
+
+**Decision:** Export runs `ffmpeg.exe` with `QProcess` and pipes raw BGRA
+frames to it (`-f rawvideo … -i pipe:0`); mixed sound goes in as a WAV
+file. Decoding of OGG and video sound also uses `ffmpeg.exe`. The program is
+found at run time: the path in Settings, the `CF_FFMPEG` environment
+variable, `<app>/ffmpeg/ffmpeg.exe`, `<app>/ffmpeg.exe`.
+
+**Why:** no FFmpeg headers or import libraries in the build, no ABI
+coupling to one FFmpeg version, a crash in an encoder cannot take the app
+down, and LGPL obligations are simple (an unmodified, replaceable program).
+Without FFmpeg the app still works: PNG sequence and WAV export, and WAV/
+MP3/FLAC sound, need nothing extra.
+
+**Trade-offs:** raw frames cross a pipe (1080p: 8 MB per frame); measured
+fast enough (encoding is 3× faster than real time). Errors are read from
+FFmpeg's stderr; the last lines go into the user's message and the full
+text into `renders/logs/`.
+
+## TD-020 — miniaudio for sound; one internal format (2026-12-11)
+
+**Decision:** Sound decoding (WAV, MP3, FLAC), playback and microphone
+recording use miniaudio 0.11 (single header, public domain / MIT-0),
+compiled once in `MiniaudioImpl.cpp` without its engine and node graph.
+Inside the app all sound is 48 kHz stereo 32-bit float. Clips are placed in
+scene frames, trimmed and faded in milliseconds; the mixer converts at the
+boundary. The film's sound is mixed by the same `mixScene()` used for
+playback, so export and preview match.
+
+**Why:** small, no DLLs, permissive licence, WASAPI on Windows. A null
+device (`CF_AUDIO_BACKEND=null`) makes playback and recording testable
+without sound hardware.
+
+**Trade-offs:** decoded sounds are kept in memory (about 23 MB per stereo
+minute), limited by an LRU cache of 1 GB. During playback the picture
+follows a clock started by the sound card's first request, so picture and
+sound start together.
+
+## TD-021 — Film order in project.json (2026-12-11)
+
+**Decision:** The order of scenes in the film and which are left out are
+stored in `project.json` (`film`), not in the scenes. Until the user
+changes it, the film follows the Scenes list; once an order exists, new
+scenes go at the end. Changes go through the project's undo stack like
+other metadata.
+
+**Why:** the order belongs to the film, not to any single scene, and the
+manifest already holds project-level metadata with undo support.

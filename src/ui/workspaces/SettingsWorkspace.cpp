@@ -1,6 +1,7 @@
 #include "ui/workspaces/SettingsWorkspace.h"
 
 #include "core/settings/AppSettings.h"
+#include "core/render/Ffmpeg.h"
 #include "ui/Icons.h"
 
 #include <QComboBox>
@@ -131,6 +132,47 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, QWidget* parent)
     projectsForm->addRow(QString(), m_videoError);
     layout->addWidget(projects);
 
+    // --- Export ----------------------------------------------------------
+    auto* exportGroup = new QGroupBox(tr("Export"), content);
+    auto* exportForm = new QFormLayout(exportGroup);
+    auto* ffRow = new QHBoxLayout();
+    m_ffmpegPath = new QLineEdit(exportGroup);
+    m_ffmpegPath->setObjectName(QStringLiteral("FfmpegPath"));
+    m_ffmpegPath->setPlaceholderText(tr("Automatic (next to the application)"));
+    m_ffmpegPath->setToolTip(tr("ffmpeg.exe is needed for MP4 and GIF export and for some sound formats. "
+                                "Use an LGPL build of FFmpeg."));
+    connect(m_ffmpegPath, &QLineEdit::editingFinished, this, [this] {
+        if (m_loading)
+            return;
+        m_settings.setFfmpegPath(m_ffmpegPath->text());
+        refreshFfmpegStatus();
+    });
+    auto* ffBrowse = new QPushButton(tr("Browse…"), exportGroup);
+    connect(ffBrowse, &QPushButton::clicked, this, [this] {
+        const QString file = QFileDialog::getOpenFileName(this, tr("Find ffmpeg.exe"), m_ffmpegPath->text(),
+                                                          tr("FFmpeg (ffmpeg.exe);;Programs (*.exe)"));
+        if (!file.isEmpty()) {
+            m_ffmpegPath->setText(QDir::toNativeSeparators(file));
+            m_settings.setFfmpegPath(file);
+            refreshFfmpegStatus();
+        }
+    });
+    auto* ffAuto = new QPushButton(tr("Automatic"), exportGroup);
+    connect(ffAuto, &QPushButton::clicked, this, [this] {
+        m_ffmpegPath->clear();
+        m_settings.setFfmpegPath(QString());
+        refreshFfmpegStatus();
+    });
+    ffRow->addWidget(m_ffmpegPath, 1);
+    ffRow->addWidget(ffBrowse);
+    ffRow->addWidget(ffAuto);
+    exportForm->addRow(tr("FFmpeg"), ffRow);
+    m_ffmpegStatus = new QLabel(exportGroup);
+    m_ffmpegStatus->setObjectName(QStringLiteral("FfmpegStatus"));
+    m_ffmpegStatus->setWordWrap(true);
+    exportForm->addRow(QString(), m_ffmpegStatus);
+    layout->addWidget(exportGroup);
+
     // --- Privacy ---------------------------------------------------------
     auto* privacy = new QGroupBox(tr("Privacy"), content);
     auto* privacyLayout = new QVBoxLayout(privacy);
@@ -170,7 +212,24 @@ void SettingsWorkspace::loadFromSettings()
     m_fps->setValue(video.fps);
     m_videoError->hide();
     m_settingsFile->setText(tr("Settings file: %1").arg(QDir::toNativeSeparators(m_settings.filePath())));
+    m_ffmpegPath->setText(QDir::toNativeSeparators(m_settings.ffmpegPath()));
     m_loading = false;
+    refreshFfmpegStatus();
+}
+
+void SettingsWorkspace::refreshFfmpegStatus()
+{
+    const QString found = ffmpeg::find(m_settings.ffmpegPath());
+    if (found.isEmpty()) {
+        m_ffmpegStatus->setText(m_settings.ffmpegPath().isEmpty()
+                                    ? tr("FFmpeg was not found. MP4 and GIF export are not available; PNG and WAV "
+                                         "export still work.")
+                                    : tr("There is no ffmpeg.exe at that location."));
+        return;
+    }
+    auto version = ffmpeg::version(found);
+    m_ffmpegStatus->setText(version.ok() ? tr("Using %1\n%2").arg(QDir::toNativeSeparators(found), version.value())
+                                         : version.error());
 }
 
 void SettingsWorkspace::saveDefaultVideo()

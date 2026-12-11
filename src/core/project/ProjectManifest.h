@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QJsonObject>
+#include <QStringList>
 #include <QString>
 #include <QUuid>
 
@@ -26,6 +27,22 @@ inline constexpr int kMaxVideoDimension = 8192;
 inline constexpr int kMinFps = 1;
 inline constexpr int kMaxFps = 120;
 
+/// Which scenes make up the finished film, and in which order (Production
+/// Studio). Scenes that are not mentioned follow at the end in library
+/// order, so a new scene joins the film automatically.
+struct FilmOrder {
+    QStringList order;    ///< Scene ids in film order (ids of deleted scenes are ignored)
+    QStringList excluded; ///< Scenes left out of the film
+
+    bool isEmpty() const { return order.isEmpty() && excluded.isEmpty(); }
+    /// The film's scene ids, given every scene id in library order.
+    QStringList resolve(const QStringList& allSceneIds) const;
+    /// Every scene id in display order (included or not).
+    QStringList arrange(const QStringList& allSceneIds) const;
+
+    friend bool operator==(const FilmOrder&, const FilmOrder&) = default;
+};
+
 /// Checks dimensions (even numbers, required by H.264) and frame rate.
 Status validateVideoSettings(const VideoSettings& video);
 
@@ -43,6 +60,7 @@ struct ProjectManifest {
     QDateTime createdUtc;
     QDateTime modifiedUtc;
     VideoSettings video;
+    FilmOrder film;
     QJsonObject unknownFields;
 
     QJsonObject toJson() const;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.4.0
+    VERSION 0.5.0
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -27,6 +27,18 @@ include(CfDeploy)
 add_subdirectory(src/core)
 add_subdirectory(src/ui)
 add_subdirectory(src/app)
+
+# FFmpeg for development: copies ffmpeg.exe and its DLLs to bin/ffmpeg, where
+# the app and the tests look for it. Not how it will ship (TD-008, KI-012).
+set(CF_FFMPEG_DIR "" CACHE PATH "Folder containing ffmpeg.exe (LGPL build), copied to bin/ffmpeg")
+if(CF_FFMPEG_DIR AND EXISTS "${CF_FFMPEG_DIR}/ffmpeg.exe")
+    file(GLOB _cf_ffmpeg_files "${CF_FFMPEG_DIR}/ffmpeg.exe" "${CF_FFMPEG_DIR}/*.dll")
+    add_custom_target(cf_deploy_ffmpeg ALL
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin/ffmpeg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_cf_ffmpeg_files} "${CMAKE_BINARY_DIR}/bin/ffmpeg/"
+        COMMENT "Copying FFmpeg to bin/ffmpeg"
+        VERBATIM)
+endif()
 
 if(CF_BUILD_TESTS)
     enable_testing()

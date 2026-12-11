@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QObject>
+#include <QVariantMap>
 #include <QStringList>
 
 #include <memory>
@@ -59,6 +60,13 @@ public:
     void removeRecentProject(const QString& projectRoot);
     void clearRecentProjects();
 
+    /// Location of ffmpeg.exe chosen by the user (empty = look in the usual places).
+    QString ffmpegPath() const;
+    void setFfmpegPath(const QString& path);
+    /// Last export choices of the Production Studio (opaque to settings).
+    QVariantMap exportPreferences() const;
+    void setExportPreferences(const QVariantMap& preferences);
+
     QByteArray windowGeometry() const;
     QByteArray windowState() const;
     void setWindowLayout(const QByteArray& geometry, const QByteArray& state);
@@ -71,6 +79,7 @@ signals:
     void autosaveIntervalChanged(int minutes);
     void recentProjectsChanged();
     void defaultsChanged();
+    void ffmpegPathChanged(const QString& path);
 
 private:
     explicit AppSettings(std::unique_ptr<QSettings> settings);

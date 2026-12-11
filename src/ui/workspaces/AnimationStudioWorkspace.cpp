@@ -1,6 +1,8 @@
 #include "ui/workspaces/AnimationStudioWorkspace.h"
 
 #include "core/assets/AssetImageCache.h"
+#include "core/audio/AudioCache.h"
+#include "core/audio/AudioDevice.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/scene/AnimationPresets.h"
@@ -603,6 +605,7 @@ void AnimationStudioWorkspace::selectScene(const QString& id)
     m_updating = false;
     refreshAll();
     m_timeline->zoomToFit();
+    preloadSounds();
 }
 
 // --------------------------------------------------------------------------
@@ -762,9 +765,52 @@ void AnimationStudioWorkspace::play()
     m_playStartFrame = m_frame;
     m_droppedFrames = 0;
     m_clock.start();
+    const bool sound = startSound(m_frame);
     m_timer->start(std::max(1, int(1000.0 / fps())));
     refreshTransport();
-    emit statusMessage(tr("Playing"));
+    if (sound || s->audio.isEmpty())
+        emit statusMessage(tr("Playing"));
+}
+
+bool AnimationStudioWorkspace::startSound(int frame)
+{
+    m_soundClock = false;
+    const Scene* s = current();
+    if (!s || s->audio.isEmpty() || !m_project)
+        return false;
+    m_playSounds.clear();
+    int missing = 0;
+    for (const audio::AudioTrack& t : s->audio.tracks) {
+        for (const audio::AudioClip& c : t.clips) {
+            if (auto b = m_project->sounds().buffer(c.assetId))
+                m_playSounds.insert(c.assetId, b);
+            else
+                ++missing;
+        }
+    }
+    if (!m_player)
+        m_player = std::make_unique<audio::AudioPlayer>(audio::defaultBackend());
+    if (auto st = m_player->play(s->audio, fps(), frame, m_playSounds); !st.ok()) {
+        emit statusMessage(tr("Playing without sound: %1").arg(st.error()));
+        return false;
+    }
+    m_soundClock = true;
+    if (missing > 0)
+        emit statusMessage(tr("Playing — %n sound(s) are still loading and stay silent this time.", nullptr, missing));
+    return true;
+}
+
+bool AnimationStudioWorkspace::isPlayingSound() const { return isPlaying() && m_soundClock; }
+
+void AnimationStudioWorkspace::preloadSounds()
+{
+    const Scene* s = current();
+    if (!s || !m_project)
+        return;
+    for (const audio::AudioTrack& t : s->audio.tracks) {
+        for (const audio::AudioClip& c : t.clips)
+            m_project->sounds().buffer(c.assetId); // starts decoding in the background
+    }
 }
 
 void AnimationStudioWorkspace::pause()
@@ -772,6 +818,9 @@ void AnimationStudioWorkspace::pause()
     if (!m_timer->isActive())
         return;
     m_timer->stop();
+    if (m_player)
+        m_player->stop();
+    m_soundClock = false;
     refreshTransport();
     refreshObjectPanel();
 }
@@ -794,7 +843,9 @@ void AnimationStudioWorkspace::onTick()
     const int duration = s->animation.durationFrames;
     // Real-time: the frame follows the clock, so slow drawing skips frames
     // instead of slowing the animation down.
-    int frame = m_playStartFrame + int(m_clock.elapsed() * fps() / 1000.0);
+    // With sound, the sound card is the clock so picture and sound stay together.
+    const double elapsed = m_soundClock ? m_player->elapsedSeconds() : m_clock.elapsed() / 1000.0;
+    int frame = m_playStartFrame + int(elapsed * fps());
     if (frame >= duration) {
         if (!m_loop) {
             setCurrentFrame(duration - 1);
@@ -804,6 +855,8 @@ void AnimationStudioWorkspace::onTick()
         frame %= duration;
         m_playStartFrame = frame;
         m_clock.restart();
+        if (m_soundClock)
+            startSound(frame);
     }
     if (frame > m_frame + 1)
         m_droppedFrames += frame - m_frame - 1;

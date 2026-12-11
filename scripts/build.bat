@@ -9,6 +9,8 @@ rem Override tool locations with environment variables if yours differ:
 rem   CF_QT_DIR        Qt 6 MSVC kit       (default D:\devtools\Qt\6.8.3\msvc2022_64)
 rem   CF_VS_DIR        VS / Build Tools    (default D:\devtools\VSBuildTools)
 rem   CF_GTEST_ARCHIVE local googletest zip (optional, avoids a download)
+rem   CF_FFMPEG_DIR    folder with ffmpeg.exe, copied to bin\ffmpeg (optional;
+rem                    needed for MP4/GIF export and its tests)
 rem   CF_TEMP          folder for compiler temp files (default build\tmp, so a
 rem                    full system drive does not break the build)
 rem ---------------------------------------------------------------------------
@@ -17,6 +19,8 @@ setlocal
 if "%CF_QT_DIR%"=="" set "CF_QT_DIR=D:\devtools\Qt\6.8.3\msvc2022_64"
 if "%CF_VS_DIR%"=="" set "CF_VS_DIR=D:\devtools\VSBuildTools"
 if "%CF_GTEST_ARCHIVE%"=="" if exist "D:\devtools\downloads\googletest\googletest-1.15.2.zip" set "CF_GTEST_ARCHIVE=D:\devtools\downloads\googletest\googletest-1.15.2.zip"
+
+if "%CF_FFMPEG_DIR%"=="" if exist "D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin\ffmpeg.exe" set "CF_FFMPEG_DIR=D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin"
 
 if "%CF_TEMP%"=="" set "CF_TEMP=%~dp0..\build\tmp"
 if not exist "%CF_TEMP%" mkdir "%CF_TEMP%"

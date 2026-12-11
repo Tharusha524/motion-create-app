@@ -21,6 +21,9 @@ class AssetManager;
 class ProjectDatabase;
 class ThumbnailCache;
 
+namespace audio {
+class AudioCache;
+}
 namespace character {
 class CharacterLibrary;
 }
@@ -33,6 +36,7 @@ struct ProjectMetadata {
     QString name;
     QString description;
     VideoSettings video;
+    FilmOrder film;
 
     friend bool operator==(const ProjectMetadata&, const ProjectMetadata&) = default;
 };
@@ -75,6 +79,10 @@ public:
     ProjectMetadata metadata() const;
     /// Changes all metadata as one undo step (used by the Properties dialog).
     Status setMetadata(const ProjectMetadata& metadata, const QString& undoText);
+    /// Film order for the Production Studio (one undo step).
+    void setFilm(const FilmOrder& film, const QString& undoText);
+    /// Ids of the scenes in the film, in order.
+    QStringList filmSceneIds() const;
 
     /// True when there are changes that have not been saved. Undoing back to
     /// the saved state makes the project clean again.
@@ -118,6 +126,8 @@ public:
     const AssetManager& assets() const { return *m_assets; }
     const ThumbnailCache& thumbnails() const { return *m_thumbnails; }
     AssetImageCache& assetImages() { return *m_assetImages; }
+    /// Decoded audio assets (Audio Studio, playback, export).
+    audio::AudioCache& sounds() { return *m_sounds; }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -144,6 +154,7 @@ private:
     std::unique_ptr<AssetManager> m_assets;
     std::unique_ptr<ThumbnailCache> m_thumbnails;
     std::unique_ptr<AssetImageCache> m_assetImages;
+    std::unique_ptr<audio::AudioCache> m_sounds;
     QUndoStack* m_undo = nullptr; // child QObject
     std::unique_ptr<character::CharacterLibrary> m_characters;
     std::unique_ptr<scene::SceneLibrary> m_scenes;

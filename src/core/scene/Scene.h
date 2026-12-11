@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/animation/Animation.h"
+#include "core/audio/SceneAudio.h"
 #include "core/character/Character.h"
 #include "core/util/Result.h"
 
@@ -16,8 +17,9 @@
 namespace cf::scene {
 
 inline const QString kSceneFormatId = QStringLiteral("cartoonforge-scene");
-/// 1 = Phase 3 (no animation), 2 = adds "animation" (Phase 4).
-inline constexpr int kSceneFormatVersion = 2;
+/// 1 = Phase 3 (no animation), 2 = adds "animation" (Phase 4),
+/// 3 = adds "audio" (Phase 5).
+inline constexpr int kSceneFormatVersion = 3;
 inline constexpr int kMaxSceneNameLength = 100;
 inline constexpr int kMaxObjectsPerScene = 2000;
 inline constexpr double kMinObjectScale = 0.01;
@@ -88,6 +90,7 @@ struct Scene {
     Camera camera;
     QList<SceneObject> objects; ///< Back to front
     anim::Animation animation;  ///< Timeline (empty = still scene)
+    audio::SceneAudio audio;    ///< Sound tracks (empty = silent)
     QDateTime createdUtc;
     QDateTime modifiedUtc;
     QJsonObject unknownFields;

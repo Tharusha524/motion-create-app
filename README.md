@@ -4,11 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 4 (Animation Engine) — version 0.4.0.**
-> Projects, the Character, Scene and Animation studios, the asset library,
-> settings, undo/redo, autosave and crash recovery work. The Story, Audio
-> and Production studios are planned for later phases and are shown as
-> information pages in the app.
+> **Status: Phase 5 (Audio & Production) — version 0.5.0.**
+> Projects, the Character, Scene, Animation, Audio and Production studios,
+> the asset library, settings, undo/redo, autosave and crash recovery work.
+> The Story Studio is planned for Phase 6 and is shown as an information
+> page in the app.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -45,7 +45,17 @@ NVIDIA GPU.
   - drag a hand or foot to bend an arm or leg (IK)
   - 12 motion presets (idle, walk, run, jump, sit, stand, fall, wave, dance,
     talk, cry, laugh) that write ordinary, editable keys
-  - real-time preview with loop and a quality setting
+  - real-time preview with loop and a quality setting, with the scene's sound
+- Audio Studio:
+  - sound tracks per scene: add sounds at the playhead, drag to move, drag
+    edges to trim, volume, fades, mute
+  - waveforms, playback, microphone recording onto a Voice track
+- Production Studio:
+  - film order (move scenes, leave scenes out), undoable
+  - export MP4 (H.264 + AAC), GIF, PNG sequence or WAV, for the whole film
+    or one scene, with presets (720p/1080p) or a custom size
+  - background export with progress, time left, Cancel, logs and history
+  - MP4/GIF use FFmpeg as a separate program (set its location in Settings)
 - Undo/redo (Ctrl+Z / Ctrl+Y) for character and scene edits and project properties
 - Dark and light themes, Beginner/Advanced interface level, memory monitor (Advanced)
 - Keyboard shortcuts (F1 lists them)

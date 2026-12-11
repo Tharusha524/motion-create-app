@@ -1,0 +1,274 @@
+﻿#include "core/assets/AssetManager.h"
+#include "core/audio/AudioBuffer.h"
+#include "core/character/CharacterLibrary.h"
+#include "core/project/Project.h"
+#include "core/project/ProjectManager.h"
+#include "core/render/Ffmpeg.h"
+#include "core/scene/SceneLibrary.h"
+#include "core/settings/AppSettings.h"
+#include "support/TestSupport.h"
+#include "ui/MainWindow.h"
+#include "ui/theme/ThemeManager.h"
+#include "ui/workspaces/ProductionStudioWorkspace.h"
+
+#include <QComboBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTest>
+#include <QUndoStack>
+
+#include <gtest/gtest.h>
+
+using namespace cf;
+using namespace cf::ui;
+using render::ExportFormat;
+
+namespace {
+
+struct ProductionFixture {
+    std::unique_ptr<QTemporaryDir> tmp = test::makeTempDir();
+    std::unique_ptr<AppSettings> settings =
+        AppSettings::createAt(QDir(tmp->path()).filePath(QStringLiteral("settings.ini")));
+    ThemeManager theme;
+    ProjectManager projects{*settings};
+    std::unique_ptr<MainWindow> window;
+    ProductionStudioWorkspace* studio = nullptr;
+    QStringList sceneIds;
+
+    explicit ProductionFixture(bool withProject = true)
+    {
+        theme.apply(settings->theme());
+        window = std::make_unique<MainWindow>(projects, *settings, theme);
+        window->resize(1440, 860);
+        studio = qobject_cast<ProductionStudioWorkspace*>(window->workspace(QStringLiteral("production")));
+        if (withProject) {
+            EXPECT_TRUE(projects
+                            .createProject(QDir(tmp->path()).filePath(QStringLiteral("projects")),
+                                           QStringLiteral("Film Test"), {640, 360, 24})
+                            .ok());
+            const QList<std::pair<QString, QColor>> scenes = {{QStringLiteral("Intro"), QColor(220, 40, 40)},
+                                                               {QStringLiteral("Middle"), QColor(40, 200, 40)},
+                                                               {QStringLiteral("End"), QColor(40, 40, 220)}};
+            for (const auto& [name, color] : scenes) {
+                scene::Scene s = scene::makeScene(name, QSizeF(640, 360));
+                s.background = color;
+                s.animation.durationFrames = 12; // half a second each
+                auto id = project().scenes().add(s);
+                EXPECT_TRUE(id.ok());
+                sceneIds << id.value();
+            }
+            project().undoStack()->clear();
+        }
+        window->showWorkspace(QStringLiteral("production"));
+        window->show();
+        QCoreApplication::processEvents();
+    }
+    ~ProductionFixture()
+    {
+        projects.closeProject();
+        window.reset();
+    }
+
+    Project& project() { return *projects.current(); }
+    /// Scenes in the order of the Scenes list (sorted by name).
+    QStringList libraryOrder()
+    {
+        QStringList ids;
+        for (const scene::Scene& s : project().scenes().scenes())
+            ids << s.id;
+        return ids;
+    }
+    template <typename T>
+    T* child(const QString& name)
+    {
+        T* w = studio->findChild<T*>(name);
+        EXPECT_NE(w, nullptr) << name.toStdString();
+        return w;
+    }
+    QString out(const QString& name) { return QDir(tmp->path()).filePath(QStringLiteral("out/") + name); }
+    render::ExportResult exportAndWait()
+    {
+        QSignalSpy done(studio, &ProductionStudioWorkspace::exportFinished);
+        EXPECT_TRUE(studio->startExport(false));
+        EXPECT_TRUE(studio->isExporting());
+        EXPECT_TRUE(done.wait(120000));
+        return studio->lastResult();
+    }
+    void screenshot(const QString& name)
+    {
+        const QString dir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+        if (dir.isEmpty())
+            return;
+        QDir().mkpath(dir);
+        QCoreApplication::processEvents();
+        window->grab().save(QDir(dir).filePath(name + QStringLiteral(".png")));
+    }
+};
+
+} // namespace
+
+TEST(ProductionStudio, ReplacesThePlaceholderAndNeedsAProject)
+{
+    ProductionFixture f(false);
+    ASSERT_NE(f.studio, nullptr);
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("production"));
+    EXPECT_TRUE(f.studio->filmSceneIds().isEmpty());
+}
+
+TEST(ProductionStudio, FilmOrderAndExclusionsAreUndoable)
+{
+    ProductionFixture f;
+    auto* list = f.child<QListWidget>(QStringLiteral("FilmList"));
+    ASSERT_EQ(list->count(), 3);
+    // By default the film follows the Scenes list: End, Intro, Middle.
+    const QStringList start = f.libraryOrder();
+    EXPECT_EQ(start, (QStringList{f.sceneIds[2], f.sceneIds[0], f.sceneIds[1]}));
+    EXPECT_EQ(f.studio->filmSceneIds(), start);
+    EXPECT_TRUE(f.child<QLabel>(QStringLiteral("FilmLength"))->text().contains(QStringLiteral("0:02")));
+
+    // Move "End" (first) to the last place with the button.
+    list->setCurrentRow(0);
+    f.child<QPushButton>(QStringLiteral("FilmDown"))->click();
+    f.child<QPushButton>(QStringLiteral("FilmDown"))->click();
+    EXPECT_EQ(f.studio->filmSceneIds(), f.sceneIds); // Intro, Middle, End
+    EXPECT_EQ(list->currentRow(), 2);
+    EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("FilmDown"))->isEnabled());
+
+    // Untick "Middle" (the checkbox in the list).
+    list->item(1)->setCheckState(Qt::Unchecked);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(f.studio->filmSceneIds(), (QStringList{f.sceneIds[0], f.sceneIds[2]}));
+    EXPECT_TRUE(f.project().isDirty());
+
+    f.project().undoStack()->undo();
+    EXPECT_EQ(f.studio->filmSceneIds(), f.sceneIds);
+    f.project().undoStack()->undo();
+    f.project().undoStack()->undo();
+    EXPECT_EQ(f.studio->filmSceneIds(), start);
+
+    // Once the film has its own order, a new scene joins the end of it
+    // (without one, the film simply follows the sorted Scenes list).
+    f.project().undoStack()->redo();
+    auto id = f.project().scenes().add(scene::makeScene(QStringLiteral("Bonus"), QSizeF(640, 360)));
+    ASSERT_TRUE(id.ok());
+    EXPECT_EQ(f.studio->filmSceneIds().last(), id.value());
+    EXPECT_EQ(list->count(), 4);
+}
+
+TEST(ProductionStudio, ExportsTheFilmAsWav)
+{
+    ProductionFixture f;
+    // Give the middle scene a sound.
+    const QString wav = QDir(f.tmp->path()).filePath(QStringLiteral("beep.wav"));
+    audio::AudioBuffer beep;
+    beep.samples.assign(size_t(audio::kSampleRate / 4) * audio::kChannels, 0.4f);
+    ASSERT_TRUE(audio::writeWavFile(wav, beep).ok());
+    auto imported = f.project().assets().importFile(wav);
+    ASSERT_TRUE(imported.ok()) << imported.error().toStdString();
+    scene::Scene middle = *f.project().scenes().find(f.sceneIds[1]);
+    audio::AudioTrack t = audio::makeTrack(QStringLiteral("Sound"));
+    t.clips << audio::makeClip(imported.value().record.id, QStringLiteral("Beep"), 250, 0);
+    middle.audio.tracks << t;
+    ASSERT_TRUE(f.project().scenes().update(middle, QStringLiteral("Add sound")).ok());
+
+    FilmOrder film;
+    film.order = f.sceneIds; // Intro, Middle, End
+    f.project().setFilm(film, QStringLiteral("Order"));
+    f.studio->setFormat(ExportFormat::Wav);
+    f.studio->setOutputPath(f.out(QStringLiteral("film.wav")));
+    const render::ExportResult r = f.exportAndWait();
+    ASSERT_TRUE(r.status.ok()) << r.status.error().toStdString();
+    auto decoded = audio::decodeAudioFile(f.out(QStringLiteral("film.wav")));
+    ASSERT_TRUE(decoded.ok());
+    EXPECT_EQ(decoded.value().durationMs(), 1500);
+    const auto& s = decoded.value().samples;
+    EXPECT_NEAR(s[size_t(audio::kSampleRate / 4) * 2], 0.0, 1e-3);                     // intro: silent
+    EXPECT_NEAR(s[size_t(audio::kSampleRate / 2 + audio::kSampleRate / 8) * 2], 0.4, 1e-3); // middle: beep
+    EXPECT_TRUE(QFileInfo::exists(r.logPath));
+    EXPECT_TRUE(r.logPath.startsWith(f.project().rootPath()));
+
+    auto* history = f.child<QListWidget>(QStringLiteral("ExportHistory"));
+    ASSERT_EQ(history->count(), 1);
+    EXPECT_TRUE(history->item(0)->text().contains(QStringLiteral("film.wav")));
+    EXPECT_FALSE(f.studio->isExporting());
+    EXPECT_TRUE(f.child<QPushButton>(QStringLiteral("ExportButton"))->isEnabled());
+}
+
+TEST(ProductionStudio, PngSequenceOfOneSceneAndCancel)
+{
+    ProductionFixture f;
+    f.studio->setExportWholeFilm(false, f.sceneIds[2]);
+    f.studio->setFormat(ExportFormat::PngSequence);
+    f.studio->setCustomSize(QSize(64, 36), 12);
+    f.studio->setOutputPath(f.out(QStringLiteral("end")));
+    EXPECT_TRUE(f.child<QLabel>(QStringLiteral("ExportSummary"))->text().contains(QStringLiteral("6 frames")));
+    const render::ExportResult r = f.exportAndWait();
+    ASSERT_TRUE(r.status.ok()) << r.status.error().toStdString();
+    const QStringList files = QDir(f.out(QStringLiteral("end"))).entryList({QStringLiteral("*.png")});
+    ASSERT_EQ(files.size(), 6);
+    EXPECT_EQ(QColor(QImage(QDir(f.out(QStringLiteral("end"))).filePath(files.first())).pixel(32, 18)),
+              QColor(40, 40, 220));
+
+    // A long export can be cancelled from the Cancel button.
+    scene::Scene longScene = *f.project().scenes().find(f.sceneIds[0]);
+    longScene.animation.durationFrames = 5000;
+    ASSERT_TRUE(f.project().scenes().update(longScene, QStringLiteral("Longer")).ok());
+    f.studio->setExportWholeFilm(false, f.sceneIds[0]);
+    f.studio->setCustomSize(QSize(1280, 720), 60);
+    f.studio->setOutputPath(f.out(QStringLiteral("long")));
+    QSignalSpy done(f.studio, &ProductionStudioWorkspace::exportFinished);
+    ASSERT_TRUE(f.studio->startExport(false));
+    QTest::qWait(300);
+    f.child<QPushButton>(QStringLiteral("CancelExport"))->click();
+    ASSERT_TRUE(done.wait(30000));
+    EXPECT_TRUE(f.studio->lastResult().cancelled);
+    EXPECT_FALSE(QFileInfo::exists(f.out(QStringLiteral("long"))));
+    EXPECT_FALSE(QFileInfo::exists(f.out(QStringLiteral("long.part"))));
+}
+
+TEST(ProductionStudio, ExportsMp4WhileTheProjectCanStillBeEdited)
+{
+    if (ffmpeg::find().isEmpty())
+        GTEST_SKIP() << "ffmpeg.exe not found (set CF_FFMPEG_DIR when building)";
+    ProductionFixture f;
+    f.studio->setFormat(ExportFormat::Mp4);
+    f.studio->setPreset(QStringLiteral("project"));
+    EXPECT_EQ(f.studio->exportSettings().size, QSize(640, 360));
+    f.studio->setOutputPath(f.out(QStringLiteral("film.mp4")));
+    QSignalSpy done(f.studio, &ProductionStudioWorkspace::exportFinished);
+    ASSERT_TRUE(f.studio->startExport(false));
+    // Editing during the export does not disturb it (it works on a copy).
+    scene::Scene intro = *f.project().scenes().find(f.sceneIds[0]);
+    intro.background = Qt::yellow;
+    ASSERT_TRUE(f.project().scenes().update(intro, QStringLiteral("Recolour")).ok());
+    ASSERT_TRUE(done.wait(120000));
+    const render::ExportResult r = f.studio->lastResult();
+    ASSERT_TRUE(r.status.ok()) << r.status.error().toStdString();
+    EXPECT_GT(QFileInfo(f.out(QStringLiteral("film.mp4"))).size(), 1000);
+    f.screenshot(QStringLiteral("phase5-production-studio"));
+
+    // The suggested name for the next export is free again.
+    const QString next = f.studio->exportSettings().outputPath;
+    EXPECT_FALSE(QFileInfo::exists(QDir::fromNativeSeparators(next)));
+}
+
+TEST(ProductionStudio, RefusesBadSettingsWithoutStarting)
+{
+    ProductionFixture f;
+    f.studio->setFormat(ExportFormat::PngSequence);
+    QDir().mkpath(f.out(QStringLiteral("full")));
+    test::writeFile(f.out(QStringLiteral("full")), QStringLiteral("x.txt"), "x");
+    f.studio->setOutputPath(f.out(QStringLiteral("full")));
+    // A modal warning would block the test: check validation directly.
+    EXPECT_FALSE(render::validateExportSettings(f.studio->exportSettings()).ok());
+    // Unticking every scene leaves nothing to export.
+    for (const QString& id : f.sceneIds)
+        f.studio->setSceneIncluded(id, false);
+    EXPECT_TRUE(f.studio->filmSceneIds().isEmpty());
+    EXPECT_TRUE(f.child<QLabel>(QStringLiteral("ExportSummary"))->text().contains(QStringLiteral("Nothing")));
+}
