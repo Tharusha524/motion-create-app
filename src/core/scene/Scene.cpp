@@ -231,6 +231,8 @@ QJsonObject Scene::toJson() const
     for (const SceneObject& obj : objects)
         array.append(objectToJson(obj));
     o[QStringLiteral("objects")] = array;
+    if (!animation.isEmpty() || animation.durationFrames != anim::kDefaultDurationFrames)
+        o[QStringLiteral("animation")] = animation.toJson();
     return o;
 }
 
@@ -267,12 +269,18 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
             return obj.status();
         s.objects << obj.value();
     }
+    if (json.contains(QStringLiteral("animation"))) {
+        auto animation = anim::Animation::fromJson(json.value(QStringLiteral("animation")).toObject());
+        if (!animation.ok())
+            return animation.status();
+        s.animation = animation.value();
+    }
 
     static const QStringList known = {QStringLiteral("format"),     QStringLiteral("formatVersion"),
                                       QStringLiteral("id"),         QStringLiteral("name"),
                                       QStringLiteral("background"), QStringLiteral("camera"),
                                       QStringLiteral("createdUtc"), QStringLiteral("modifiedUtc"),
-                                      QStringLiteral("objects")};
+                                      QStringLiteral("objects"),    QStringLiteral("animation")};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             s.unknownFields.insert(it.key(), it.value());
@@ -380,6 +388,9 @@ Status validateScene(const Scene& s)
         return Status::failure(QStringLiteral("A scene can hold at most %1 objects.").arg(kMaxObjectsPerScene));
     if (std::abs(s.camera.center.x()) > kMaxCoordinate || std::abs(s.camera.center.y()) > kMaxCoordinate)
         return Status::failure(QStringLiteral("The camera position is out of range."));
+
+    if (auto st = anim::validateAnimation(s.animation); !st.ok())
+        return st;
 
     QSet<QString> ids;
     ids.reserve(s.objects.size());

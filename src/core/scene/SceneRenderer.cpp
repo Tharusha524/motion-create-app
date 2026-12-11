@@ -1,5 +1,7 @@
 #include "core/scene/SceneRenderer.h"
 
+#include "core/scene/CharacterSpriteCache.h"
+
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
@@ -141,7 +143,10 @@ void paintObject(QPainter& p, const SceneObject& o, const SceneContext& ctx)
         }
         const character::Expression e =
             o.expressionId.isEmpty() ? c->defaultExpression() : c->expression(o.expressionId);
-        character::paintCharacter(p, *c, e, o.pose, ctx.images);
+        if (ctx.sprites)
+            ctx.sprites->paint(p, *c, e, o.pose, ctx.images);
+        else
+            character::paintCharacter(p, *c, e, o.pose, ctx.images);
         break;
     }
     case SceneObjectKind::Image: {

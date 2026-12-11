@@ -96,6 +96,9 @@ struct Pose {
     double rightHip = 0.0;
     double rightKnee = 0.0;
     QPointF bodyOffset;
+    /// Talking / lip-sync helper: above 0.5 the mouth is drawn open,
+    /// whatever the expression says.
+    double mouthOpen = 0.0;
 
     friend bool operator==(const Pose&, const Pose&) = default;
 };

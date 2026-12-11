@@ -1,24 +1,23 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.3.0_
+_Last updated: 2026-12-11 — version 0.4.0_
 
-## Current phase: Phase 3 — Scene Studio ✅ complete
+## Current phase: Phase 4 — Animation Engine ✅ complete
 
 | Item | Status | Notes |
 |---|---|---|
-| Scene model and format | ✅ Done | `scenes/<id>.json`, scene format 1; objects = characters, images, shapes; unknown fields kept (TD-014) |
-| Shared document storage | ✅ Done | `DocumentFileStore` + generic undo commands now used by characters **and** scenes |
-| Undo, save, autosave, recovery, Save As | ✅ Done | Scenes are on the project undo stack and in all four, like characters |
-| 2D canvas | ✅ Done | Custom `QPainter` widget (TD-015): zoom (wheel, buttons, Fit Camera), pan (Space/middle button); select, move, scale and rotate handles; Shift constrains/snaps; arrow-key nudge; one undo step per drag |
-| Layers | ✅ Done | Order (forward/back), show/hide, lock, duplicate, delete; front at top of the list |
-| Object properties | ✅ Done | Name, position, rotation, scale, opacity, mirror; character expression; image/shape size; shape type, colour, vertical gradient |
-| Align | ✅ Done | Centre horizontally/vertically in the camera; Fill camera (images keep their aspect ratio) |
-| Add palette | ✅ Done | Characters, Images (PNG/JPEG/SVG…), Shapes; drag onto the canvas or double-click |
-| Camera | ✅ Done | Frame of the project video size; drag its edge on the canvas or set centre/zoom; outside area dimmed; `renderCameraFrame()` gives the exact video frame (for Phase 5) |
-| Templates | ✅ Done | Blank, Sunny park, Night, Room, Beach — shapes only, drawn in code, fully editable (background shapes start locked) |
-| Missing items | ✅ Done | Deleted characters/images show a red placeholder and a warning; deleting a character or asset used in scenes warns first |
-| Background asset import (old KI-001) | ✅ Done | Worker thread copies + hashes in one pass into a staging folder; database work stays on the main thread; progress bar and Cancel (TD-016) |
-| Tests | ✅ 167/167 passing | See TEST_REPORT. Known limit: busy scenes redraw slowly (KI-020) |
+| Animation model | ✅ Done | `anim::Animation`: duration + tracks of keyframes per object value or camera value; integer frames at the project fps; limits validated |
+| Storage | ✅ Done | Inside each scene file (scene format 2, TD-017); format 1 files still open. On the same undo stack and in save, autosave, recovery and Save As as scenes |
+| Interpolation | ✅ Done | Step, linear, ease-in, ease-out, ease-in-out (default), Bézier with a curve editor; expression keys always step |
+| Editing rule | ✅ Done | Keyed value → key at the playhead; unkeyed value → new track with Auto-key (earlier frames keep the old value), otherwise the base value changes. One undo step per edit, drags and spin-box steps merge |
+| Timeline | ✅ Done | Custom widget: ruler scrubbing, object and track rows, click/Ctrl/box select, drag keys (snap to playhead), copy/paste at the playhead, delete, curve type menu, zoom/scroll, keyboard control, Space play/pause |
+| Bones and IK | ✅ Done | Character joints (head, shoulders, elbows, hips, knees, body offset, mouth) are animatable; with **Bones** on, dragging a hand or foot solves two-bone IK, keeping the bend closest to the current pose |
+| Camera animation | ✅ Done | Camera centre and zoom keyed the same way (target `camera`) |
+| Presets | ✅ Done | 12: idle, walk, run, jump, sit, stand, fall, wave, dance, talk, cry, laugh. They write ordinary keys relative to the pose at the playhead, so they chain and stay editable; sit keeps the feet on the ground |
+| Playback | ✅ Done | Real-time (frame follows the clock; slow frames are skipped and counted), loop, Full/Half/Quarter preview quality |
+| Drawing speed (old KI-020) | ✅ Done | Character sprite cache (TD-018): 20 characters 54 ms → 6.7 ms per frame, 12 MB |
+| Scene Studio | ✅ Updated | Shows and edits frame 0 of animated scenes; camera edits go through the same rule |
+| Tests | ✅ 204/204 | Core 164, UI 40. One timing test is flaky when the whole suite runs (KI-027). See TEST_REPORT |
 
 ## Workspaces
 
@@ -27,21 +26,20 @@ _Last updated: 2026-12-11 — version 0.3.0_
 | Dashboard | Working |
 | Character Studio | Working |
 | Scene Studio | Working |
+| Animation Studio | Working |
 | Asset Library | Working (foundation) |
 | Settings | Working |
-| Animation Studio | Planned — Phase 4 |
 | Audio Studio / Production Studio | Planned — Phase 5 |
 | Story Studio | Planned — Phase 6 |
 
-## Next: Phase 4 — Animation Engine
+## Next: Phase 5 — Audio & Production
 
 Planned first steps:
 
-1. Timeline document per scene (frames at the project fps) on the same undo
-   stack, in autosave and Save As.
-2. Tracks and keyframes for object position, rotation, scale, opacity and
-   the camera; linear and ease interpolation first, then Bézier.
-3. Character bones: animate the existing `Pose` joints; simple IK for arms
-   and legs.
-4. Presets (idle, walk, wave, talk, …) as keyframe generators.
-5. Preview playback in the Scene Studio canvas with a quality setting.
+1. Video export of a scene: render each frame with `renderCameraFrame()` at
+   full quality in a background job, with progress, estimate and cancel.
+2. FFmpeg (LGPL build, TD-008) for MP4 via `h264_mf` / `h264_qsv`; also PNG
+   sequence and GIF.
+3. Audio tracks per scene (miniaudio): import, trim, fades, volume, synced
+   to the timeline; WAV export and muxing into the video.
+4. Microphone recording.

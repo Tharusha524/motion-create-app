@@ -24,14 +24,14 @@
             ┌──────────────────────────────────────────────┐
   cf_ui     │ MainWindow, Workspaces, Dialogs, Theme       │  Qt Widgets
             └──────────────────────────────────────────────┘
-            ┌──────────────┬───────────────┬───────────────┐
-  planned   │ cf_animation │ cf_render     │ cf_story      │  Phases 2–6
-            │ (timeline,   │ (scene render,│ (rule-based   │
-            │  rigs)       │  FFmpeg out)  │  parser)      │
-            └──────────────┴───────────────┴───────────────┘
+            ┌───────────────┬───────────────┐
+  planned   │ cf_render     │ cf_story      │  Phases 5–6
+            │ (FFmpeg out,  │ (rule-based   │
+            │  audio)       │  parser)      │
+            └───────────────┴───────────────┘
             ┌──────────────────────────────────────────────┐
   cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
-            │ settings/ system/ util/                      │
+            │ animation/ settings/ system/ util/           │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   plugins   │ AI plugin interfaces (Phase 7), loaded only  │  optional
@@ -51,7 +51,8 @@ include any `QtWidgets` header.
 | `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache`, `AssetImageCache` (decoded images for drawing, LRU, ≤ 256 MB) |
 | `character/` | Character model, drawing and library | `Character`, `CharacterDesign`, `Expression`, `Pose`, `CharacterLibrary` (undoable edits, save, snapshot, `.cfchar`), `paintCharacter()` / `renderCharacter()` |
 | `document/` | Shared storage for "one JSON file per document" libraries | `DocumentFileStore` (read all, save only changed files, delete removed ones, never touch unreadable files), `document::Add/Remove/UpdateCommand<Library, Doc>` |
-| `scene/` | Scene model, drawing, library and templates | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()`, `makeSceneFromTemplate()` |
+| `scene/` | Scene model, drawing, library, templates and scene animation | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()`, `makeSceneFromTemplate()`; `sceneAtFrame()`, `applyObjectEdit()` / `applyCameraEdit()` (TD-017), `applyAnimationPreset()`, `CharacterSpriteCache` (TD-018) |
+| `animation/` | Timeline data, independent of scenes | `anim::Animation`, `Track`, `Keyframe`, `Interpolation`, `Property`, `ease()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -134,7 +135,8 @@ the canvas previews locally and pushes one command on mouse release.
 | Dashboard | `DashboardWorkspace` | Working |
 | Character Studio | `CharacterStudioWorkspace` (+ `CharacterCanvas`, `CharacterEditorPanel`, `ColorSwatchRow`, `ExpressionEditorDialog`, `AssetPickerDialog`) | Working. The editor panel never edits directly: it emits `editRequested(after, undoText, mergeKey)` and the workspace applies it through the library, then refreshes from the library's signals, so Undo/Redo and the UI cannot get out of step. |
 | Scene Studio | `SceneStudioWorkspace` (+ `SceneCanvas`) | Working. The canvas never edits the project: it emits `objectEdited` / `cameraEdited` / `itemDropped`, and the workspace applies them through `SceneLibrary`, then refreshes from the library's signals. |
-| Animation / Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
+| Animation Studio | `AnimationStudioWorkspace` (+ `SceneCanvas`, `TimelineWidget`, `CurveEditor`) | Working. Shows `sceneAtFrame()` of the current scene at the playhead; every edit goes through `applyObjectEdit()` / `applyCameraEdit()` and `SceneLibrary::update()`. The timeline only reports requests (move, delete, paste…); the workspace applies them. |
+| Story / Audio / Production Studio | `PlannedWorkspace` | Information page only. It has no controls by design, so nothing pretends to work. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
 | Settings | `SettingsWorkspace` | Working |
 

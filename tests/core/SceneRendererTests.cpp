@@ -179,3 +179,27 @@ TEST(SceneRenderer, BusySceneFrameTime)
     std::cout << "[ perf ] busy scene (" << s.objects.size() << " objects) 1280x720 frame: " << ms << " ms\n";
     EXPECT_LT(ms, 250);
 }
+
+TEST(SceneRenderer, FrameCostBreakdown)
+{
+    Ctx c;
+    auto timeIt = [&](const Scene& s) {
+        renderCameraFrame(s, c.context, QSize(1280, 720));
+        QElapsedTimer t;
+        t.start();
+        for (int i = 0; i < 10; ++i)
+            renderCameraFrame(s, c.context, QSize(1280, 720));
+        return double(t.nsecsElapsed()) / 1e7;
+    };
+    const Scene park = makeSceneFromTemplate(QStringLiteral("park"), QStringLiteral("P"), kVideo);
+    Scene chars = makeScene(QStringLiteral("C"), kVideo);
+    for (int i = 0; i < 20; ++i)
+        chars.objects << makeCharacterObject(c.bo, QPointF(60 + i * 60, 650), kVideo.height());
+    Scene dots = makeScene(QStringLiteral("D"), kVideo);
+    for (int i = 0; i < 100; ++i)
+        dots.objects << makeShapeObject(ShapeType::Ellipse, QStringLiteral("Dot"),
+                                        QRectF((i % 20) * 64, (i / 20) * 40, 30, 30), QColor(255, 0, 0, 120));
+    std::cout << "[ perf ] park " << timeIt(park) << " ms, 20 characters " << timeIt(chars) << " ms, 100 dots "
+              << timeIt(dots) << " ms, empty " << timeIt(makeScene(QStringLiteral("E"), kVideo)) << " ms\n";
+    SUCCEED();
+}

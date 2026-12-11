@@ -1,0 +1,247 @@
+#include "core/scene/SceneAnimation.h"
+
+#include <cmath>
+
+namespace cf::scene {
+
+using anim::Property;
+
+namespace {
+
+bool differs(double a, double b) { return std::abs(a - b) > 1e-9; }
+
+anim::Keyframe makeKey(int frame, double value, const QString& text, Property property,
+                       const anim::Keyframe* existing)
+{
+    anim::Keyframe k = existing ? *existing : anim::Keyframe{};
+    k.frame = frame;
+    k.value = value;
+    k.text = text;
+    if (anim::isTextProperty(property))
+        k.interpolation = anim::Interpolation::Step;
+    return k;
+}
+
+/// Shared logic of applyObjectEdit / applyCameraEdit for one value.
+/// Returns true if the base value should be changed instead.
+bool keyValue(anim::Animation& animation, const QString& target, Property property, int frame, double oldValue,
+              double newValue, const QString& oldText, const QString& newText, bool autoKey)
+{
+    if (anim::Track* t = animation.track(target, property)) {
+        t->setKey(makeKey(frame, newValue, newText, property, t->keyAt(frame)));
+        return false;
+    }
+    if (!autoKey)
+        return true;
+    anim::Track& t = animation.ensureTrack(target, property);
+    if (frame != 0)
+        t.setKey(makeKey(0, oldValue, oldText, property, nullptr));
+    t.setKey(makeKey(frame, newValue, newText, property, nullptr));
+    return false;
+}
+
+} // namespace
+
+double propertyValue(const SceneObject& o, Property p)
+{
+    const character::Pose& pose = o.pose;
+    switch (p) {
+    case Property::PositionX: return o.position.x();
+    case Property::PositionY: return o.position.y();
+    case Property::Rotation: return o.rotation;
+    case Property::Scale: return o.scale;
+    case Property::Opacity: return o.opacity;
+    case Property::HeadTilt: return pose.headTilt;
+    case Property::LeftShoulder: return pose.leftShoulder;
+    case Property::LeftElbow: return pose.leftElbow;
+    case Property::RightShoulder: return pose.rightShoulder;
+    case Property::RightElbow: return pose.rightElbow;
+    case Property::LeftHip: return pose.leftHip;
+    case Property::LeftKnee: return pose.leftKnee;
+    case Property::RightHip: return pose.rightHip;
+    case Property::RightKnee: return pose.rightKnee;
+    case Property::BodyX: return pose.bodyOffset.x();
+    case Property::BodyY: return pose.bodyOffset.y();
+    case Property::MouthOpen: return pose.mouthOpen;
+    case Property::Expression:
+    case Property::CameraX:
+    case Property::CameraY:
+    case Property::CameraZoom: return 0.0;
+    }
+    return 0.0;
+}
+
+void setPropertyValue(SceneObject& o, Property p, double v)
+{
+    if (anim::isPoseProperty(p) && o.kind != SceneObjectKind::Character)
+        return;
+    character::Pose& pose = o.pose;
+    switch (p) {
+    case Property::PositionX: o.position.setX(std::clamp(v, -kMaxCoordinate, kMaxCoordinate)); break;
+    case Property::PositionY: o.position.setY(std::clamp(v, -kMaxCoordinate, kMaxCoordinate)); break;
+    case Property::Rotation: o.rotation = v; break;
+    case Property::Scale: o.scale = std::clamp(v, kMinObjectScale, kMaxObjectScale); break;
+    case Property::Opacity: o.opacity = std::clamp(v, 0.0, 1.0); break;
+    case Property::HeadTilt: pose.headTilt = v; break;
+    case Property::LeftShoulder: pose.leftShoulder = v; break;
+    case Property::LeftElbow: pose.leftElbow = v; break;
+    case Property::RightShoulder: pose.rightShoulder = v; break;
+    case Property::RightElbow: pose.rightElbow = v; break;
+    case Property::LeftHip: pose.leftHip = v; break;
+    case Property::LeftKnee: pose.leftKnee = v; break;
+    case Property::RightHip: pose.rightHip = v; break;
+    case Property::RightKnee: pose.rightKnee = v; break;
+    case Property::BodyX: pose.bodyOffset.setX(v); break;
+    case Property::BodyY: pose.bodyOffset.setY(v); break;
+    case Property::MouthOpen: pose.mouthOpen = v; break;
+    case Property::Expression:
+    case Property::CameraX:
+    case Property::CameraY:
+    case Property::CameraZoom: break;
+    }
+}
+
+double cameraValue(const Camera& c, Property p)
+{
+    switch (p) {
+    case Property::CameraX: return c.center.x();
+    case Property::CameraY: return c.center.y();
+    case Property::CameraZoom: return c.zoom;
+    default: return 0.0;
+    }
+}
+
+void setCameraValue(Camera& c, Property p, double v)
+{
+    switch (p) {
+    case Property::CameraX: c.center.setX(std::clamp(v, -kMaxCoordinate, kMaxCoordinate)); break;
+    case Property::CameraY: c.center.setY(std::clamp(v, -kMaxCoordinate, kMaxCoordinate)); break;
+    case Property::CameraZoom: c.zoom = std::clamp(v, kMinCameraZoom, kMaxCameraZoom); break;
+    default: break;
+    }
+}
+
+QList<Property> animatableProperties(const SceneObject& o)
+{
+    QList<Property> out;
+    for (Property p : anim::allProperties()) {
+        if (anim::isCameraProperty(p))
+            continue;
+        if ((anim::isPoseProperty(p) || p == Property::Expression) && o.kind != SceneObjectKind::Character)
+            continue;
+        out << p;
+    }
+    return out;
+}
+
+Scene sceneAtFrame(const Scene& scene, double frame)
+{
+    if (scene.animation.isEmpty())
+        return scene;
+    Scene s = scene;
+    for (const anim::Track& t : scene.animation.tracks) {
+        if (t.keys.isEmpty())
+            continue;
+        if (t.targetId == anim::kCameraTarget) {
+            setCameraValue(s.camera, t.property, t.valueAt(frame));
+            continue;
+        }
+        SceneObject* o = s.object(t.targetId);
+        if (!o)
+            continue;
+        if (t.property == Property::Expression)
+            o->expressionId = t.textAt(frame);
+        else
+            setPropertyValue(*o, t.property, t.valueAt(frame));
+    }
+    return s;
+}
+
+Scene applyObjectEdit(const Scene& base, const SceneObject& edited, int frame, bool autoKey)
+{
+    Scene out = base;
+    const int index = out.indexOf(edited.id);
+    if (index < 0)
+        return out;
+    const Scene evaluated = sceneAtFrame(base, frame);
+    const SceneObject& before = *evaluated.object(edited.id);
+
+    // Non-animatable fields: copy over, keeping the base values of everything
+    // that can be animated.
+    SceneObject merged = edited;
+    for (Property p : animatableProperties(edited)) {
+        if (p != Property::Expression)
+            setPropertyValue(merged, p, propertyValue(out.objects[index], p));
+    }
+    merged.expressionId = out.objects[index].expressionId;
+    if (edited.kind != SceneObjectKind::Character)
+        merged.pose = out.objects[index].pose;
+    out.objects[index] = merged;
+
+    for (Property p : animatableProperties(edited)) {
+        if (p == Property::Expression) {
+            if (before.expressionId == edited.expressionId)
+                continue;
+            if (keyValue(out.animation, edited.id, p, frame, 0, 0, before.expressionId, edited.expressionId, autoKey))
+                out.objects[index].expressionId = edited.expressionId;
+            continue;
+        }
+        const double oldValue = propertyValue(before, p);
+        const double newValue = propertyValue(edited, p);
+        if (!differs(oldValue, newValue))
+            continue;
+        if (keyValue(out.animation, edited.id, p, frame, oldValue, newValue, {}, {}, autoKey))
+            setPropertyValue(out.objects[index], p, newValue);
+    }
+    return out;
+}
+
+Scene applyCameraEdit(const Scene& base, const Camera& edited, int frame, bool autoKey)
+{
+    Scene out = base;
+    const Camera before = sceneAtFrame(base, frame).camera;
+    for (Property p : {Property::CameraX, Property::CameraY, Property::CameraZoom}) {
+        const double oldValue = cameraValue(before, p);
+        const double newValue = cameraValue(edited, p);
+        if (!differs(oldValue, newValue))
+            continue;
+        if (keyValue(out.animation, anim::kCameraTarget, p, frame, oldValue, newValue, {}, {}, autoKey))
+            setCameraValue(out.camera, p, newValue);
+    }
+    return out;
+}
+
+Scene removeObjectAndTracks(const Scene& scene, const QString& objectId)
+{
+    Scene out = scene;
+    const int i = out.indexOf(objectId);
+    if (i >= 0)
+        out.objects.removeAt(i);
+    out.animation.removeTracksFor(objectId);
+    return out;
+}
+
+Scene insertDuplicate(const Scene& scene, const QString& originalId, const SceneObject& copy)
+{
+    Scene out = scene;
+    const int i = out.indexOf(originalId);
+    out.objects.insert(i < 0 ? out.objects.size() : i + 1, copy);
+    QList<anim::Track> copies;
+    for (const anim::Track& t : scene.animation.tracks) {
+        if (t.targetId != originalId)
+            continue;
+        anim::Track c = t;
+        c.targetId = copy.id;
+        if (t.property == Property::PositionX || t.property == Property::PositionY) {
+            const SceneObject* original = scene.object(originalId);
+            const double shift = original ? propertyValue(copy, t.property) - propertyValue(*original, t.property) : 0;
+            for (anim::Keyframe& k : c.keys)
+                k.value += shift;
+        }
+        copies << c;
+    }
+    out.animation.tracks << copies;
+    return out;
+}
+
+} // namespace cf::scene

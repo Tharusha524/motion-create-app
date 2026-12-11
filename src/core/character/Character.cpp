@@ -368,6 +368,7 @@ const PoseField kPoseFields[] = {
     {"headTilt", &Pose::headTilt},       {"leftShoulder", &Pose::leftShoulder}, {"leftElbow", &Pose::leftElbow},
     {"rightShoulder", &Pose::rightShoulder}, {"rightElbow", &Pose::rightElbow}, {"leftHip", &Pose::leftHip},
     {"leftKnee", &Pose::leftKnee},       {"rightHip", &Pose::rightHip},         {"rightKnee", &Pose::rightKnee},
+    {"mouthOpen", &Pose::mouthOpen},
 };
 } // namespace
 

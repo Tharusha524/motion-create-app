@@ -4,11 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 3 (Scene Studio) — version 0.3.0.**
-> Projects, the Character Studio, the Scene Studio, the asset library,
-> settings, undo/redo, autosave and crash recovery work. The Animation,
-> Story, Audio and Production studios are planned for later phases and are
-> shown as information pages in the app.
+> **Status: Phase 4 (Animation Engine) — version 0.4.0.**
+> Projects, the Character, Scene and Animation studios, the asset library,
+> settings, undo/redo, autosave and crash recovery work. The Story, Audio
+> and Production studios are planned for later phases and are shown as
+> information pages in the app.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -37,6 +37,15 @@ NVIDIA GPU.
   - drag from the Characters / Images / Shapes palette, or double-click
   - camera frame of the video size: drag it, or set centre and zoom
   - templates drawn in code: sunny park, night, room, beach
+- Animation Studio:
+  - frame-based timeline per scene: keyframes for position, rotation, scale,
+    opacity, character joints, mouth, expression and the camera
+  - Auto-key, Set Key, move/copy/paste/delete keys, jump between keys
+  - step, linear, ease and Bézier curves, with a curve editor
+  - drag a hand or foot to bend an arm or leg (IK)
+  - 12 motion presets (idle, walk, run, jump, sit, stand, fall, wave, dance,
+    talk, cry, laugh) that write ordinary, editable keys
+  - real-time preview with loop and a quality setting
 - Undo/redo (Ctrl+Z / Ctrl+Y) for character and scene edits and project properties
 - Dark and light themes, Beginner/Advanced interface level, memory monitor (Advanced)
 - Keyboard shortcuts (F1 lists them)

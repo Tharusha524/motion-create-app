@@ -53,8 +53,7 @@ Rules:
   new format on the next save.
 - `id` is a UUID, kept for the life of the project; "Save As" makes a new one.
 - `video.width`/`height`: 16–8192, even numbers (required by H.264);
-  `fps`: 1–120. The animation engine will count time in whole frames at
-  this rate.
+  `fps`: 1–120. Animation time is counted in whole frames at this rate.
 - **Unknown top-level fields are preserved** when saving, so data added by a
   newer build is not dropped by an older one.
 - Written atomically (temporary file + rename).
@@ -145,12 +144,12 @@ against its SHA-256 before anything changes, added to the Asset Library
 (duplicates reused), and the character gets a new id and, if needed, a
 unique name.
 
-## scenes/<id>.json (scene format 1)
+## scenes/<id>.json (scene format 2)
 
 ```jsonc
 {
   "format": "cartoonforge-scene",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "id": "3b0c…",                     // UUID, also the file name
   "name": "Park walk",               // 1–100 characters
   "background": "#eef3fa",
@@ -168,7 +167,19 @@ unique name.
     { "id": "…", "name": "Sky", "kind": "shape", "shape": "rectangle",
       "fill": "#ff7ec8f8", "fill2": "#ffd6f0ff",   // ARGB; fill2 = optional bottom colour of a vertical gradient
       "position": [640, 220], "size": [1536, 648], … }
-  ]
+  ],
+  "animation": {                     // optional (format 2); absent = no animation
+    "duration": 120,                 // frames at the project fps, 1–100000
+    "tracks": [
+      { "target": "<object id>", "property": "x",
+        "keys": [ { "f": 0, "v": 480 },                       // default curve: ease-in-out
+                  { "f": 24, "v": 900, "i": "linear" },
+                  { "f": 48, "v": 700, "i": "bezier", "b": [0.25, 0.1, 0.25, 1.0] } ] },
+      { "target": "<object id>", "property": "expression",
+        "keys": [ { "f": 0, "t": "happy" }, { "f": 30, "t": "sad" } ] },
+      { "target": "camera", "property": "cameraZoom", "keys": [ … ] }
+    ]
+  }
 }
 ```
 
@@ -190,6 +201,21 @@ Rules:
   red placeholder, so restoring the item brings it back.
 - Unknown fields (scene and object level) are preserved. A newer
   `formatVersion` is refused for that file only.
+- **Animation.** The object fields above are the *base* values. A track
+  overrides one value over time: before its first key the first value
+  holds, after its last key the last value holds. Format 1 files (no
+  `animation`) open unchanged.
+  - Properties: `x`, `y`, `rotation`, `scale`, `opacity` (any object);
+    `headTilt`, `leftShoulder`, `leftElbow`, `rightShoulder`, `rightElbow`,
+    `leftHip`, `leftKnee`, `rightHip`, `rightKnee`, `bodyX`, `bodyY`,
+    `mouthOpen`, `expression` (characters); `cameraX`, `cameraY`,
+    `cameraZoom` (target `camera`).
+  - A key's `i` is the curve to the next key: `step`, `linear`, `ease-in`,
+    `ease-out`, `ease-in-out` (default, omitted) or `bezier` with `b` =
+    CSS-style control points `[x1, y1, x2, y2]`. `expression` keys hold
+    text (`t`) and always step.
+  - Limits: 5000 tracks, 20000 keys per track, one key per frame. Tracks
+    whose object was deleted are removed with it.
 
 ## Saving, autosave and recovery
 

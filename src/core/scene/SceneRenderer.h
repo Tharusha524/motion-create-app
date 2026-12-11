@@ -19,6 +19,8 @@ struct SceneContext {
     /// Character by id, or nullptr if it no longer exists.
     std::function<const character::Character*(const QString&)> characters;
     character::ImageResolver images;
+    /// Optional: speeds up repeated drawing of characters (editing canvas).
+    class CharacterSpriteCache* sprites = nullptr;
 };
 
 /// Object coordinates -> scene coordinates.

@@ -80,8 +80,8 @@ TEST(MainWindow, NavigationSwitchesWorkspaces)
 TEST(MainWindow, UnbuiltWorkspacesAreHonestPlaceholders)
 {
     UiFixture f;
-    for (const QString& id : {QStringLiteral("animation"), QStringLiteral("story"), QStringLiteral("audio"),
-                              QStringLiteral("production")}) {
+    EXPECT_EQ(qobject_cast<PlannedWorkspace*>(f.window->workspace(QStringLiteral("animation"))), nullptr);
+    for (const QString& id : {QStringLiteral("story"), QStringLiteral("audio"), QStringLiteral("production")}) {
         auto* planned = qobject_cast<PlannedWorkspace*>(f.window->workspace(id));
         ASSERT_NE(planned, nullptr) << id.toStdString();
         EXPECT_GE(planned->phase(), 4);

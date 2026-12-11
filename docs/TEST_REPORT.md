@@ -1,6 +1,63 @@
 # Test Report
 
-## Run: 2026-12-11 — Phase 3, version 0.3.0
+## Run: 2026-12-11 — Phase 4, version 0.4.0
+
+**Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
+Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **163 / 164 passed**; the failure is the HDD timing test KI-027 (passes alone, 3 / 3 runs) |
+| Release UI (desktop, real fonts) | `cf_ui_tests` | **40 / 40 passed** |
+| Debug | — | Not run this phase |
+| App launch | `CartoonForgeStudio.exe` 0.4.0, close via window | Responding, title "CartoonForge Studio", exit code 0, private memory 61.9 MB |
+
+### New automated tests in Phase 4 (37)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| Animation | 5 | Values between keys; curves start and end exactly at the keys; Bézier matches known shapes; text (expression) tracks always step; JSON round trip and validation limits |
+| SceneAnimation | 7 | `sceneAtFrame` applies tracks; edits without Auto-key change the base; **Auto-key creates tracks and keeps earlier frames**; camera edits keyed; delete/duplicate carry tracks; animation saved inside the scene; **format 1 scene files still open** |
+| AnimationPresets | 5 | Every preset produces valid keys; walk moves forward and cycles; sit keeps the feet on the ground; talk flaps the mouth and presets chain; bad input refused |
+| CharacterIK | 3 | Hand reaches a target in reach; out-of-reach target stretches toward it; the bend closest to the current pose is kept |
+| CharacterSpriteCache | 3 | Cached drawing looks the same as direct drawing; **busy scene much faster**; stays within its memory limit |
+| CharacterRenderer / SceneRenderer | 2 | Draw cost by size; frame cost breakdown (background, characters, shapes) |
+| AnimationStudio (UI) | 12 | Placeholder replaced and page without a project; scenes listed and **canvas fits the camera even when loaded while hidden**; base edit vs. Auto-key, **one undo step per edit**; value fields follow the playhead and key on change; Set Key / Delete Key; move (not before frame 0), copy, paste, curve type and delete keys; jump between keys; presets (characters only) with undo; length change with undo and playhead clamping; **real-time playback**, Space play/pause and arrow keys; **animation survives save and reopen** |
+
+Changed: `MainWindow.UnbuiltWorkspacesAreHonestPlaceholders` no longer
+lists the Animation Studio.
+
+### Measured performance (Release, D: HDD)
+
+| Operation | Result |
+|---|---|
+| 20 characters, 1280×720 frame | Direct 54.0 ms → **cached 6.7 ms**; cache 12.1 MB |
+| Frame cost breakdown | Park background 3.9 ms, 20 characters 51 ms, 100 shapes 4.5 ms, empty 1.8 ms |
+| Character draw cost | 100 px 0.58 ms, 200 px 1.56 ms, 400 px 2.23 ms, 800 px 3.85 ms |
+| Busy scene (133 objects), direct drawing (as export will) | 72.9 ms per 1280×720 frame |
+| 100 character thumbnails (96×128) | 140 ms |
+
+### Problems found and fixed during this run
+
+1. The scene canvas fitted the camera to its size while still hidden, so a
+   scene loaded before the workspace was shown appeared tiny → fitting waits
+   until the canvas is visible (also affects the Scene Studio; test added).
+2. Applying a motion preset to a shape or image opened an error box → it is
+   now refused with a status message, and locked characters are refused too.
+3. The Play button tooltip promised Space in the timeline, but Space did
+   nothing → implemented (test added).
+
+### Not tested yet
+
+- Real mouse dragging on the timeline and curve editor (the operations
+  behind them are tested through the workspace API).
+- IK dragging on the canvas with the mouse (the IK solver is tested).
+- Preview speed with many characters whose pose changes every frame (KI-028).
+- Debug build of this phase.
+
+---
+
+## Previous run: 2026-12-11 — Phase 3, version 0.3.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel
 Iris Xe. MSVC 14.44, Qt 6.8.3. Project and test data on D: (HDD).

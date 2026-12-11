@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QShowEvent>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -69,9 +70,85 @@ void SceneCanvas::setScene(const std::optional<Scene>& scene)
 void SceneCanvas::setContext(const SceneContext& context)
 {
     m_context = context;
+    m_context.sprites = &m_sprites;
+    m_sprites.clear();
     m_fitPending = true;
     fitToCamera();
     update();
+}
+
+void SceneCanvas::setRenderScale(double scale)
+{
+    const double s = std::clamp(scale, 0.1, 1.0);
+    if (qFuzzyCompare(s, m_renderScale))
+        return;
+    m_renderScale = s;
+    update();
+}
+
+void SceneCanvas::setBoneEditing(bool on)
+{
+    if (m_boneEditing == on)
+        return;
+    m_boneEditing = on;
+    update();
+}
+
+const character::Character* SceneCanvas::selectedCharacter() const
+{
+    const SceneObject* o = selected();
+    if (!o || o->kind != SceneObjectKind::Character || !m_context.characters)
+        return nullptr;
+    const character::Character* c = m_context.characters(o->refId);
+    return (c && c->kind == character::CharacterKind::Parts) ? c : nullptr;
+}
+
+QList<QPointF> SceneCanvas::limbEndHandles() const
+{
+    QList<QPointF> out;
+    const character::Character* c = selectedCharacter();
+    if (!m_boneEditing || !c || selected()->locked)
+        return out;
+    const QTransform t = objectTransform(*selected()) * viewTransform();
+    for (character::LimbId limb : character::kAllLimbs)
+        out << t.map(character::limbPoints(*c, selected()->pose, limb).end);
+    return out;
+}
+
+int SceneCanvas::limbHandleAt(const QPointF& w) const
+{
+    const QList<QPointF> ends = limbEndHandles();
+    for (int i = 0; i < ends.size(); ++i) {
+        if (length(w - ends.at(i)) <= kHandleRadius + 4)
+            return i;
+    }
+    return -1;
+}
+
+void SceneCanvas::paintBones(QPainter& p) const
+{
+    const character::Character* c = selectedCharacter();
+    if (!m_boneEditing || !c)
+        return;
+    const SceneObject* o = selected();
+    const QTransform t = objectTransform(*o) * viewTransform();
+    for (character::LimbId limb : character::kAllLimbs) {
+        const character::LimbPoints lp = character::limbPoints(*c, o->pose, limb);
+        const QPointF a = t.map(lp.root), b = t.map(lp.joint), e = t.map(lp.end);
+        p.setPen(QPen(QColor(0, 0, 0, 140), 4, Qt::SolidLine, Qt::RoundCap));
+        p.drawPolyline(QPolygonF{a, b, e});
+        p.setPen(QPen(QColor(255, 196, 0), 2, Qt::SolidLine, Qt::RoundCap));
+        p.drawPolyline(QPolygonF{a, b, e});
+        p.setBrush(Qt::white);
+        p.setPen(QPen(QColor(0, 0, 0, 160), 1));
+        p.drawEllipse(a, 3, 3);
+        p.drawEllipse(b, 3.5, 3.5);
+        if (!o->locked) {
+            p.setBrush(QColor(255, 196, 0));
+            p.setPen(QPen(Qt::black, 1.5));
+            p.drawEllipse(e, kHandleRadius, kHandleRadius);
+        }
+    }
 }
 
 void SceneCanvas::setPlaceholderText(const QString& text)
@@ -135,6 +212,11 @@ void SceneCanvas::zoomBy(double factor) { setViewZoom(m_zoom * factor); }
 
 void SceneCanvas::fitToCamera()
 {
+    // A hidden canvas has no real size yet: fit once it is shown.
+    if (!isVisible()) {
+        m_fitPending = true;
+        return;
+    }
     if (!m_scene || width() <= 0 || height() <= 0)
         return;
     const QRectF cam = cameraRect(m_scene->camera, m_context.videoSize);
@@ -152,6 +234,13 @@ void SceneCanvas::fitToCamera()
 void SceneCanvas::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    if (m_fitPending)
+        fitToCamera();
+}
+
+void SceneCanvas::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
     if (m_fitPending)
         fitToCamera();
 }
@@ -199,9 +288,25 @@ void SceneCanvas::paintEvent(QPaintEvent* event)
     const QRectF visible = view.inverted().mapRect(QRectF(rect()));
     const QRectF cam = cameraRect(m_scene->camera, m_context.videoSize);
 
-    p.setTransform(view);
-    paintScene(p, *m_scene, m_context, visible);
-    p.resetTransform();
+    if (m_renderScale < 0.999) {
+        // Lower-resolution preview: draw into a smaller image, then stretch.
+        const QSize small(std::max(1, int(std::ceil(width() * m_renderScale))),
+                          std::max(1, int(std::ceil(height() * m_renderScale))));
+        QImage buffer(small, QImage::Format_ARGB32_Premultiplied);
+        buffer.fill(kPasteboard);
+        QPainter bp(&buffer);
+        bp.setRenderHint(QPainter::Antialiasing, true);
+        bp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        bp.scale(double(small.width()) / width(), double(small.height()) / height());
+        bp.setTransform(view, true);
+        paintScene(bp, *m_scene, m_context, visible);
+        bp.end();
+        p.drawImage(QRectF(rect()), buffer);
+    } else {
+        p.setTransform(view);
+        paintScene(p, *m_scene, m_context, visible);
+        p.resetTransform();
+    }
 
     // Everything outside the camera frame is dimmed: it will not be in the video.
     const QRectF camOnScreen = view.mapRect(cam);
@@ -246,6 +351,7 @@ void SceneCanvas::paintEvent(QPaintEvent* event)
             p.setBrush(kSelection);
             p.drawEllipse(rot, kHandleRadius, kHandleRadius);
         }
+        paintBones(p);
     }
 }
 
@@ -291,6 +397,10 @@ void SceneCanvas::updateCursor(const QPointF& w)
         setCursor(Qt::OpenHandCursor);
         return;
     }
+    if (limbHandleAt(w) >= 0) {
+        setCursor(Qt::PointingHandCursor);
+        return;
+    }
     switch (handleAt(w)) {
     case Handle::Rotate: setCursor(Qt::CrossCursor); return;
     case Handle::Scale0:
@@ -326,6 +436,12 @@ void SceneCanvas::mousePressEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
 
+    if (const int limb = limbHandleAt(m_pressWidget); limb >= 0) {
+        m_before = *selected();
+        m_boneLimb = limb;
+        m_drag = Drag::Bone;
+        return;
+    }
     const Handle handle = handleAt(m_pressWidget);
     if (handle != Handle::None) {
         m_before = *selected();
@@ -401,6 +517,14 @@ void SceneCanvas::mouseMoveEvent(QMouseEvent* event)
         o->rotation = angle;
         break;
     }
+    case Drag::Bone: {
+        const character::Character* c = selectedCharacter();
+        if (!c || m_boneLimb < 0 || m_boneLimb >= int(std::size(character::kAllLimbs)))
+            return;
+        const QPointF local = objectTransform(*o).inverted().map(sp);
+        o->pose = character::solveLimbIK(*c, o->pose, character::kAllLimbs[m_boneLimb], local);
+        break;
+    }
     default: break;
     }
     m_changed = true;
@@ -435,6 +559,7 @@ void SceneCanvas::finishDrag()
     case Drag::Move: emit objectEdited(after, tr("Move \"%1\"").arg(after.name), -1); break;
     case Drag::Scale: emit objectEdited(after, tr("Resize \"%1\"").arg(after.name), -1); break;
     case Drag::Rotate: emit objectEdited(after, tr("Rotate \"%1\"").arg(after.name), -1); break;
+    case Drag::Bone: emit objectEdited(after, tr("Pose \"%1\"").arg(after.name), -1); break;
     default: break;
     }
 }

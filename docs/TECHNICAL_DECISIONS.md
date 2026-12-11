@@ -196,3 +196,44 @@ deleted the next time the project opens.
 copy is then deleted). Acceptable: duplicates are rare and the window
 stays responsive.
 
+
+## TD-017 — Animation stored inside each scene; base values + tracks (2026-12-11)
+
+**Decision:** a scene's animation (`anim::Animation`) is a field of the
+scene document (`"animation"` in `scenes/<id>.json`, scene format 2), not a
+separate timeline file. Object fields stay the *base* values; a track
+overrides one value over time. `sceneAtFrame()` applies all tracks to a copy
+of the scene, and every view (Animation Studio, Scene Studio at frame 0,
+future export) draws that copy with the existing renderer.
+
+**Why:** the scene already has whole-document undo, autosave, recovery and
+Save As (TD-014), so animation gets all of them for free; deleting or
+duplicating an object can move its tracks in the same undo step; and old
+format 1 files simply have no tracks. A separate file would need its own
+consistency rules with the scene.
+
+**Editing rule:** an edit made while viewing a frame is turned back into a
+new base scene by `applyObjectEdit()` / `applyCameraEdit()`: keyed values
+get a key at that frame; unkeyed values get a new track only with Auto-key
+(plus a key at frame 0 holding the old value, so earlier frames do not
+change), otherwise the base changes.
+
+**Trade-off:** each edit snapshots the whole scene for undo. Scenes are
+small (tens of KB with thousands of keys), so this is fine; revisit if
+scenes reach megabytes.
+
+## TD-018 — Character sprite cache for the editing canvas (2026-12-11)
+
+**Decision:** `CharacterSpriteCache` keeps ready-drawn images of characters,
+keyed by character id + version, expression, pose and the on-screen scale
+rounded up to a quarter octave. An image is cached only the second time the
+same key is drawn (LRU, 64 MB default, images up to 2048 px). The canvas
+uses it; final video frames are drawn directly.
+
+**Why:** vector characters were about 85 % of the frame cost (KI-020: park 3.9 ms, 20 characters 51 ms, 100 shapes 4.5 ms). With the
+cache, 20 characters draw in 6.7 ms instead of 54 ms per frame (12 MB).
+Caching on the second draw means animation playback, where poses change
+every frame, does not fill the cache with images used once.
+
+**Trade-off:** rounding the scale up means a cached image can be slightly
+larger than needed; it is drawn scaled down, so quality is unchanged.

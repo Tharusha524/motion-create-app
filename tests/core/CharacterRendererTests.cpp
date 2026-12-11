@@ -271,3 +271,23 @@ TEST(CharacterRenderer, ThumbnailsAreFast)
     std::cout << "[perf] 100 character thumbnails (96x128): " << ms << " ms" << std::endl;
     EXPECT_LT(ms, 1500);
 }
+
+TEST(CharacterRenderer, DrawCostBySize)
+{
+    // Informational: how character drawing cost scales with on-screen size.
+    const Character c = makeCharacter(QStringLiteral("Perf"));
+    for (int height : {100, 200, 400, 800}) {
+        QImage img(height, height, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::white);
+        QElapsedTimer t;
+        t.start();
+        constexpr int kRuns = 40;
+        for (int i = 0; i < kRuns; ++i) {
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing);
+            paintCharacterFitted(p, QRectF(0, 0, height, height), c, c.defaultExpression());
+        }
+        std::cout << "[ perf ] character " << height << " px: " << double(t.nsecsElapsed()) / 1e6 / kRuns << " ms\n";
+    }
+    SUCCEED();
+}

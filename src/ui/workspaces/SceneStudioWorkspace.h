@@ -83,6 +83,7 @@ private:
 
     scene::SceneContext makeContext() const;
     const scene::Scene* current() const;
+    const scene::Scene* shownScene() const; ///< current() at frame 0
     const scene::SceneObject* selectedObject() const;
 
     void reloadScenes();
@@ -102,6 +103,7 @@ private:
     QPointer<Project> m_project;
     QString m_currentId;
     bool m_updating = false;
+    mutable scene::Scene m_shown;
     QHash<QString, QIcon> m_thumbnails; ///< key: id + modified time
     QThreadPool m_thumbPool;            ///< Image palette thumbnails (one thread)
     quint64 m_generation = 0;           ///< Bumped on project change; stale jobs are ignored

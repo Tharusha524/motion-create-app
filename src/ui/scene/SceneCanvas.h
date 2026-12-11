@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/scene/CharacterSpriteCache.h"
 #include "core/scene/SceneRenderer.h"
 
 #include <QWidget>
@@ -47,6 +48,21 @@ public:
     QPointF mapFromScene(const QPointF& scenePoint) const;
     bool isInteracting() const { return m_drag != Drag::None; }
 
+    /// Draws the scene at a fraction of the screen resolution (1, 0.5 or
+    /// 0.25) to keep playback smooth on slow machines. Handles stay sharp.
+    void setRenderScale(double scale);
+    double renderScale() const { return m_renderScale; }
+
+    /// Shows the selected character's joints; dragging a hand or foot bends
+    /// the arm or leg with two-bone IK (emits objectEdited on release).
+    void setBoneEditing(bool on);
+    bool boneEditing() const { return m_boneEditing; }
+    /// Screen positions of the selected character's hands and feet (in
+    /// kAllLimbs order), or empty when bone editing is off / not a character.
+    QList<QPointF> limbEndHandles() const;
+
+    scene::CharacterSpriteCache& spriteCache() { return m_sprites; }
+
     QSize sizeHint() const override { return {800, 520}; }
     QSize minimumSizeHint() const override { return {320, 220}; }
 
@@ -63,6 +79,7 @@ signals:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -74,7 +91,7 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 private:
-    enum class Drag { None, Move, Scale, Rotate, Camera, Pan };
+    enum class Drag { None, Move, Scale, Rotate, Camera, Pan, Bone };
     enum class Handle { None, Scale0, Scale1, Scale2, Scale3, Rotate };
 
     QTransform viewTransform() const;
@@ -86,6 +103,9 @@ private:
     bool nearCameraEdge(const QPointF& widgetPoint) const;
     void updateCursor(const QPointF& widgetPoint);
     void finishDrag();
+    const character::Character* selectedCharacter() const;
+    int limbHandleAt(const QPointF& widgetPoint) const;
+    void paintBones(QPainter& painter) const;
 
     std::optional<scene::Scene> m_scene;
     scene::SceneContext m_context;
@@ -104,6 +124,11 @@ private:
     scene::Camera m_cameraBefore;
     QPointF m_viewCenterBefore;
     bool m_changed = false;
+    int m_boneLimb = -1;
+
+    double m_renderScale = 1.0;
+    bool m_boneEditing = false;
+    scene::CharacterSpriteCache m_sprites;
 };
 
 } // namespace cf::ui

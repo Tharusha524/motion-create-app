@@ -1,5 +1,7 @@
 #include "ui/workspaces/SceneStudioWorkspace.h"
 
+#include "core/scene/SceneAnimation.h"
+
 #include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/assets/ThumbnailCache.h"
@@ -333,11 +335,8 @@ QWidget* SceneStudioWorkspace::buildCenter(QWidget* parent)
     connect(m_canvas, &SceneCanvas::objectEdited, this,
             [this](const SceneObject& o, const QString& text, int mergeKey) { applyObject(o, text, mergeKey); });
     connect(m_canvas, &SceneCanvas::cameraEdited, this, [this](const Camera& camera, const QString& text) {
-        if (const Scene* s = current()) {
-            Scene after = *s;
-            after.camera = camera;
-            applyScene(after, text);
-        }
+        if (const Scene* s = current())
+            applyScene(applyCameraEdit(*s, camera, 0, false), text);
     });
     connect(m_canvas, &SceneCanvas::deleteRequested, this, [this] { deleteSelectedObject(); });
     connect(m_canvas, &SceneCanvas::duplicateRequested, this, [this] { duplicateSelectedObject(); });
@@ -485,11 +484,11 @@ QWidget* SceneStudioWorkspace::buildSceneProperties(QWidget* parent)
     auto cameraEdit = [this](Field field) {
         if (m_updating || !current())
             return;
-        Scene after = *current();
-        after.camera.center = QPointF(m_cameraX->value(), m_cameraY->value());
-        after.camera.zoom = m_cameraZoom->value() / 100.0;
-        applyScene(after, field == FieldCamZoom ? tr("Zoom camera") : tr("Move camera"),
-                   mergeKeyFor(after.id, field));
+        Camera camera = shownScene()->camera;
+        camera.center = QPointF(m_cameraX->value(), m_cameraY->value());
+        camera.zoom = m_cameraZoom->value() / 100.0;
+        applyScene(applyCameraEdit(*current(), camera, 0, false),
+                   field == FieldCamZoom ? tr("Zoom camera") : tr("Move camera"), mergeKeyFor(m_currentId, field));
     };
     connect(m_cameraX, &QDoubleSpinBox::valueChanged, this, [cameraEdit] { cameraEdit(FieldCamX); });
     connect(m_cameraY, &QDoubleSpinBox::valueChanged, this, [cameraEdit] { cameraEdit(FieldCamY); });
@@ -504,10 +503,10 @@ QWidget* SceneStudioWorkspace::buildSceneProperties(QWidget* parent)
     connect(reset, &QPushButton::clicked, this, [this] {
         if (!current() || !m_project)
             return;
-        Scene after = *current();
-        after.camera.center = QPointF(m_project->manifest().video.width / 2.0, m_project->manifest().video.height / 2.0);
-        after.camera.zoom = 1.0;
-        if (applyScene(after, tr("Reset camera")))
+        Camera camera = shownScene()->camera;
+        camera.center = QPointF(m_project->manifest().video.width / 2.0, m_project->manifest().video.height / 2.0);
+        camera.zoom = 1.0;
+        if (applyScene(applyCameraEdit(*current(), camera, 0, false), tr("Reset camera")))
             m_canvas->fitToCamera();
     });
     form->addRow(QString(), reset);
@@ -751,9 +750,19 @@ const Scene* SceneStudioWorkspace::current() const
 
 QString SceneStudioWorkspace::currentSceneId() const { return current() ? m_currentId : QString(); }
 
-const SceneObject* SceneStudioWorkspace::selectedObject() const
+const Scene* SceneStudioWorkspace::shownScene() const
 {
     const Scene* s = current();
+    if (!s || s->animation.isEmpty())
+        return s;
+    // Scene Studio shows (and edits) the first frame of the animation.
+    m_shown = sceneAtFrame(*s, 0);
+    return &m_shown;
+}
+
+const SceneObject* SceneStudioWorkspace::selectedObject() const
+{
+    const Scene* s = shownScene();
     return s ? s->object(m_canvas->selectedObjectId()) : nullptr;
 }
 
@@ -906,7 +915,7 @@ void SceneStudioWorkspace::refreshCurrent()
     m_deleteScene->setEnabled(s);
     m_paletteTabs->setEnabled(s);
     if (!m_canvas->isInteracting())
-        m_canvas->setScene(s ? std::optional<Scene>(*s) : std::nullopt);
+        m_canvas->setScene(s ? std::optional<Scene>(*shownScene()) : std::nullopt);
 
     int missing = 0;
     if (s) {
@@ -974,9 +983,10 @@ void SceneStudioWorkspace::refreshProperties()
         if (!m_sceneName->hasFocus())
             m_sceneName->setText(s->name);
         setSwatch(m_sceneBackground, s->background);
-        m_cameraX->setValue(s->camera.center.x());
-        m_cameraY->setValue(s->camera.center.y());
-        m_cameraZoom->setValue(s->camera.zoom * 100);
+        const Camera& camera = shownScene()->camera;
+        m_cameraX->setValue(camera.center.x());
+        m_cameraY->setValue(camera.center.y());
+        m_cameraZoom->setValue(camera.zoom * 100);
     } else if (!s) {
         m_sceneName->clear();
     }
@@ -1051,12 +1061,9 @@ bool SceneStudioWorkspace::applyObject(const SceneObject& after, const QString& 
     const Scene* s = current();
     if (!s)
         return false;
-    const int i = s->indexOf(after.id);
-    if (i < 0)
+    if (s->indexOf(after.id) < 0)
         return false;
-    Scene next = *s;
-    next.objects[i] = after;
-    return applyScene(next, undoText, mergeKey);
+    return applyScene(applyObjectEdit(*s, after, 0, false), undoText, mergeKey);
 }
 
 void SceneStudioWorkspace::editSelected(const std::function<void(SceneObject&)>& change, const QString& undoText,
@@ -1218,10 +1225,8 @@ bool SceneStudioWorkspace::deleteSelectedObject()
     const SceneObject* o = selectedObject();
     if (!s || !o)
         return false;
-    Scene after = *s;
     const QString name = o->name;
-    after.objects.removeAt(s->indexOf(o->id));
-    return applyScene(after, tr("Delete \"%1\"").arg(name));
+    return applyScene(removeObjectAndTracks(*s, o->id), tr("Delete \"%1\"").arg(name));
 }
 
 bool SceneStudioWorkspace::duplicateSelectedObject()
@@ -1230,10 +1235,9 @@ bool SceneStudioWorkspace::duplicateSelectedObject()
     const SceneObject* o = selectedObject();
     if (!s || !o)
         return false;
-    Scene after = *s;
-    const SceneObject copy = duplicateObject(*o);
-    after.objects.insert(s->indexOf(o->id) + 1, copy);
-    if (!applyScene(after, tr("Duplicate \"%1\"").arg(o->name)))
+    const QString name = o->name;
+    const SceneObject copy = duplicateObject(*s->object(o->id)); // from the base values
+    if (!applyScene(insertDuplicate(*s, o->id, copy), tr("Duplicate \"%1\"").arg(name)))
         return false;
     m_canvas->selectObject(copy.id);
     return true;

@@ -11,6 +11,7 @@
 #include "ui/dialogs/NewProjectDialog.h"
 #include "ui/dialogs/ProjectPropertiesDialog.h"
 #include "ui/theme/ThemeManager.h"
+#include "ui/workspaces/AnimationStudioWorkspace.h"
 #include "ui/workspaces/AssetLibraryWorkspace.h"
 #include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/DashboardWorkspace.h"
@@ -112,15 +113,10 @@ void MainWindow::buildWorkspaces()
     m_scenes = new SceneStudioWorkspace(m_stack);
     connect(m_scenes, &SceneStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     addWorkspace(m_scenes);
-    addWorkspace(new PlannedWorkspace(
-        QStringLiteral("animation"), tr("Animation Studio"), loadIcon(QStringLiteral("animation")), 4,
-        tr("Animate characters, objects and the camera on a frame-based timeline."),
-        {tr("Tracks, layers, clips and keyframes with copy, paste and snapping"),
-         tr("Position, rotation, scale, opacity, camera and bone animation"),
-         tr("Linear, ease-in, ease-out, ease-in-out and Bézier interpolation"),
-         tr("Presets: idle, walk, run, jump, sit, stand, fall, wave, dance, talk, cry, laugh"),
-         tr("Real-time preview playback with adjustable quality")},
-        m_stack));
+    m_animation = new AnimationStudioWorkspace(m_stack);
+    connect(m_animation, &AnimationStudioWorkspace::statusMessage, this,
+            [this](const QString& text) { showStatus(text); });
+    addWorkspace(m_animation);
     addWorkspace(new PlannedWorkspace(
         QStringLiteral("story"), tr("Story Studio"), loadIcon(QStringLiteral("story")), 6,
         tr("Turn a written story into an editable storyboard and then into a cartoon project."),

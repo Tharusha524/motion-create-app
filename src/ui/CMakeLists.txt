@@ -10,7 +10,10 @@ add_library(cf_ui STATIC
     workspaces/AssetLibraryWorkspace.h      workspaces/AssetLibraryWorkspace.cpp
     workspaces/CharacterStudioWorkspace.h   workspaces/CharacterStudioWorkspace.cpp
     workspaces/SceneStudioWorkspace.h       workspaces/SceneStudioWorkspace.cpp
+    workspaces/AnimationStudioWorkspace.h   workspaces/AnimationStudioWorkspace.cpp
     scene/SceneCanvas.h                     scene/SceneCanvas.cpp
+    animation/TimelineWidget.h              animation/TimelineWidget.cpp
+    animation/CurveEditor.h                 animation/CurveEditor.cpp
     character/EnumCombo.h
     character/CharacterCanvas.h             character/CharacterCanvas.cpp
     character/ColorSwatchRow.h              character/ColorSwatchRow.cpp

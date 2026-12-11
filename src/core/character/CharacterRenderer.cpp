@@ -967,8 +967,11 @@ void drawAccessoriesOnHead(QPainter& p, const Layout& L, const CharacterDesign& 
     }
 }
 
-void paintParts(QPainter& p, const Character& c, const Expression& e, const Pose& pose, bool shadow)
+void paintParts(QPainter& p, const Character& c, const Expression& expression, const Pose& pose, bool shadow)
 {
+    Expression e = expression;
+    if (pose.mouthOpen > 0.5)
+        e.mouth = MouthState::OpenO;
     const CharacterDesign& d = c.design;
     const Layout L = layoutFor(d);
 
@@ -1122,4 +1125,92 @@ QImage renderCharacter(const Character& character, const QSize& size, const Expr
     return image;
 }
 
+// --- Bones -------------------------------------------------------------------
+
+namespace {
+
+int limbSide(LimbId limb) { return (limb == LimbId::LeftArm || limb == LimbId::LeftLeg) ? kLeft : kRight; }
+bool isArm(LimbId limb) { return limb == LimbId::LeftArm || limb == LimbId::RightArm; }
+
+/// Angle (degrees) of a direction in the limb's own convention: 0 = down,
+/// positive = outwards on its side (see limbDir).
+double limbAngleOf(const QPointF& v, int side) { return qRadiansToDegrees(std::atan2(side * v.x(), v.y())); }
+
+double wrapDegrees(double a)
+{
+    while (a > 180)
+        a -= 360;
+    while (a <= -180)
+        a += 360;
+    return a;
+}
+
+} // namespace
+
+LimbPoints limbPoints(const Character& character, const Pose& pose, LimbId limb)
+{
+    if (character.kind != CharacterKind::Parts)
+        return {};
+    const Layout L = layoutFor(character.design);
+    const int side = limbSide(limb);
+    const Limb l = isArm(limb) ? armFor(L, pose, side) : legFor(L, pose, side);
+    return {l.root + pose.bodyOffset, l.joint + pose.bodyOffset, l.end + pose.bodyOffset};
+}
+
+Pose solveLimbIK(const Character& character, const Pose& pose, LimbId limb, const QPointF& target)
+{
+    if (character.kind != CharacterKind::Parts)
+        return pose;
+    const Layout L = layoutFor(character.design);
+    const int side = limbSide(limb);
+    const bool arm = isArm(limb);
+    const double upper = arm ? kUpperArm : L.legLength / 2;
+    const double lower = arm ? kForearm : L.legLength / 2;
+    const double baseRoot = arm ? 10.0 : 2.0;  // same offsets as armFor / legFor
+    const double baseJoint = arm ? 4.0 : -2.0;
+
+    const QPointF root = limbPoints(character, pose, limb).root;
+    QPointF toTarget = target - root;
+    double d = std::hypot(toTarget.x(), toTarget.y());
+    const double minReach = std::abs(upper - lower) + 0.01;
+    const double maxReach = upper + lower - 0.01;
+    if (d < 1e-6)
+        toTarget = QPointF(0, 1), d = minReach;
+    const double reach = std::clamp(d, minReach, maxReach);
+    const double targetAngle = limbAngleOf(toTarget, side);
+    const double cosA = std::clamp((upper * upper + reach * reach - lower * lower) / (2 * upper * reach), -1.0, 1.0);
+    const double alpha = qRadiansToDegrees(std::acos(cosA));
+
+    auto solutionFor = [&](double bend) {
+        const double a1 = targetAngle + bend * alpha;
+        const QPointF joint = root + limbDir(a1, side) * upper;
+        const QPointF endTarget = root + toTarget / d * reach;
+        const double a2 = limbAngleOf(endTarget - joint, side) - a1;
+        Pose out = pose;
+        const double rootValue = wrapDegrees(a1 - baseRoot);
+        const double jointValue = wrapDegrees(a2 - baseJoint);
+        if (arm) {
+            (side == kLeft ? out.leftShoulder : out.rightShoulder) = rootValue;
+            (side == kLeft ? out.leftElbow : out.rightElbow) = jointValue;
+        } else {
+            (side == kLeft ? out.leftHip : out.rightHip) = rootValue;
+            (side == kLeft ? out.leftKnee : out.rightKnee) = jointValue;
+        }
+        return out;
+    };
+    auto distance = [&](const Pose& a) {
+        if (arm)
+            return std::abs(wrapDegrees(a.leftShoulder - pose.leftShoulder)) +
+                   std::abs(wrapDegrees(a.rightShoulder - pose.rightShoulder)) +
+                   std::abs(wrapDegrees(a.leftElbow - pose.leftElbow)) +
+                   std::abs(wrapDegrees(a.rightElbow - pose.rightElbow));
+        return std::abs(wrapDegrees(a.leftHip - pose.leftHip)) + std::abs(wrapDegrees(a.rightHip - pose.rightHip)) +
+               std::abs(wrapDegrees(a.leftKnee - pose.leftKnee)) + std::abs(wrapDegrees(a.rightKnee - pose.rightKnee));
+    };
+    const Pose a = solutionFor(+1);
+    const Pose b = solutionFor(-1);
+    return distance(a) <= distance(b) ? a : b;
+}
+
 } // namespace cf::character
+

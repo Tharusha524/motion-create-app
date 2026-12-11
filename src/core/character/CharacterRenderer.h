@@ -48,4 +48,27 @@ QImage renderCharacter(const Character& character, const QSize& size, const Expr
 /// Rectangle (character units) covered by one image layer.
 QRectF imageLayerRect(const ImageLayer& layer, const QImage& image);
 
+// --- Bones -------------------------------------------------------------------
+
+/// The four two-segment limbs of a parts character.
+enum class LimbId { LeftArm, RightArm, LeftLeg, RightLeg };
+inline constexpr LimbId kAllLimbs[] = {LimbId::LeftArm, LimbId::RightArm, LimbId::LeftLeg, LimbId::RightLeg};
+
+/// Joint positions of one limb in character units (body offset included).
+struct LimbPoints {
+    QPointF root;  ///< Shoulder or hip
+    QPointF joint; ///< Elbow or knee
+    QPointF end;   ///< Wrist or ankle
+};
+
+/// Where the limb is drawn for this design and pose. Image characters have
+/// no limbs (all points are at the origin).
+LimbPoints limbPoints(const Character& character, const Pose& pose, LimbId limb);
+
+/// Two-bone inverse kinematics: returns pose with the limb's two angles
+/// changed so its end reaches target (character units) as closely as the
+/// limb lengths allow. Of the two possible bends it keeps the one closest to
+/// the current pose. Other joints are unchanged.
+Pose solveLimbIK(const Character& character, const Pose& pose, LimbId limb, const QPointF& target);
+
 } // namespace cf::character

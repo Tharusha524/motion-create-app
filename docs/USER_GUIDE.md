@@ -1,8 +1,8 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.3.0. This version covers projects, the Character Studio, the
-Scene Studio, the Asset Library and Settings. The other studios will arrive
-in later versions._
+_Version 0.4.0. This version covers projects, the Character Studio, the
+Scene Studio, the Animation Studio, the Asset Library and Settings. The
+other studios will arrive in later versions._
 
 ## The window
 
@@ -149,6 +149,75 @@ again) to bring it back.
 
 Scenes are saved with the project (**Ctrl+S**) and are included in
 autosave, crash recovery and Save As.
+
+If a scene is animated, the Scene Studio shows and edits its **first
+frame**.
+
+## Animation Studio
+
+Make your scenes move (**Ctrl+4**). Pick the scene at the top left.
+
+**The idea:** the timeline at the bottom runs from frame 0 to the scene's
+**Length** (at the project's frame rate, e.g. 24 frames = 1 second). A
+*keyframe* (key) stores a value at one frame; between keys the value moves
+smoothly. The red line is the **playhead**: the canvas always shows the
+scene at that frame.
+
+**Changing things:** select an object on the canvas or in the timeline and
+drag it, or type values on the **Object** tab (position, rotation, scale,
+opacity; for characters also expression, joints and *Mouth open*).
+
+- A value that **already has keys** gets a key at the playhead.
+- A value **without keys** changes for the whole animation — unless
+  **Auto-key** is on (it turns red): then the change is recorded as a key
+  at the playhead, and the earlier frames keep the old value.
+- Values that have keys are shown in **orange**.
+
+**Set Key** records the object's position, rotation, scale and pose at the
+playhead; **Delete Key** removes its keys at the playhead. **Reset Pose**
+straightens every joint.
+
+**Posing characters:** turn on **Bones** to see the joints. Drag a yellow
+hand or foot handle and the arm or leg bends to reach it.
+
+**The camera:** drag the edge of the camera frame. With
+Auto-key on (or once the camera has keys) this animates the camera — for a
+pan or a zoom-in.
+
+**Motions** tab: ready-made moves for characters — *Idle, Walk, Run, Jump,
+Sit, Stand, Fall, Wave, Dance, Talk, Cry, Laugh*. Select a character, put
+the playhead where the motion should start, choose a motion and its length
+in seconds, and click **Apply**. The motion is written as ordinary keys, so
+you can change any of it afterwards. Motions can follow each other (e.g.
+Walk, then Wave).
+
+**Timeline:**
+
+| To… | Do this |
+|---|---|
+| Move the playhead | Click or drag in the ruler; **←** / **→** one frame (**Shift**: 10); **Home** / **End** |
+| Play / pause | **▶ Play**, or **Space** in the timeline. **Loop** starts again at the end |
+| Jump to the previous / next key | **◀◆** / **◆▶** |
+| See an object's tracks | Click its row (the selected object is always open) |
+| Select keys | Click a key (**Ctrl**+click adds); drag over empty space to select several; **Ctrl+A** all |
+| Move keys | Drag them (whole frames; they snap to the playhead) |
+| Copy / paste keys | **Ctrl+C**, then **Ctrl+V** pastes at the playhead |
+| Delete keys | **Delete** |
+| Change the curve | Right-click a key, or use the **Keys** tab |
+| Zoom | **Ctrl**+wheel, or **Fit**; **Shift**+wheel scrolls sideways |
+
+**Keys** tab: shows the selected keys and how the value travels to the
+next key: *Hold (step)*, *Linear*, *Ease in*, *Ease out*, *Ease in and out*
+(the default) or *Bézier curve* — drag the two handles in the curve editor
+to shape it.
+
+**Quality** (*Full*, *Half*, *Quarter*) draws the preview at lower
+resolution so playback stays smooth on slow computers. It does not affect
+the finished video. Playback keeps real time: if a frame takes too long to
+draw, frames are skipped rather than slowing down.
+
+Every change is one undo step (**Ctrl+Z**). Animation is saved inside the
+scene, so it is included in save, autosave, crash recovery and Save As.
 
 ## Asset Library
 
