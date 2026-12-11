@@ -325,3 +325,41 @@ it in place.
 where to record and keep that timing, and later text-to-speech (Phase 7)
 can fill the same clips.
 
+## TD-024 — Text-to-speech: speech engine plugins, offline only (2026-12-11)
+
+**Decision:** Voices are provided by `speech::SpeechEngine` plugins,
+collected in a `SpeechRegistry`:
+
+1. **Windows voices** through SAPI 5 COM (`sapi.lib`, part of Windows):
+   the Desktop voices and the OneCore voices (listed from
+   `Speech_OneCore\Voices`), spoken into a memory stream at 22.05 kHz.
+   Nothing to ship or download.
+2. **Voice models** (optional): VITS models exported to ONNX, one folder
+   each with `model.onnx` and `voice.json` (name, language, licence,
+   sample rate, noise/length scales, the `letters` → id table, `drop`,
+   `romanize` tables applied longest match first, `add_blank`/`blank`).
+   They run with ONNX Runtime's C API; `onnxruntime.dll` is loaded with
+   `LoadLibraryEx` the first time a model speaks, by full path (never from
+   the system folder), and only one model is kept in memory. Only the C API
+   headers are vendored (`third_party/onnxruntime/include`, MIT).
+
+Speech is cleaned (bracketed directions removed), trimmed of silence,
+converted to 48 kHz stereo and written as WAV; the WAV is imported like a
+recording, so projects stay self-contained and play without the voice.
+Clips keep `speaker`, `line` and `voice` so lines can be made again;
+recordings are never replaced. Voices are chosen per story character
+(`autoVoices()`: narrator = default voice, characters = the other voices of
+the same language in turn).
+
+**Why:** works offline on the target laptops with no download and no
+licence problem (Windows voices), while still allowing better or other
+languages (e.g. Sinhala VITS voices) for users who add them. Piper's
+phonemizer (espeak-ng) is GPL, which C-7 rules out, so model voices must
+bring their own character tables (`voice.json`). Loading ONNX Runtime at
+run time keeps it out of start-up and memory until it is used.
+
+**Consequences:** the licence of every voice is shown in the voice manager
+and is the user's responsibility when publishing. Model voices read only
+their own alphabet (KI-043). A line longer than planned pushes later lines
+on the same track and lengthens the scene; animation is not retimed
+(KI-044).

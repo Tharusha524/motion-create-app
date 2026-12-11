@@ -4,10 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 6 (Story Generation) — version 0.6.0.**
+> **Status: Phase 7 (AI Integration) in progress — version 0.7.0.**
 > Projects, the Character, Scene, Animation, Story, Audio and Production
 > studios, the asset library, settings, undo/redo, autosave and crash
-> recovery work. Optional AI plugins are next (Phase 7).
+> recovery work. Offline text-to-speech voices are the first optional AI
+> feature (Phase 7).
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -22,6 +23,13 @@ NVIDIA GPU.
   - duplicate detection (SHA-256) and missing-file detection with relocate
   - search, type filter, favourites, tags and rename
   - thumbnails generated in the background and cached on disk
+- Voices (text-to-speech, offline):
+  - Windows voices out of the box; optional VITS voice models (e.g. Sinhala)
+    run with ONNX Runtime
+  - voice manager in Settings: language, size, memory, licence, try a voice
+  - Story Studio: a voice per character and for the narrator, **Make Voices**
+    fills every dialogue placeholder (one undo step)
+  - Audio Studio: **Speak…** a new or selected line, **Voice All Lines**
 - Character Studio:
   - characters built from original cartoon parts (head, body, legs, hands,
     eyes, eyebrows, nose, mouth, hair, clothes, shoes, accessories), drawn in

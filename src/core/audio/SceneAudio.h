@@ -18,6 +18,7 @@ inline constexpr int kMaxTracks = 32;
 inline constexpr int kMaxClipsPerTrack = 1000;
 inline constexpr double kMaxVolume = 2.0; ///< 200 %
 inline constexpr qint64 kMaxClipMs = 6LL * 60 * 60 * 1000; ///< 6 hours
+inline constexpr int kMaxLineLength = 2000;
 
 struct AudioClip {
     QString id;      ///< UUID without braces, unique within the scene
@@ -30,6 +31,11 @@ struct AudioClip {
     qint64 fadeInMs = 0;
     qint64 fadeOutMs = 0;
     bool muted = false;
+    /// A spoken line (made by the Story Studio): who says it and what. A
+    /// placeholder keeps them so a voice can be made for it later.
+    QString speaker; ///< Empty with a line = the narrator
+    QString line;
+    QString voiceId; ///< Set when the sound was made by a voice (not recorded)
 
     /// First frame after the clip at fps.
     int endFrame(double fps) const;

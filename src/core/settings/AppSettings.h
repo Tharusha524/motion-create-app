@@ -63,6 +63,21 @@ public:
     /// Location of ffmpeg.exe chosen by the user (empty = look in the usual places).
     QString ffmpegPath() const;
     void setFfmpegPath(const QString& path);
+    /// Folder of voice models (one sub-folder per voice). Prefers
+    /// D:\CartoonForge\Voices like the projects folder.
+    QString voiceModelsDirectory() const;
+    void setVoiceModelsDirectory(const QString& path);
+    static QString builtInVoiceModelsDirectory();
+    /// onnxruntime.dll chosen by the user (empty = look next to the application).
+    QString onnxRuntimePath() const;
+    void setOnnxRuntimePath(const QString& path);
+    /// Voice used for the narrator and for new lines (empty = the first voice).
+    QString defaultVoice() const;
+    void setDefaultVoice(const QString& voiceId);
+    /// Speaking speed of made voices (0.5..2).
+    double voiceSpeed() const;
+    void setVoiceSpeed(double speed);
+
     /// Last export choices of the Production Studio (opaque to settings).
     QVariantMap exportPreferences() const;
     void setExportPreferences(const QVariantMap& preferences);
@@ -80,6 +95,7 @@ signals:
     void recentProjectsChanged();
     void defaultsChanged();
     void ffmpegPathChanged(const QString& path);
+    void voiceSettingsChanged();
 
 private:
     explicit AppSettings(std::unique_ptr<QSettings> settings);

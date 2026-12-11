@@ -1,18 +1,20 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.6.0_
+_Last updated: 2026-12-11 — version 0.7.0_
 
-## Current phase: Phase 6 — Story Generation ✅ complete
+## Current phase: Phase 7 — AI Integration 🚧 (text-to-speech done)
 
 | Item | Status | Notes |
 |---|---|---|
-| Story storage | ✅ Done | Text and storyboard in `project.json` (`story`), undoable, saved, autosaved, recovered, copied by Save As; an unreadable story is kept unchanged (TD-022) |
-| Parser | ✅ Done | Rule-based and offline: scene headings (incl. screenplay `INT./EXT.`), `Characters:` / `Setting:` lines, `Name:` and `Name (mood):` dialogue, screenplay cues, quoted prose dialogue, motion and feeling words, he/she/they, several motions per sentence, several characters together; unknown verbs become notes. 250 scenes parse in ~15 ms |
-| Storyboard editor | ✅ Done | Story Studio: scenes and moments in a tree; edit title, background, who, text, motion, face, length, "together"; remove; cast table; warnings list |
-| Matching | ✅ Done | Cast from the character library (name, or first word of the name); otherwise a new character whose look comes from the name. Backgrounds from words in the heading/text → the 4 templates |
-| Building | ✅ Done | Plan first, then one undo step: new characters, scenes with characters placed and facing the middle, motion presets in time, expression keys, walks kept in frame; dialogue/narration placeholders on sound tracks (TD-023). Building again updates the same scenes |
-| Placeholders | ✅ Done | Scene format 4: clips without a sound; dashed in the Audio Studio; silent in playback and export; recording while one is selected replaces it |
-| Tests | ✅ 263/263 | Core 202, UI 61. See TEST_REPORT |
+| Speech engine plugins | ✅ Done | `speech::SpeechEngine` / `SpeechRegistry` (TD-024): voices with language, size, memory and licence; thread-safe; offline only |
+| Windows voices | ✅ Done | SAPI 5, Desktop and OneCore voices (here: David, Mark, Zira + Desktop David/Zira); ~30–300 ms per line |
+| Voice models | ✅ Done | Optional VITS ONNX voices described by `voice.json` (letters, romanize tables, blanks); ONNX Runtime loaded only when used; tokens checked against the models' own test files (Sinhala Roshan and Sanuki: 6/6 lines each); ~3–4 s for the first line (model load) |
+| Voice manager | ✅ Done | Settings → Voices: table, try a voice, default voice, speed, models folder, ONNX Runtime path, status |
+| Story Studio | ✅ Done | Voice per cast member and for the narrator (Automatic = different voices in turn); **Make Voices** fills the placeholders of the built scenes in one undo step, or makes them again; chosen voices survive a new storyboard |
+| Audio Studio | ✅ Done | **Speak…** dialog (line, voice, Listen) replaces the selected line or adds one at the playhead; **Voice All Lines** for the scene; recording a placeholder clears its voice |
+| Lines | ✅ Done | Clips keep `speaker`, `line`, `voice`; longer lines push the following lines on the same track and lengthen the scene |
+| Tests | ✅ 280/280 | Core 215, UI 65. See TEST_REPORT |
+| Next in Phase 7 | Planned | Optional local LLM story parser; whisper.cpp speech recognition (subtitles from recordings) |
 
 ## Workspaces
 
@@ -28,15 +30,11 @@ _Last updated: 2026-12-11 — version 0.6.0_
 | Settings | Working |
 | Story Studio | Working |
 
-## Next: Phase 7 — AI Integration (optional)
+## Next
 
-Planned first steps:
-
-1. Plugin interface and a model manager page (name, version, size,
-   licence, RAM needed, execution provider); nothing installed by default,
-   nothing sent online.
-2. Optional local text-to-speech that fills dialogue placeholders.
-3. Optional local LLM that turns free-form stories into the same storyboard
+1. Optional local LLM that turns free-form stories into the same storyboard
    data as the rule-based parser (which stays the default).
-4. Optional whisper.cpp speech recognition (e.g. subtitles from
+2. Optional whisper.cpp speech recognition (e.g. subtitles from
    recordings).
+3. Later: lip sync from spoken lines (KI-045) and retiming story beats to
+   the spoken lengths (KI-044).

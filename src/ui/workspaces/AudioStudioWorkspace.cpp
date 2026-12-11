@@ -6,8 +6,11 @@
 #include "core/project/Project.h"
 #include "core/project/ProjectFormat.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/speech/VoiceLines.h"
 #include "ui/Icons.h"
 #include "ui/audio/AudioTimelineWidget.h"
+#include "ui/audio/VoiceService.h"
+#include "ui/dialogs/SpeakDialog.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -31,6 +34,8 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <QUndoStack>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <cmath>
@@ -160,6 +165,19 @@ QWidget* AudioStudioWorkspace::buildToolbar(QWidget* parent)
     m_timeLabel->setMinimumWidth(140);
     l->addWidget(m_timeLabel);
     l->addStretch();
+
+    m_speakButton = new QPushButton(loadIcon(QStringLiteral("audio")), tr("Speak…"), bar);
+    m_speakButton->setObjectName(QStringLiteral("SpeakButton"));
+    m_speakButton->setToolTip(tr("Let a voice say a line. With a line selected, the voice replaces it."));
+    m_speakButton->hide();
+    connect(m_speakButton, &QPushButton::clicked, this, [this] { speak(); });
+    l->addWidget(m_speakButton);
+    m_sceneVoicesButton = new QPushButton(tr("Voice All Lines"), bar);
+    m_sceneVoicesButton->setObjectName(QStringLiteral("SceneVoicesButton"));
+    m_sceneVoicesButton->setToolTip(tr("Let the voices say every line of this scene that has no sound yet."));
+    m_sceneVoicesButton->hide();
+    connect(m_sceneVoicesButton, &QPushButton::clicked, this, [this] { makeSceneVoices(); });
+    l->addWidget(m_sceneVoicesButton);
 
     m_recordButton = new QPushButton(tr("● Record"), bar);
     m_recordButton->setObjectName(QStringLiteral("RecordButton"));
@@ -448,6 +466,18 @@ void AudioStudioWorkspace::refreshTransport()
     m_timeLabel->setText(tr("%1 / %2").arg(timecode(currentFrame() / fps()), timecode(end)));
     m_playButton->setEnabled(s != nullptr);
     m_recordButton->setEnabled(s != nullptr || isRecording());
+    const bool voices = m_voices && !m_voices->voices().isEmpty();
+    m_speakButton->setVisible(m_voices != nullptr);
+    m_speakButton->setEnabled(s && voices && !isRecording());
+    bool placeholders = false;
+    if (s) {
+        for (const AudioTrack& t : s->audio.tracks) {
+            for (const AudioClip& c : t.clips)
+                placeholders = placeholders || (c.isPlaceholder() && !c.line.trimmed().isEmpty());
+        }
+    }
+    m_sceneVoicesButton->setVisible(m_voices != nullptr && placeholders);
+    m_sceneVoicesButton->setEnabled(voices && !isRecording());
 }
 
 void AudioStudioWorkspace::refreshProperties()
@@ -840,6 +870,7 @@ QString AudioStudioWorkspace::stopRecording()
             Scene after = *s;
             AudioClip* c = after.audio.clip(placeholder);
             c->assetId = id;
+            c->voiceId.clear(); // a recording, not a made voice
             c->inMs = 0;
             c->lengthMs = std::max<qint64>(1, sound.value()->durationMs());
             c->fadeInMs = 0;
@@ -865,6 +896,127 @@ QString AudioStudioWorkspace::stopRecording()
     addSound(id, m_recordStartFrame, voice);
     emit statusMessage(tr("Recording added to the Voice track."));
     return id;
+}
+
+// --------------------------------------------------------------------------
+// Voices
+// --------------------------------------------------------------------------
+
+void AudioStudioWorkspace::setVoices(VoiceService* voices)
+{
+    if (m_voices)
+        disconnect(m_voices, nullptr, this, nullptr);
+    m_voices = voices;
+    if (m_voices)
+        connect(m_voices, &VoiceService::voicesChanged, this, &AudioStudioWorkspace::refreshTransport);
+    refreshTransport();
+}
+
+bool AudioStudioWorkspace::speak()
+{
+    const Scene* s = current();
+    if (!s || !m_voices || !m_project)
+        return false;
+    pause();
+    QString text;
+    QString voice;
+    if (const AudioClip* c = s->audio.clip(selectedClipId()); c && !c->line.isEmpty()) {
+        text = c->line;
+        voice = c->voiceId;
+        if (voice.isEmpty())
+            voice = m_voices->voicesFor(*m_project, {c->speaker}).value(c->speaker);
+    }
+    SpeakDialog dialog(*m_voices, text, voice, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return false;
+    return speakLine(dialog.text(), dialog.voiceId());
+}
+
+bool AudioStudioWorkspace::speakLine(const QString& text, const QString& voiceId)
+{
+    const Scene* s = current();
+    const QString line = text.trimmed().left(audio::kMaxLineLength);
+    if (!s || !m_voices || !m_project || line.isEmpty() || voiceId.isEmpty())
+        return false;
+    QUndoStack* undo = m_project->undoStack();
+    const int steps = undo->count();
+    undo->beginMacro(tr("Speak line"));
+    Scene after = *s;
+    QString clipId = selectedClipId();
+    AudioClip* c = after.audio.clip(clipId);
+    if (c && !c->line.isEmpty()) {
+        if (c->line != line) {
+            c->line = line;
+            c->name = (c->speaker.isEmpty() ? tr("Narrator: %1").arg(line)
+                                            : QStringLiteral("%1: %2").arg(c->speaker, line)).left(200);
+            (void)applyScene(after, tr("Speak line"));
+        }
+    } else {
+        // A new line at the playhead on the Voice track (made if needed).
+        AudioTrack* track = nullptr;
+        for (AudioTrack& t : after.audio.tracks) {
+            if (t.name == tr("Voice"))
+                track = &t;
+        }
+        if (!track && after.audio.tracks.size() < audio::kMaxTracks) {
+            after.audio.tracks << audio::makeTrack(tr("Voice"));
+            track = &after.audio.tracks.last();
+        }
+        if (!track) {
+            undo->endMacro();
+            return false;
+        }
+        AudioClip clip;
+        clip.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        clip.name = line.left(200);
+        clip.line = line;
+        clip.startFrame = currentFrame();
+        clip.lengthMs = 1000;
+        track->clips << clip;
+        after.audio.sortClips();
+        clipId = clip.id;
+        (void)applyScene(after, tr("Speak line"));
+    }
+    const AudioClip* placed = current() ? current()->audio.clip(clipId) : nullptr;
+    speech::VoiceApplyResult r;
+    if (placed)
+        r = m_voices->makeVoices(this, *m_project,
+                                 {speech::VoiceLine{m_currentId, clipId, placed->speaker, line, voiceId}},
+                                 tr("Speak line"));
+    undo->endMacro();
+    if (r.made == 0) {
+        if (undo->count() > steps)
+            undo->undo(); // nothing was spoken: take the new line away again
+        emit statusMessage(VoiceService::describe(r));
+        return false;
+    }
+    selectClip(clipId);
+    emit statusMessage(tr("The line was spoken."));
+    return true;
+}
+
+bool AudioStudioWorkspace::makeSceneVoices()
+{
+    const Scene* s = current();
+    if (!s || !m_voices || !m_project)
+        return false;
+    pause();
+    QStringList speakers;
+    for (const AudioTrack& t : s->audio.tracks) {
+        for (const AudioClip& c : t.clips)
+            speakers << c.speaker;
+    }
+    speakers.removeDuplicates();
+    const QMap<QString, QString> chosen = m_voices->voicesFor(*m_project, speakers);
+    const auto lines = speech::voiceLines({*s}, false, [&chosen](const QString& who) {
+        return chosen.value(who, chosen.value(QString()));
+    });
+    if (lines.isEmpty())
+        return false;
+    const speech::VoiceApplyResult r = m_voices->makeVoices(this, *m_project, lines, tr("Make voices"));
+    emit statusMessage(VoiceService::describe(r));
+    refreshTransport();
+    return r.made > 0;
 }
 
 } // namespace cf::ui

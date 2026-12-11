@@ -2,6 +2,7 @@
 
 #include "core/settings/AppSettings.h"
 #include "core/render/Ffmpeg.h"
+#include "ui/audio/VoicesPanel.h"
 #include "ui/Icons.h"
 
 #include <QComboBox>
@@ -19,7 +20,7 @@
 
 namespace cf::ui {
 
-SettingsWorkspace::SettingsWorkspace(AppSettings& settings, QWidget* parent)
+SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices, QWidget* parent)
     : Workspace(QStringLiteral("settings"), tr("Settings"), loadIcon(QStringLiteral("settings")), parent)
     , m_settings(settings)
 {
@@ -172,6 +173,9 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, QWidget* parent)
     m_ffmpegStatus->setWordWrap(true);
     exportForm->addRow(QString(), m_ffmpegStatus);
     layout->addWidget(exportGroup);
+
+    if (voices)
+        layout->addWidget(new VoicesPanel(*voices, content));
 
     // --- Privacy ---------------------------------------------------------
     auto* privacy = new QGroupBox(tr("Privacy"), content);

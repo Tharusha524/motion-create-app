@@ -13,12 +13,15 @@ class AppSettings;
 
 namespace cf::ui {
 
+class VoiceService;
+
 /// Application preferences. Every change is applied and saved immediately.
 class SettingsWorkspace : public Workspace {
     Q_OBJECT
 
 public:
-    explicit SettingsWorkspace(AppSettings& settings, QWidget* parent = nullptr);
+    /// voices may be null (no Voices section).
+    explicit SettingsWorkspace(AppSettings& settings, VoiceService* voices = nullptr, QWidget* parent = nullptr);
     void activated() override;
 
 private:

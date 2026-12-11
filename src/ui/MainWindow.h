@@ -3,6 +3,8 @@
 #include <QMainWindow>
 #include <QPointer>
 
+#include <memory>
+
 class QAction;
 class QLabel;
 class QListWidget;
@@ -27,6 +29,7 @@ class AudioStudioWorkspace;
 class StoryStudioWorkspace;
 class DashboardWorkspace;
 class ThemeManager;
+class VoiceService;
 class Workspace;
 
 /// The application window: workspace navigation, menus, status bar, and the
@@ -96,6 +99,7 @@ private:
     ProductionStudioWorkspace* m_production = nullptr;
     AudioStudioWorkspace* m_audio = nullptr;
     StoryStudioWorkspace* m_story = nullptr;
+    std::unique_ptr<VoiceService> m_voices;
     QUndoGroup* m_undoGroup = nullptr;
 
     QAction* m_saveAction = nullptr;

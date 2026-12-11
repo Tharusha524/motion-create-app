@@ -1,8 +1,9 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.6.0. This version covers projects, the Character Studio, the
+_Version 0.7.0. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
-the Production Studio, the Asset Library and Settings._
+voices (text-to-speech), the Production Studio, the Asset Library and
+Settings._
 
 ## The window
 
@@ -226,7 +227,7 @@ that is still loading is silent that time and the status bar says so.
 ## Story Studio
 
 Write a story and let the app turn it into scenes. Everything works
-offline; no AI is used. The result is ordinary scenes and characters that
+offline; the story is read by rules, not by an AI. The result is ordinary scenes and characters that
 you then change in the other studios.
 
 1. **Write** the story on the left (or click **Example**). It is saved
@@ -241,7 +242,10 @@ you then change in the other studios.
    ⚠ could not be turned into animation; the note says why.
 4. **Cast:** for each name, choose a character from your library or keep
    **New character** (one is made for you; the same name always gets the
-   same look).
+   same look). If voices are installed, also choose each character's
+   **Voice** and the **Narrator's voice**, or keep **Automatic** (the
+   narrator gets the default voice, the characters the other voices of the
+   same language in turn).
 5. Click **Build Scenes**. The scenes appear in the Scene, Animation, Audio
    and Production studios. **Open in Animation Studio** shows the selected
    scene. One **Ctrl+Z** undoes the whole build.
@@ -269,9 +273,11 @@ storyboard.
 
 **Dialogue sound.** Every spoken or narrated line is put on the scene's
 **Dialogue** or **Narrator** sound track as a *placeholder*: a dashed clip
-that shows the words and where they go, but plays nothing. In the Audio
-Studio, select a placeholder and click **Record**: your recording replaces
-it at the same place.
+that shows the words and where they go, but plays nothing. Click **Make Voices** to let the chosen voices read every placeholder
+(see *Voices* below), or in the Audio Studio select a placeholder and click
+**Record**: your recording replaces it at the same place. **Make Voices**
+again, when every line has a voice, offers to make them again with the
+voices chosen now; recordings are never replaced.
 
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
@@ -303,6 +309,12 @@ Add dialogue, music and sound effects to a scene, or record your voice.
   the Asset Library and places it on a **Voice** track where recording
   began. If a dialogue placeholder (from the Story Studio) is selected when
   you start, the take replaces that placeholder instead.
+
+- **Speak…** lets a voice say a line: type it (or keep the selected
+  line's words), choose the voice, **Listen**, then **Speak**. With a line
+  selected (a placeholder or a line spoken before) the voice replaces it;
+  otherwise the line goes on the **Voice** track at the playhead. **Voice
+  All Lines** speaks every placeholder of the scene.
 
 Supported files: WAV, MP3 and FLAC work on their own; OGG and the sound
 of MP4/MOV/WEBM/MKV videos need FFmpeg (see Settings). Every change is one
@@ -368,15 +380,47 @@ Use it to bring your own pictures and sounds into a project.
   application and in the `CF_FFMPEG` environment variable. The line below
   shows the version found. FFmpeg is needed for MP4 and GIF export and for
   OGG and video sound.
+- **Voices:** the voice manager; see *Voices* below.
+
+## Voices
+
+Voices read dialogue aloud (text-to-speech). They run on this computer:
+your text is never sent anywhere. **Settings → Voices** is the voice
+manager:
+
+- The table lists every voice with its language, kind, size on disk,
+  roughly how much memory it needs and its **licence**. Check the licence
+  before you publish a video made with a voice.
+- **Try a voice:** select one, type something and click **Listen**.
+- **Default voice** is used for the narrator and new lines; **Speaking
+  speed** (50–200 %) applies to every voice made from now on.
+- **Windows voices** come with Windows (e.g. Microsoft David, Zira, Mark).
+  Add more languages in Windows Settings → Time & language → Speech, then
+  click **Look Again**.
+- **Voice models** are optional extra voices: each is a folder with
+  `model.onnx` (a VITS voice) and `voice.json` (its name, language,
+  licence and alphabet), put in the **Voice models** folder (default
+  `D:\CartoonForge\Voices`). They run with **ONNX Runtime**
+  (`onnxruntime.dll`, MIT licence), which is found next to the application
+  or chosen under **ONNX Runtime**. A model is loaded the first time it
+  speaks; the first line takes a few seconds.
+
+Made voices are added to the Asset Library like recordings. When a spoken
+line is longer than the time the storyboard planned, the lines after it on
+the same track start later and the scene grows, so no one talks over
+anyone; the animation is not retimed (move it in the Animation Studio if
+needed).
 
 ## Privacy
 
 CartoonForge Studio works completely offline. It collects no usage data and
-never uploads your projects, stories or files.
+never uploads your projects, stories or files. Voices run on this computer
+too.
 
 ## Where things are stored
 
 - Projects: wherever you created them (default `D:\CartoonForge\Projects`).
+- Voice models: `D:\CartoonForge\Voices` (or the folder chosen in Settings).
 - Settings: `%APPDATA%\CartoonForge\CartoonForge Studio.ini`.
 - Log file (useful when reporting problems):
   `%LOCALAPPDATA%\CartoonForge\CartoonForge Studio\logs\cartoonforge.log`.

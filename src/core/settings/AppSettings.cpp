@@ -8,6 +8,7 @@
 #include <QStorageInfo>
 
 #include <algorithm>
+#include <cmath>
 
 namespace cf {
 
@@ -22,6 +23,10 @@ const QString height = QStringLiteral("project/defaultHeight");
 const QString fps = QStringLiteral("project/defaultFps");
 const QString recent = QStringLiteral("recent/projects");
 const QString ffmpeg = QStringLiteral("export/ffmpegPath");
+const QString voiceModels = QStringLiteral("voices/modelsDir");
+const QString onnxRuntime = QStringLiteral("voices/onnxRuntime");
+const QString defaultVoice = QStringLiteral("voices/default");
+const QString voiceSpeed = QStringLiteral("voices/speed");
 const QString exportPrefs = QStringLiteral("export/preferences");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
@@ -101,6 +106,65 @@ QString AppSettings::builtInProjectsDirectory()
         return QStringLiteral("D:/CartoonForge/Projects");
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     return QDir(docs).filePath(QStringLiteral("CartoonForge Projects"));
+}
+
+QString AppSettings::builtInVoiceModelsDirectory()
+{
+    const QStorageInfo d(QStringLiteral("D:/"));
+    if (d.isValid() && d.isReady() && !d.isReadOnly())
+        return QStringLiteral("D:/CartoonForge/Voices");
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("Voices"));
+}
+
+QString AppSettings::voiceModelsDirectory() const
+{
+    const QString stored = m_settings->value(key::voiceModels).toString();
+    return stored.isEmpty() ? builtInVoiceModelsDirectory() : stored;
+}
+
+void AppSettings::setVoiceModelsDirectory(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : normalizePath(path.trimmed());
+    if (cleaned == m_settings->value(key::voiceModels).toString())
+        return;
+    m_settings->setValue(key::voiceModels, cleaned);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::onnxRuntimePath() const { return m_settings->value(key::onnxRuntime).toString(); }
+
+void AppSettings::setOnnxRuntimePath(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : QDir::cleanPath(path.trimmed());
+    if (cleaned == onnxRuntimePath())
+        return;
+    m_settings->setValue(key::onnxRuntime, cleaned);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::defaultVoice() const { return m_settings->value(key::defaultVoice).toString(); }
+
+void AppSettings::setDefaultVoice(const QString& voiceId)
+{
+    if (voiceId == defaultVoice())
+        return;
+    m_settings->setValue(key::defaultVoice, voiceId);
+    emit voiceSettingsChanged();
+}
+
+double AppSettings::voiceSpeed() const
+{
+    const double v = m_settings->value(key::voiceSpeed, 1.0).toDouble();
+    return std::isfinite(v) ? std::clamp(v, 0.5, 2.0) : 1.0;
+}
+
+void AppSettings::setVoiceSpeed(double speed)
+{
+    speed = std::isfinite(speed) ? std::clamp(speed, 0.5, 2.0) : 1.0;
+    if (qFuzzyCompare(speed, voiceSpeed()))
+        return;
+    m_settings->setValue(key::voiceSpeed, speed);
+    emit voiceSettingsChanged();
 }
 
 QString AppSettings::ffmpegPath() const { return m_settings->value(key::ffmpeg).toString(); }

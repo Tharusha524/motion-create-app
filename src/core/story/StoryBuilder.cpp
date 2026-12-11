@@ -203,6 +203,8 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
             clip.name = (narrator ? QObject::tr("Narrator: %1").arg(b.text)
                                   : QStringLiteral("%1: %2").arg(b.character, b.text))
                             .left(200);
+            clip.speaker = narrator ? QString() : b.character;
+            clip.line = b.text.trimmed().left(audio::kMaxLineLength);
             clip.startFrame = start;
             clip.lengthMs = std::max<qint64>(1, qint64(std::llround(frames * 1000.0 / ctx.fps)));
             soundTrack(s, narrator ? QObject::tr("Narrator") : QObject::tr("Dialogue")).clips << clip;

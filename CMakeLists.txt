@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.6.0
+    VERSION 0.7.0
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -37,6 +37,18 @@ if(CF_FFMPEG_DIR AND EXISTS "${CF_FFMPEG_DIR}/ffmpeg.exe")
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin/ffmpeg"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_cf_ffmpeg_files} "${CMAKE_BINARY_DIR}/bin/ffmpeg/"
         COMMENT "Copying FFmpeg to bin/ffmpeg"
+        VERBATIM)
+endif()
+
+# ONNX Runtime for development: copies onnxruntime.dll to bin/onnxruntime,
+# where the voice models engine looks for it (TD-024). Optional.
+set(CF_ONNXRUNTIME_DIR "" CACHE PATH "Folder containing onnxruntime.dll, copied to bin/onnxruntime")
+if(CF_ONNXRUNTIME_DIR AND EXISTS "${CF_ONNXRUNTIME_DIR}/onnxruntime.dll")
+    add_custom_target(cf_deploy_onnxruntime ALL
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin/onnxruntime"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CF_ONNXRUNTIME_DIR}/onnxruntime.dll"
+                "${CMAKE_BINARY_DIR}/bin/onnxruntime/"
+        COMMENT "Copying ONNX Runtime to bin/onnxruntime"
         VERBATIM)
 endif()
 

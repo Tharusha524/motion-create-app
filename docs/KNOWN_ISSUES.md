@@ -39,5 +39,9 @@
 | KI-039 | Low | Building again replaces scenes built before from the story, including changes made to them in other studios (asked first; one Ctrl+Z undoes it). | Consider merging hand edits. |
 | KI-040 | Low | Story scenes are simple: characters stand in a row on the ground, facing the middle; there are no camera moves and no interaction with props ("sits on the bench" sits where the character is). Walks and runs are shortened to stay in the frame. Backgrounds are the four built-in templates; imported pictures are not used. | Smarter layout and background matching from the Asset Library later. |
 | KI-041 | Info | New characters made for a story get a look chosen from their name; descriptions in the text ("a tall girl with red hair") are not used. | Phase 7/8. |
-| KI-042 | Info | Dialogue is placeholders only: record it in the Audio Studio. There is no text-to-speech. | Optional local TTS in Phase 7. |
+| KI-042 | Info | ~~Dialogue is placeholders only.~~ Fixed in 0.7.0: Make Voices / Speak (TD-024). | Closed. |
+| KI-043 | Low | Voice models read only the characters in their `voice.json` (e.g. a Sinhala voice skips English words); Windows voices read their own language. Numbers are not spelled out for model voices. | Pick a voice per character; number reading later. |
+| KI-044 | Low | A spoken line longer than the storyboard planned moves the following lines on its track later and lengthens the scene, but the animation (talk motions, faces) is not retimed. | Retime the story beats from the spoken lengths. |
+| KI-045 | Info | Voices have no lip sync yet: characters use the "talk" motion while a line is planned. | Mouth shapes from the sound (later phase). |
+| KI-046 | Info | ONNX Runtime is not bundled: voice models need `onnxruntime.dll` next to the application or chosen in Settings (the dev build copies it when `CF_ONNXRUNTIME_DIR` is set). | Ship it with the installer (Phase 9) if model voices are offered. |
 

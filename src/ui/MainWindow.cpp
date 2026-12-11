@@ -10,6 +10,7 @@
 #include "core/util/FileUtils.h"
 #include "core/util/Logging.h"
 #include "ui/Icons.h"
+#include "ui/audio/VoiceService.h"
 #include "ui/dialogs/NewProjectDialog.h"
 #include "ui/dialogs/ProjectPropertiesDialog.h"
 #include "ui/theme/ThemeManager.h"
@@ -104,6 +105,7 @@ MainWindow::~MainWindow() = default;
 
 void MainWindow::buildWorkspaces()
 {
+    m_voices = VoiceService::createDefault(m_settings);
     m_dashboard = new DashboardWorkspace(m_settings, m_stack);
     connect(m_dashboard, &DashboardWorkspace::newProjectRequested, this, &MainWindow::newProject);
     connect(m_dashboard, &DashboardWorkspace::openProjectRequested, this, &MainWindow::openProject);
@@ -126,6 +128,7 @@ void MainWindow::buildWorkspaces()
             [this](const QString& text) { showStatus(text); });
     addWorkspace(m_animation);
     m_story = new StoryStudioWorkspace(m_stack);
+    m_story->setVoices(m_voices.get());
     connect(m_story, &StoryStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     connect(m_story, &StoryStudioWorkspace::openSceneRequested, this, [this](const QString& sceneId) {
         m_animation->selectScene(sceneId);
@@ -133,6 +136,7 @@ void MainWindow::buildWorkspaces()
     });
     addWorkspace(m_story);
     m_audio = new AudioStudioWorkspace(m_stack);
+    m_audio->setVoices(m_voices.get());
     connect(m_audio, &AudioStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     addWorkspace(m_audio);
     m_production = new ProductionStudioWorkspace(m_settings, m_stack);
@@ -144,7 +148,7 @@ void MainWindow::buildWorkspaces()
     connect(m_assets, &AssetLibraryWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     addWorkspace(m_assets);
 
-    addWorkspace(new SettingsWorkspace(m_settings, m_stack));
+    addWorkspace(new SettingsWorkspace(m_settings, m_voices.get(), m_stack));
 }
 
 void MainWindow::addWorkspace(Workspace* workspace)

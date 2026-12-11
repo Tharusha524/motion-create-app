@@ -26,16 +26,17 @@
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
-            │ animation/ audio/ render/ story/ settings/   │  + miniaudio
-            │ system/ util/                                │
+            │ animation/ audio/ render/ story/ speech/     │  + miniaudio
+            │ settings/ system/ util/                      │  + SAPI (Windows)
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   external  │ ffmpeg.exe — separate process, found at run  │  optional (TD-019)
             │ time; only MP4/GIF and some decoding need it │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
-  plugins   │ AI plugin interfaces (Phase 7), loaded only  │  optional
-            │ if installed; core never requires them       │
+  plugins   │ Speech engines (Phase 7, TD-024): Windows    │  optional
+            │ voices; voice models via onnxruntime.dll,    │
+            │ loaded only when a model voice first speaks  │
             └──────────────────────────────────────────────┘
 ```
 
@@ -56,6 +57,7 @@ include any `QtWidgets` header.
 | `audio/` | Scene sound: model, decoding, mixing, devices (TD-020) | `SceneAudio` / `AudioTrack` / `AudioClip`, `AudioBuffer` (48 kHz stereo float), `decodeAudioFile()`, `WavWriter`, `mixScene()` + `limit()`, `AudioCache` (decoded sounds + waveform peaks, background decoding, LRU ≤ 1 GB), `AudioPlayer`, `AudioRecorder` |
 | `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()` |
 | `story/` | Story → storyboard → scenes (TD-022) | `StoryDocument` / `Storyboard` / `StoryScene` / `StoryBeat` / `CastMember`; `parseStory()` (rule-based, offline); `planBuild()` (works out new characters and scenes without changing anything), `applyBuild()` (one undo macro); `storyWarnings()` |
+| `speech/` | Text-to-speech, offline (TD-024) | `SpeechEngine` (plugin interface: voices, speak, unload), `SpeechRegistry` (all engines, thread-safe, one engine call at a time), `WindowsVoices` (SAPI 5: Desktop + OneCore voices), `VitsVoices` + `VitsTokenizer` (VITS ONNX models described by `voice.json`, ONNX Runtime C API loaded with `LoadLibrary`), `autoVoices()` / `storyVoices()`, `voiceLines()`, `SpeechJob` (worker thread), `placeSpokenLine()`, `applySpokenLines()` (one undo macro) |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -128,6 +130,7 @@ the canvas previews locally and pushes one command on mouse release.
 | Palette and scene thumbnails | Image palette: `QThreadPool` (1 thread); scene list: main | Scene thumbnails are 96×54 `renderCameraFrame()` images cached per modification time |
 | Sound decoding | `AudioCache`'s own `QThreadPool`, max 2 threads | Result handed back with a queued call; a generation counter drops results after `clear()`; cancelled and waited for on destruction |
 | Sound playback / recording | miniaudio's device thread | The callback only mixes from an immutable snapshot (replaced while the device is stopped) or copies input into a locked buffer; a 100 ms main-thread timer writes recordings to disk |
+| Text-to-speech | One `QThread` per `SpeechJob`, low priority | Speaks lines one by one through `SpeechRegistry` into WAV files in `.cache/voices/`; never touches `Project`. Cancel flag checked between lines (and by SAPI every 100 ms). The main thread imports the WAVs and updates the scenes (`applySpokenLines()`). SAPI gets COM per call (MTA; the UI thread's STA is reused) |
 | Export | One `QThread` per `ExportJob`, low priority | Receives copies of scenes, characters, images and decoded sounds (`ExportInput`); never touches `Project`. Pipes raw frames to `ffmpeg.exe` (blocking `QProcess` in the worker); cancel flag checked every frame; outputs written as `.part` and renamed only on success |
 
 ## UI structure
@@ -145,7 +148,12 @@ the canvas previews locally and pushes one command on mouse release.
 | Production Studio | `ProductionStudioWorkspace` | Working. Film order is project metadata (`Project::setFilm()`, undoable); exports run as `ExportJob`s. |
 | Story Studio | `StoryStudioWorkspace` | Working. The story lives in `project.json` (`Project::setStory()`, undoable; typing is stored 0.4 s after it stops and merges into one step). Building goes through `story::planBuild()` / `applyBuild()`, so the result is ordinary characters and scenes. |
 | Asset Library | `AssetLibraryWorkspace` | Working |
-| Settings | `SettingsWorkspace` | Working |
+| Settings | `SettingsWorkspace` (+ `VoicesPanel`, the voice manager) | Working |
+
+`VoiceService` (owned by `MainWindow`) wraps the `SpeechRegistry`, follows
+the voice settings and is handed to the Story Studio (cast voices, Make
+Voices), the Audio Studio (Speak…, `SpeakDialog`, Voice All Lines) and
+Settings. Without it (null) those controls are hidden.
 
 Workspaces raise intents as signals (for example
 `DashboardWorkspace::newProjectRequested`), and `MainWindow` runs the
@@ -167,7 +175,7 @@ unresolved.
   in the engine. Audio is converted at the boundary.
 - **Render pipeline (Phase 5):** scene graph → QPainter (CPU) or OpenGL 3.3
   (optional) → frame queue → FFmpeg (LGPL build, loaded on demand).
-- **Plugins (Phase 7):** abstract interfaces (`IStoryGenerator`,
-  `ITextToSpeech`, …) in a header-only `cf_plugin_api`, implemented by
-  DLLs that are discovered at runtime and listed with model name, licence,
-  size, RAM needs and execution providers.
+- **Plugins (Phase 7):** text-to-speech uses `speech::SpeechEngine`
+  (TD-024); each engine lists its voices with name, licence, size and RAM
+  needs. Next: the same pattern for an optional story generator (local
+  LLM) and speech recognition (whisper.cpp).

@@ -199,7 +199,7 @@ void AudioTimelineWidget::drawClip(QPainter& p, const audio::AudioClip& clip, co
         p.drawText(rect.adjusted(6, 2, -4, 0), Qt::AlignTop | Qt::AlignLeft, clip.name);
         p.setPen(base.lighter(140));
         p.drawText(rect.adjusted(6, 0, -4, -3), Qt::AlignBottom | Qt::AlignLeft,
-                   tr("No sound yet: select it and click Record"));
+                   tr("No sound yet: select it, then Speak or Record"));
         p.restore();
         return;
     }

@@ -28,6 +28,8 @@ const QString seconds = QStringLiteral("seconds");
 const QString withPrevious = QStringLiteral("withPrevious");
 const QString note = QStringLiteral("note");
 const QString name = QStringLiteral("name");
+const QString voice = QStringLiteral("voice");
+const QString narratorVoice = QStringLiteral("narratorVoice");
 } // namespace key
 
 QString toString(BeatKind kind)
@@ -135,9 +137,13 @@ QJsonObject StoryDocument::toJson() const
         QJsonObject o{{key::name, m.name}};
         if (!m.characterId.isEmpty())
             o[key::character] = m.characterId;
+        if (!m.voiceId.isEmpty())
+            o[key::voice] = m.voiceId;
         cast.append(o);
     }
     json[key::board] = QJsonObject{{key::scenes, scenes}, {key::cast, cast}};
+    if (!narratorVoice.isEmpty())
+        json[key::narratorVoice] = narratorVoice;
     return json;
 }
 
@@ -145,6 +151,7 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
 {
     StoryDocument d;
     d.text = json.value(key::text).toString();
+    d.narratorVoice = json.value(key::narratorVoice).toString();
     const QJsonObject board = json.value(key::board).toObject();
     for (const QJsonValue& sv : board.value(key::scenes).toArray()) {
         const QJsonObject so = sv.toObject();
@@ -175,10 +182,11 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
     }
     for (const QJsonValue& cv : board.value(key::cast).toArray()) {
         const QJsonObject co = cv.toObject();
-        d.board.cast << CastMember{co.value(key::name).toString(), co.value(key::character).toString()};
+        d.board.cast << CastMember{co.value(key::name).toString(), co.value(key::character).toString(),
+                                   co.value(key::voice).toString()};
     }
     for (auto it = json.begin(); it != json.end(); ++it) {
-        if (it.key() != key::text && it.key() != key::board)
+        if (it.key() != key::text && it.key() != key::board && it.key() != key::narratorVoice)
             d.unknownFields.insert(it.key(), it.value());
     }
     if (auto st = validateStory(d); !st.ok())
@@ -204,10 +212,14 @@ Status validateStory(const StoryDocument& story)
     if (b.cast.size() > kMaxCastMembers)
         return Status::failure(QStringLiteral("A story can have at most %1 characters.").arg(kMaxCastMembers));
     QSet<QString> names;
+    if (story.narratorVoice.size() > 1000)
+        return Status::failure(QStringLiteral("The narrator has an invalid voice."));
     for (const CastMember& m : b.cast) {
         const QString n = m.name.trimmed().toLower();
         if (n.isEmpty() || m.name.size() > kMaxNameLength)
             return Status::failure(QStringLiteral("A story character has an empty or too long name."));
+        if (m.voiceId.size() > 1000)
+            return Status::failure(QStringLiteral("The story character \"%1\" has an invalid voice.").arg(m.name));
         if (names.contains(n))
             return Status::failure(QStringLiteral("The story character \"%1\" is listed twice.").arg(m.name));
         names.insert(n);

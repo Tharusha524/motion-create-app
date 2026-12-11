@@ -45,6 +45,10 @@ add_library(cf_core STATIC
     story/Story.h               story/Story.cpp
     story/StoryParser.h         story/StoryParser.cpp
     story/StoryBuilder.h        story/StoryBuilder.cpp
+    speech/Speech.h             speech/Speech.cpp
+    speech/WindowsVoices.h      speech/WindowsVoices.cpp
+    speech/VitsVoices.h         speech/VitsVoices.cpp
+    speech/VoiceLines.h         speech/VoiceLines.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )
@@ -59,6 +63,10 @@ target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_p
 target_compile_definitions(cf_core PRIVATE MA_NO_ENGINE MA_NO_NODE_GRAPH MA_NO_ENCODING MA_NO_GENERATION)
 set_source_files_properties(audio/MiniaudioImpl.cpp PROPERTIES COMPILE_OPTIONS "/W0" SKIP_PRECOMPILE_HEADERS ON)
 
+# ONNX Runtime (MIT): only the C API headers are vendored. onnxruntime.dll
+# is loaded at run time when a voice model first speaks (TD-024).
+target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/onnxruntime/include")
+
 target_link_libraries(cf_core
     PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql
-    PRIVATE $<$<PLATFORM_ID:Windows>:psapi>)
+    PRIVATE $<$<PLATFORM_ID:Windows>:psapi> $<$<PLATFORM_ID:Windows>:sapi> $<$<PLATFORM_ID:Windows>:ole32>)

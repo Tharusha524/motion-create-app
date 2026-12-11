@@ -1,5 +1,43 @@
 # Test Report
 
+## Run: 2026-12-11 — Phase 7 (text-to-speech), version 0.7.0
+
+**Environment:** as below (Phase 6), plus ONNX Runtime 1.31.1 (CPU) for the
+voice-model test and the Windows voices Microsoft David, Mark, Zira (OneCore)
+and David/Zira Desktop. Voice models used by the optional test
+(`CF_TEST_VOICE_MODELS`): Sinhala VITS "Roshan" and "Sanuki".
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`) | **215 / 215 passed** |
+| Release UI (desktop, real fonts) | `cf_ui_tests` | **65 / 65 passed** |
+| Debug | — | Not run this phase |
+| App launch | `CartoonForgeStudio.exe` 0.7.0, close via window | Responding, exit code 0, private memory 50.6 MB |
+
+### New automated tests in Phase 7 (17)
+
+| Suite | Tests | Covers |
+|---|---|---|
+| SpeechText | 2 | Cleaning (brackets, markup), sentence splitting with a length limit, SAPI rate mapping, size text; resampling to 48 kHz stereo, silence trimming |
+| SpeechRegistry | 2 | Voices listed, text cleaned before speaking, speed clamped, unknown voice / empty / too long / failing / cancelled lines refused; **automatic voices**: narrator = default, characters = other voices of the same language in turn, chosen voices kept, missing ones replaced |
+| VitsVoices | 3 | **Tokenizer** (drop, romanize tables longest-first, letters, blanks, case); model folders listed with name, language, licence, size and memory, broken folders skipped; **real models (optional): tokens equal the models' own test files and both Sinhala voices speak** |
+| WindowsVoices | 1 | **Every installed Windows voice speaks** a line (Desktop and OneCore); faster speed gives shorter speech |
+| VoiceLines | 5 | Clip `speaker`/`line`/`voice` and story voice choices saved; placeholders of a built story listed with speakers and voices; **SpeechJob + applySpokenLines replace every placeholder in one undo step**, WAVs imported and removed, undo/redo exact; **longer lines push later lines and the scene grows**; failed and cancelled lines reported |
+| Voices (UI) | 4 | Story Studio: voice combos ("Automatic (Bob)"), **Make Voices** fills all placeholders in one step, choosing a voice and making them again, voices survive a new storyboard, undo back to placeholders; Audio Studio: **Speak** a new line at the playhead, replace a selected placeholder with edited text, failing line changes nothing, **Voice All Lines**; Speak dialog; voice manager table, default voice, Listen, speed; Settings shows the manager |
+
+### Measured (Release)
+
+| Operation | Result |
+|---|---|
+| Windows voice, one short line | 27–300 ms (first call slowest) |
+| Sinhala VITS voice, first line incl. loading the 114 MB model | 3.1–3.9 s (Roshan), 4.1–4.3 s (Sanuki) for 2.3–3.0 s of speech (two runs) |
+
+### Problems found and fixed during this run
+
+1. A raw string in a test ended early at `(test)"`; used a custom delimiter.
+2. A test looked at a deleted (not yet destroyed) cast combo; it now
+   flushes deferred deletes first.
+
 ## Run: 2026-12-11 — Phase 6, version 0.6.0
 
 **Environment:** Windows 10 Pro 19045, Intel i5-1135G7, 16 GB RAM, Intel

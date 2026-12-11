@@ -8,6 +8,7 @@
 #include "core/story/StoryBuilder.h"
 #include "core/story/StoryParser.h"
 #include "ui/Icons.h"
+#include "ui/audio/VoiceService.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -240,15 +241,31 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
 
     auto* castBox = new QGroupBox(tr("Cast"), lower);
     auto* cl = new QVBoxLayout(castBox);
-    m_cast = new QTableWidget(0, 2, castBox);
+    m_cast = new QTableWidget(0, 3, castBox);
     m_cast->setObjectName(QStringLiteral("StoryCast"));
-    m_cast->setHorizontalHeaderLabels({tr("In the story"), tr("Played by")});
+    m_cast->setHorizontalHeaderLabels({tr("In the story"), tr("Played by"), tr("Voice")});
     m_cast->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_cast->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_cast->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    m_cast->setColumnHidden(2, true); // shown when there are voices
     m_cast->verticalHeader()->hide();
     m_cast->setSelectionMode(QAbstractItemView::NoSelection);
     m_cast->setEditTriggers(QAbstractItemView::NoEditTriggers);
     cl->addWidget(m_cast);
+    auto* narratorRow = new QHBoxLayout;
+    auto* narratorLabel = new QLabel(tr("Narrator's voice"), castBox);
+    m_narratorVoice = new QComboBox(castBox);
+    m_narratorVoice->setObjectName(QStringLiteral("NarratorVoice"));
+    connect(m_narratorVoice, &QComboBox::currentIndexChanged, this, [this] {
+        if (!m_updating) {
+            const QString id = m_narratorVoice->currentData().toString();
+            QMetaObject::invokeMethod(this, [this, id] { setCastVoice(QString(), id); }, Qt::QueuedConnection);
+        }
+    });
+    narratorRow->addWidget(narratorLabel);
+    narratorRow->addWidget(m_narratorVoice, 1);
+    cl->addLayout(narratorRow);
+    narratorLabel->setObjectName(QStringLiteral("NarratorVoiceLabel"));
     side->addWidget(castBox, 1);
 
     m_warnings = new QListWidget(lower);
@@ -281,6 +298,13 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
     m_build->setToolTip(tr("Make the scenes and any missing characters. You can undo it."));
     connect(m_build, &QPushButton::clicked, this, [this] { buildScenes(true); });
     buildRow->addWidget(m_build);
+    m_makeVoices = new QPushButton(loadIcon(QStringLiteral("audio")), tr("Make Voices"), panel);
+    m_makeVoices->setObjectName(QStringLiteral("MakeVoices"));
+    m_makeVoices->setToolTip(tr("Read the dialogue of the built scenes aloud with the chosen voices. "
+                                "The voices go in place of the placeholders. You can undo it."));
+    m_makeVoices->hide();
+    connect(m_makeVoices, &QPushButton::clicked, this, [this] { makeVoices(true); });
+    buildRow->addWidget(m_makeVoices);
     l->addLayout(buildRow);
     return panel;
 }
@@ -415,7 +439,10 @@ void StoryStudioWorkspace::setProject(Project* project)
         connect(&chars, &character::CharacterLibrary::characterRemoved, this, castChanged);
         connect(&chars, &character::CharacterLibrary::characterChanged, this, castChanged);
         connect(&chars, &character::CharacterLibrary::libraryReset, this, castChanged);
-        auto scenesChanged = [this] { m_open->setVisible(!sceneIdForOpening().isEmpty()); };
+        auto scenesChanged = [this] {
+            m_open->setVisible(!sceneIdForOpening().isEmpty());
+            m_makeVoices->setEnabled(m_voices && !m_voices->voices().isEmpty() && !sceneIdForOpening().isEmpty());
+        };
         connect(&project->scenes(), &scene::SceneLibrary::sceneAdded, this, scenesChanged);
         connect(&project->scenes(), &scene::SceneLibrary::sceneRemoved, this, scenesChanged);
         connect(&project->scenes(), &scene::SceneLibrary::libraryReset, this, scenesChanged);
@@ -566,8 +593,11 @@ bool StoryStudioWorkspace::makeStoryboard(bool confirm)
     for (int i = 0; i < parsed.board.scenes.size() && i < current.board.scenes.size(); ++i)
         parsed.board.scenes[i].sceneId = current.board.scenes.at(i).sceneId;
     for (story::CastMember& m : parsed.board.cast) {
-        if (const story::CastMember* old = current.board.castMember(m.name); old && !old->characterId.isEmpty())
-            m.characterId = old->characterId;
+        if (const story::CastMember* old = current.board.castMember(m.name)) {
+            if (!old->characterId.isEmpty())
+                m.characterId = old->characterId;
+            m.voiceId = old->voiceId;
+        }
     }
     StoryDocument doc = current;
     doc.board = parsed.board;
@@ -797,10 +827,105 @@ bool StoryStudioWorkspace::setCastCharacter(const QString& name, const QString& 
     return applyStory(doc, tr("Choose who plays %1").arg(name));
 }
 
+bool StoryStudioWorkspace::setCastVoice(const QString& name, const QString& voiceId)
+{
+    if (!m_project)
+        return false;
+    StoryDocument doc = m_project->story();
+    if (name.isEmpty()) {
+        if (doc.narratorVoice == voiceId)
+            return false;
+        doc.narratorVoice = voiceId;
+        return applyStory(doc, tr("Choose the narrator's voice"));
+    }
+    story::CastMember* m = doc.board.castMember(name);
+    if (!m || m->voiceId == voiceId)
+        return false;
+    m->voiceId = voiceId;
+    return applyStory(doc, tr("Choose the voice of %1").arg(name));
+}
+
+void StoryStudioWorkspace::setVoices(VoiceService* voices)
+{
+    if (m_voices)
+        disconnect(m_voices, nullptr, this, nullptr);
+    m_voices = voices;
+    if (m_voices)
+        connect(m_voices, &VoiceService::voicesChanged, this, &StoryStudioWorkspace::refreshCast);
+    refreshCast();
+}
+
+bool StoryStudioWorkspace::makeVoices(bool confirm)
+{
+    if (!m_project || !m_voices)
+        return false;
+    commitText();
+    if (m_voices->voices().isEmpty()) {
+        QMessageBox::information(this, tr("Make Voices"),
+                                 tr("No voices are installed. See Settings → Voices."));
+        return false;
+    }
+    QList<scene::Scene> scenes;
+    QStringList speakers;
+    for (const StoryScene& sc : m_project->story().board.scenes) {
+        if (const scene::Scene* s = m_project->scenes().find(sc.sceneId)) {
+            scenes << *s;
+            for (const audio::AudioTrack& t : s->audio.tracks) {
+                for (const audio::AudioClip& c : t.clips)
+                    speakers << c.speaker;
+            }
+        }
+    }
+    if (scenes.isEmpty()) {
+        m_result->setText(tr("Build the scenes first: Make Voices reads the lines of the built scenes."));
+        return false;
+    }
+    speakers.removeDuplicates();
+    const QMap<QString, QString> chosen = m_voices->voicesFor(*m_project, speakers);
+    const auto voiceFor = [&chosen](const QString& who) { return chosen.value(who, chosen.value(QString())); };
+    QList<speech::VoiceLine> lines = speech::voiceLines(scenes, false, voiceFor);
+    if (lines.isEmpty()) {
+        const QList<speech::VoiceLine> again = speech::voiceLines(scenes, true, voiceFor);
+        if (again.isEmpty()) {
+            m_result->setText(tr("There are no lines to speak: every line has a recording, or there is no "
+                                 "dialogue."));
+            return false;
+        }
+        if (confirm && QMessageBox::question(this, tr("Make Voices"),
+                                             tr("Every line already has a voice. Make the %n line(s) again with "
+                                                "the voices chosen now? Recordings are kept.",
+                                                nullptr, int(again.size()))) != QMessageBox::Yes)
+            return false;
+        lines = again;
+    }
+    const speech::VoiceApplyResult r = m_voices->makeVoices(this, *m_project, lines, tr("Make voices"));
+    m_result->setText(VoiceService::describe(r));
+    emit statusMessage(VoiceService::describe(r));
+    return r.made > 0;
+}
+
 void StoryStudioWorkspace::refreshCast()
 {
     const story::Storyboard* board = storyboard();
     const bool wasUpdating = std::exchange(m_updating, true);
+    const QList<speech::Voice> voices = m_voices ? m_voices->voices() : QList<speech::Voice>();
+    // What "Automatic" means for each character: the voices they would get
+    // if nobody chose one.
+    QMap<QString, QString> automatic;
+    if (m_voices && m_project) {
+        StoryDocument plain = m_project->story();
+        plain.narratorVoice.clear();
+        for (story::CastMember& m : plain.board.cast)
+            m.voiceId.clear();
+        automatic = speech::storyVoices(plain, voices, m_voices->defaultVoice());
+    }
+    const auto voiceName = [&voices](const QString& id) {
+        for (const speech::Voice& v : voices) {
+            if (v.id == id)
+                return v.name;
+        }
+        return QString();
+    };
     m_cast->setRowCount(0);
     if (board) {
         m_cast->setRowCount(int(board->cast.size()));
@@ -824,8 +949,31 @@ void StoryStudioWorkspace::refreshCast()
                 }
             });
             m_cast->setCellWidget(row, 1, combo);
+            if (voices.isEmpty())
+                continue;
+            auto* voice = new QComboBox(m_cast);
+            voice->setObjectName(QStringLiteral("VoiceFor_%1").arg(member.name));
+            fillVoiceCombo(voice, voices, member.voiceId,
+                           tr("Automatic (%1)").arg(voiceName(automatic.value(member.name))));
+            connect(voice, &QComboBox::currentIndexChanged, this, [this, voice, name] {
+                if (!m_updating) {
+                    const QString id = voice->currentData().toString();
+                    QMetaObject::invokeMethod(this, [this, name, id] { setCastVoice(name, id); },
+                                              Qt::QueuedConnection);
+                }
+            });
+            m_cast->setCellWidget(row, 2, voice);
         }
     }
+    m_cast->setColumnHidden(2, voices.isEmpty());
+    if (!voices.isEmpty())
+        fillVoiceCombo(m_narratorVoice, voices, m_project ? m_project->story().narratorVoice : QString(),
+                       tr("Automatic (%1)").arg(voiceName(automatic.value(QString()))));
+    m_narratorVoice->setVisible(!voices.isEmpty());
+    if (auto* label = findChild<QLabel*>(QStringLiteral("NarratorVoiceLabel")))
+        label->setVisible(!voices.isEmpty());
+    m_makeVoices->setVisible(m_voices != nullptr);
+    m_makeVoices->setEnabled(!voices.isEmpty() && !sceneIdForOpening().isEmpty());
     m_updating = wasUpdating;
 }
 
@@ -906,10 +1054,14 @@ bool StoryStudioWorkspace::buildScenes(bool confirm)
     QString text = tr("Done: %1.").arg(parts.join(QStringLiteral(", ")));
     if (!p.warnings.isEmpty())
         text += QLatin1Char(' ') + tr("%n warning(s) are listed above.", nullptr, int(p.warnings.size()));
-    text += QLatin1Char(' ') + tr("Dialogue lines are placeholders on the sound tracks: record them in the Audio "
-                                  "Studio.");
+    text += QLatin1Char(' ') + (m_voices && !m_voices->voices().isEmpty()
+                                    ? tr("Dialogue lines are placeholders on the sound tracks: click Make Voices, "
+                                         "or record them in the Audio Studio.")
+                                    : tr("Dialogue lines are placeholders on the sound tracks: record them in the "
+                                         "Audio Studio."));
     m_result->setText(text);
     m_open->setVisible(!sceneIdForOpening().isEmpty());
+    refreshCast(); // Make Voices can be used now
     emit statusMessage(tr("Scenes built from the story."));
     return true;
 }

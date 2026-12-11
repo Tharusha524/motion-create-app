@@ -1,6 +1,6 @@
 # Third-Party Licences and Dependency Inventory
 
-_Last reviewed: 2026-12-11 (Phase 5). This is the dependency inventory
+_Last reviewed: 2026-12-11 (Phase 7, text-to-speech). This is the dependency inventory
 (SBOM-lite) until a generated SBOM is added in Phase 9._
 
 ## Shipped with the application
@@ -10,6 +10,8 @@ _Last reviewed: 2026-12-11 (Phase 5). This is the dependency inventory
 | Qt — Core, Gui, Widgets, Sql, Svg, Concurrent | 6.8.3 | LGPL-3.0 (open-source option) | Dynamically linked DLLs and plugins, unmodified | Ship the LGPL-3.0 and GPL-3.0 texts; state that Qt is used (Help → About Qt); provide Qt source or a written offer; allow users to replace the Qt DLLs; no EULA terms that forbid reverse engineering for that purpose |
 | SQLite | bundled inside Qt's `qsqlite` plugin | Public domain | Project database | None |
 | miniaudio | 0.11.26 (vendored header, SHA-256 `6b376c7f…c3e0e`) | Public domain (Unlicense) or MIT-0, at the user's choice | Compiled into `cf_core` (`third_party/miniaudio`): sound decoding, playback, recording | None; licence text kept in `third_party/miniaudio/LICENSE` |
+| ONNX Runtime C API headers | 1.31.1 (`onnxruntime_c_api.h`, `onnxruntime_ep_c_api.h`, `onnxruntime_error_code.h`) | MIT | Compiled into `cf_core` (`third_party/onnxruntime`): declarations only, to call `onnxruntime.dll` when it is present (TD-024) | Keep the licence text (`third_party/onnxruntime/LICENSE`) |
+| Windows Speech API (SAPI 5) | part of Windows | Windows licence | `sapi.lib` / COM: the Windows voices (TD-024) | None; nothing is redistributed |
 | Microsoft Visual C++ runtime | 14.44 | Microsoft redistributable licence | Required by the executable (to be bundled by the installer) | Redistribute only the official redistributable |
 
 Qt plugins deployed: platforms (`qwindows`), styles, imageformats (`qgif`,
@@ -31,6 +33,7 @@ and TLS plugins. None of these are loaded. The installer will leave them out
 
 | Component | Version | Licence | Use / notes |
 |---|---|---|---|
+| ONNX Runtime (`onnxruntime.dll`) | 1.31.1 (CPU) | MIT | Runs optional voice models (TD-024). Loaded at run time only when a model voice speaks; the dev build copies it to `bin/onnxruntime/` when `CF_ONNXRUNTIME_DIR` is set. Not shipped yet (KI-046); when shipped, include its LICENSE and ThirdPartyNotices. |
 | FFmpeg (shared, `lgpl` build) | 8.1 | LGPL-2.1+ (verified `--disable-libx264`, no `--enable-gpl` or `--enable-nonfree`) | `ffmpeg.exe` run as a separate program for MP4/GIF export and OGG/video sound (TD-019). The dev build copies it to `bin/ffmpeg/` for testing. **This build compiles in OpenH264, which Cisco's patent licence does not cover. Do not ship it** (TD-008, KI-012). When a build is shipped: include its LGPL text and source offer, unmodified and replaceable. |
 
 ## Present on the dev machine, not yet used
@@ -38,7 +41,6 @@ and TLS plugins. None of these are loaded. The installer will leave them out
 | Component | Version | Licence | Planned use / notes |
 |---|---|---|---|
 | OpenCV | 4.14.0 | Apache-2.0 | Possible image processing (Phase 3+) |
-| ONNX Runtime | 1.31.1 | MIT | Optional AI plugins (Phase 7) |
 | whisper.cpp | 1.9.5 | MIT (code). Model weights are licensed separately. | Optional speech recognition (Phase 7) |
 
 ## Original project assets
@@ -46,6 +48,15 @@ and TLS plugins. None of these are loaded. The installer will leave them out
 All icons in `src/ui/resources/icons/` and the stylesheet were created for
 CartoonForge Studio and are covered by the project's own licence. No
 third-party artwork, fonts, sounds or models are included.
+
+## Voices (not included)
+
+No voice models are shipped. Voices a user adds are listed in Settings →
+Voices with the licence from their `voice.json`; the user must check it
+before publishing videos. Example used in development tests (optional,
+`CF_TEST_VOICE_MODELS`): Sinhala VITS voices "Roshan" and "Sanuki",
+MPL-2.0 (dialoglk SinhalaVITS-TTS models). Piper / espeak-ng voices are not
+supported because espeak-ng is GPL (constraint C-7).
 
 ## Rules for adding anything
 

@@ -33,6 +33,7 @@ file(MAKE_DIRECTORY "${CF_TEST_TMP_DIR}")
 # ---- Core tests (no widgets) ----------------------------------------------
 add_executable(cf_core_tests
     support/TestSupport.h       support/TestSupport.cpp
+    support/FakeSpeech.h
     core/core_test_main.cpp
     core/FileUtilsTests.cpp
     core/ProjectManifestTests.cpp
@@ -56,6 +57,7 @@ add_executable(cf_core_tests
     core/AnimationTests.cpp
     core/AudioExportTests.cpp
     core/StoryTests.cpp
+    core/SpeechTests.cpp
 )
 target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")
@@ -76,6 +78,7 @@ add_executable(cf_ui_tests
     ui/ProductionStudioTests.cpp
     ui/AudioStudioTests.cpp
     ui/StoryStudioTests.cpp
+    ui/VoiceTests.cpp
 )
 target_include_directories(cf_ui_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_ui_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}")

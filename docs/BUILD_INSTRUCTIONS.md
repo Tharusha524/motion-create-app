@@ -44,7 +44,13 @@ set CF_VS_DIR=C:\Program Files\Microsoft Visual Studio\2022\BuildTools
 set CF_GTEST_ARCHIVE=C:\downloads\googletest-1.15.2.zip   :: optional, avoids a download
 set CF_TEMP=D:\tmp\cf-build                              :: optional, compiler temp folder (default build\tmp)
 set CF_FFMPEG_DIR=C:\ffmpeg\bin                          :: optional, copied to bin\ffmpeg
+set CF_ONNXRUNTIME_DIR=C:\onnxruntime\bin               :: optional, onnxruntime.dll copied to bin\onnxruntime
 ```
+
+To also run the optional voice-model test, set `CF_TEST_VOICE_MODELS` to a
+folder of voice models (one sub-folder each with `model.onnx` and
+`voice.json`) before running `cf_core_tests`; without it that test is
+skipped.
 
 The GoogleTest archive is verified against a pinned SHA-256 in
 `tests/CMakeLists.txt`.
@@ -57,6 +63,7 @@ The GoogleTest archive is verified against a pinned SHA-256 in
 - `cf_core_tests.exe`, `cf_ui_tests.exe` — test runners
 - Qt DLLs and plugins, copied there by `windeployqt` after each build
 - `ffmpeg\` — FFmpeg, when `CF_FFMPEG_DIR` is set
+- `onnxruntime\` — ONNX Runtime for voice models, when `CF_ONNXRUNTIME_DIR` is set
 
 ## Running tests manually
 

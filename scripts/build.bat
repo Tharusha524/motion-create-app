@@ -11,6 +11,8 @@ rem   CF_VS_DIR        VS / Build Tools    (default D:\devtools\VSBuildTools)
 rem   CF_GTEST_ARCHIVE local googletest zip (optional, avoids a download)
 rem   CF_FFMPEG_DIR    folder with ffmpeg.exe, copied to bin\ffmpeg (optional;
 rem                    needed for MP4/GIF export and its tests)
+rem   CF_ONNXRUNTIME_DIR folder with onnxruntime.dll, copied to bin\onnxruntime
+rem                    (optional; needed for voice models and their tests)
 rem   CF_TEMP          folder for compiler temp files (default build\tmp, so a
 rem                    full system drive does not break the build)
 rem ---------------------------------------------------------------------------
@@ -21,6 +23,8 @@ if "%CF_VS_DIR%"=="" set "CF_VS_DIR=D:\devtools\VSBuildTools"
 if "%CF_GTEST_ARCHIVE%"=="" if exist "D:\devtools\downloads\googletest\googletest-1.15.2.zip" set "CF_GTEST_ARCHIVE=D:\devtools\downloads\googletest\googletest-1.15.2.zip"
 
 if "%CF_FFMPEG_DIR%"=="" if exist "D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin\ffmpeg.exe" set "CF_FFMPEG_DIR=D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin"
+
+if "%CF_ONNXRUNTIME_DIR%"=="" if exist "D:\devtools\onnxruntime-1.31.1\bin\onnxruntime.dll" set "CF_ONNXRUNTIME_DIR=D:\devtools\onnxruntime-1.31.1\bin"
 
 if "%CF_TEMP%"=="" set "CF_TEMP=%~dp0..\build\tmp"
 if not exist "%CF_TEMP%" mkdir "%CF_TEMP%"

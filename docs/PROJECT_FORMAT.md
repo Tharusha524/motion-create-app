@@ -62,9 +62,11 @@ Folders starting with `.` are internal. `.cache` can be deleted at any time.
             { "kind": "narration", "text": "It was spring.", "seconds": 2.1 },
             { "kind": "action", "character": "Mia", "text": "Mia climbs.", "seconds": 1,
               "note": "No motion for “climbs”; Mia stays still." } ] } ],
-      "cast": [ { "name": "Mia", "character": "<character id>" },   // absent = make a new character
+      "cast": [ { "name": "Mia", "character": "<character id>",   // absent = make a new character
+                  "voice": "windows:HKEY_…\\MSTTS_V110_enUS_ZiraM" },  // optional (0.7); absent = automatic
                 { "name": "Leo" } ]
-    }
+    },
+    "narratorVoice": "vits:voice-si-roshan"  // optional (0.7); absent = the default voice
   }
 }
 ```
@@ -85,7 +87,10 @@ Rules:
   200 scenes, 500 moments per scene, 100 cast names (unique, ignoring case),
   2000 characters of text per moment, each built scene used once. Changing
   the story is an undoable step. A `story` this build cannot read is kept
-  unchanged in the file and the Story Studio starts empty.
+  unchanged in the file and the Story Studio starts empty. Voice ids
+  (`voice`, `narratorVoice`, 0.7) name a voice of this computer:
+  `windows:<SAPI token id>` or `vits:<folder name>`; a voice that is not
+  installed is treated as automatic. Older builds ignore them.
 - `film` is written only when the order was changed or a scene excluded.
   Ids of deleted scenes are ignored. Changing it is an undoable step.
 - **Unknown top-level fields are preserved** when saving, so data added by a
@@ -224,7 +229,10 @@ unique name.
           "volume": 1.0,             // 0–2 (200 %)
           "fadeIn": 100, "fadeOut": 300,   // ms, linear; together ≤ length
           "muted": false },
-        { "id": "…", "name": "Mia: Hello!", "start": 36, "length": 1500 }  // no "asset": placeholder (format 4)
+        { "id": "…", "name": "Mia: Hello!", "start": 36, "length": 1500,  // no "asset": placeholder (format 4)
+          "speaker": "Mia", "line": "Hello!" },        // the spoken line (0.7; no speaker = narrator)
+        { "id": "…", "asset": "<audio asset id>", "name": "Mia: Hi", "start": 80, "length": 900,
+          "speaker": "Mia", "line": "Hi", "voice": "windows:…" }  // sound made by a voice (0.7)
       ] }
   ]
 }
@@ -273,6 +281,12 @@ Rules:
   will go (made by the Story Studio). It plays nothing, is left out of
   exports without a warning, and a recording made while it is selected
   replaces it. Format 3 files open unchanged.
+- **Lines (0.7).** `speaker` and `line` (up to 2000 characters) tell who
+  says what; the Story Studio sets them on placeholders so a voice can be
+  made later. `voice` is set when the sound was made by a voice, so Make
+  Voices can make it again; recordings have no `voice` and are never
+  replaced. These keys are optional and do not change the scene format:
+  older builds ignore them.
 
 ## Saving, autosave and recovery
 

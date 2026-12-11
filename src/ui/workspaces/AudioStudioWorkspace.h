@@ -31,6 +31,7 @@ class AudioRecorder;
 namespace cf::ui {
 
 class AudioTimelineWidget;
+class VoiceService;
 
 /// Audio Studio: the sound of each scene — dialogue, music and effects on
 /// tracks, with trimming, fades and volume, plus microphone recording.
@@ -84,6 +85,17 @@ public:
     QString stopRecording();
     bool isRecording() const;
 
+    // Voices (text-to-speech)
+    void setVoices(VoiceService* voices);
+    /// Asks for a line and a voice (SpeakDialog), then speakLine().
+    bool speak();
+    /// Speaks text with a voice. When the selected clip is a line, the voice
+    /// replaces it (and its text); otherwise a new line is added at the
+    /// playhead on the Voice track. One undo step.
+    bool speakLine(const QString& text, const QString& voiceId);
+    /// Speaks every placeholder line of the scene.
+    bool makeSceneVoices();
+
     AudioTimelineWidget* timeline() const { return m_timeline; }
     QListWidget* soundList() const { return m_sounds; }
 
@@ -128,6 +140,9 @@ private:
     QToolButton* m_playButton = nullptr;
     QLabel* m_timeLabel = nullptr;
     QPushButton* m_recordButton = nullptr;
+    QPushButton* m_speakButton = nullptr;
+    QPushButton* m_sceneVoicesButton = nullptr;
+    VoiceService* m_voices = nullptr;
     QProgressBar* m_level = nullptr;
     QLabel* m_recordTime = nullptr;
 

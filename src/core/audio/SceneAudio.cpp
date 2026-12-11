@@ -37,6 +37,12 @@ QJsonObject clipToJson(const AudioClip& c)
         o[QStringLiteral("fadeOut")] = double(c.fadeOutMs);
     if (c.muted)
         o[QStringLiteral("muted")] = true;
+    if (!c.speaker.isEmpty())
+        o[QStringLiteral("speaker")] = c.speaker;
+    if (!c.line.isEmpty())
+        o[QStringLiteral("line")] = c.line;
+    if (!c.voiceId.isEmpty())
+        o[QStringLiteral("voice")] = c.voiceId;
     return o;
 }
 
@@ -53,6 +59,9 @@ AudioClip clipFromJson(const QJsonObject& o)
     c.fadeInMs = msValue(o.value(QStringLiteral("fadeIn")));
     c.fadeOutMs = msValue(o.value(QStringLiteral("fadeOut")));
     c.muted = o.value(QStringLiteral("muted")).toBool();
+    c.speaker = o.value(QStringLiteral("speaker")).toString();
+    c.line = o.value(QStringLiteral("line")).toString();
+    c.voiceId = o.value(QStringLiteral("voice")).toString();
     return c;
 }
 
@@ -212,6 +221,8 @@ Status validateSceneAudio(const SceneAudio& audio)
                 return Status::failure(QStringLiteral("Audio clip \"%1\" has an invalid length.").arg(c.name));
             if (c.volume < 0 || c.volume > kMaxVolume)
                 return Status::failure(QStringLiteral("Audio clip \"%1\" has an invalid volume.").arg(c.name));
+            if (c.line.size() > kMaxLineLength || c.speaker.size() > 200 || c.voiceId.size() > 1000)
+                return Status::failure(QStringLiteral("Audio clip \"%1\" has a line that is too long.").arg(c.name));
             if (c.fadeInMs + c.fadeOutMs > c.lengthMs)
                 return Status::failure(QStringLiteral("Audio clip \"%1\" has fades longer than the clip.").arg(c.name));
         }

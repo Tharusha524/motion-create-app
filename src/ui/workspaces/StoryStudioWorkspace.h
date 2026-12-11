@@ -19,6 +19,8 @@ class QTreeWidgetItem;
 
 namespace cf::ui {
 
+class VoiceService;
+
 /// Story Studio: write a story, turn it into a storyboard, check and change
 /// the storyboard, then build ordinary scenes from it (TD-022).
 ///
@@ -54,6 +56,14 @@ public:
     bool removeScene(int scene);
     bool removeBeat(int scene, int beat);
     bool setCastCharacter(const QString& name, const QString& characterId);
+    /// Voice of a story character ("" name = the narrator; "" voice = automatic).
+    bool setCastVoice(const QString& name, const QString& voiceId);
+
+    /// Text-to-speech for the built scenes (null = no voices).
+    void setVoices(VoiceService* voices);
+    /// Speaks the dialogue placeholders of the built scenes. With confirm,
+    /// offers to make voiced lines again when no placeholder is left.
+    bool makeVoices(bool confirm = true);
 
     /// Builds the scenes. With confirm, asks before replacing scenes built
     /// earlier from the story.
@@ -115,6 +125,9 @@ private:
     QTableWidget* m_cast = nullptr;
     QListWidget* m_warnings = nullptr;
     QPushButton* m_build = nullptr;
+    QPushButton* m_makeVoices = nullptr;
+    QComboBox* m_narratorVoice = nullptr;
+    VoiceService* m_voices = nullptr;
     QLabel* m_result = nullptr;
     QPushButton* m_open = nullptr;
 };

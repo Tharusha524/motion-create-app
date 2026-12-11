@@ -68,6 +68,7 @@ struct StoryScene {
 struct CastMember {
     QString name;
     QString characterId; ///< Empty = a new character is made when building
+    QString voiceId;     ///< Voice that speaks the lines (empty = chosen automatically)
 
     friend bool operator==(const CastMember&, const CastMember&) = default;
 };
@@ -88,9 +89,13 @@ struct Storyboard {
 struct StoryDocument {
     QString text;
     Storyboard board;
+    QString narratorVoice; ///< Empty = the default voice
     QJsonObject unknownFields;
 
-    bool isEmpty() const { return text.isEmpty() && board.isEmpty() && unknownFields.isEmpty(); }
+    bool isEmpty() const
+    {
+        return text.isEmpty() && board.isEmpty() && narratorVoice.isEmpty() && unknownFields.isEmpty();
+    }
 
     QJsonObject toJson() const;
     static Result<StoryDocument> fromJson(const QJsonObject& json);
