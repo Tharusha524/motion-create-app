@@ -56,6 +56,11 @@ struct StoryScene {
     QString setting = QStringLiteral("blank"); ///< Scene template id
     QStringList characters;                    ///< Story names, in order of appearance
     QList<StoryBeat> beats;
+    /// Lighting preset id (scene::lightingPresets, e.g. "evening");
+    /// empty = the background's own light (TD-031).
+    QString light;
+    /// The camera stays still; otherwise it moves with the story (TD-031).
+    bool stillCamera = false;
     QString sceneId; ///< Scene built from this one (empty = not built yet)
 
     /// Length of the scene's beats (without the lead-in and the end pause).
@@ -105,6 +110,8 @@ struct StoryDocument {
 
 /// Scene templates a story scene can use ("blank" first).
 QStringList storySettings();
+/// Lights a story scene can ask for (lighting preset ids, without "none").
+QStringList storyLights();
 
 Status validateStory(const StoryDocument& story);
 

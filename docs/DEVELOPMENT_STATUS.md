@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.2_
+_Last updated: 2026-12-12 — version 0.8.3_
 
 ## Current phase: Phase 8 — Advanced (started)
 
@@ -13,8 +13,9 @@ _Last updated: 2026-12-12 — version 0.8.2_
 | Parallax (0.8.1) | ✅ Done | **Depth** per object in the Scene Studio (TD-029); far layers move and zoom less when the camera moves; built-in backgrounds have depths and wider ground |
 | Camera moves (0.8.1) | ✅ Done | Pan left / right, zoom in / out, slow drift in the Motions list |
 | Lighting and shadows (0.8.2) | ✅ Done | Scene **Lighting** in the Scene Studio: 6 presets, light colour, brightness, shadow direction/length/darkness (TD-030); objects **cast shadows** (characters by default) and **glow**; built-in backgrounds come lit |
-| Smarter scene building, 3D module | Planned | |
-| Tests | ✅ 328/328 | Core 253, UI 75 (the optional real-model AI writer test is run on its own, see TEST_REPORT) |
+| Smarter scene building (0.8.3) | ✅ Done | Time of day from the words → scene light (editable per storyboard scene); conversations stand closer; "walks to the bench" ends at the bench; a story camera that pushes in toward the speaker and goes wide for big moves, or **Keep the camera still** (TD-031) |
+| 3D module | Planned | |
+| Tests | ✅ 333/333 | Core 258, UI 75 (the optional real-model AI writer test is run on its own, see TEST_REPORT) |
 
 ## Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
 

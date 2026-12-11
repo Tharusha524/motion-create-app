@@ -563,3 +563,41 @@ light comes from the front. A colour wash cannot turn a blue sky fully
 orange at sunset (KI-056). Old builds ignore `lighting`, `shadow` and
 `glow` (no format change).
 
+## TD-031 — Smarter story scenes: time of day, staging, walking to things, a story camera (2026-12-12)
+
+**Decision:** The story builder (TD-023) does more of a director's work,
+with simple rules that the user can see and change:
+
+- **Time of day.** Time words in a scene's heading or text ("sunset",
+  "morning", "at night", "INT. KITCHEN - NIGHT") set the storyboard scene's
+  **Light** (a lighting preset, TD-030); the first time word wins. The
+  Story Studio shows it per scene (Automatic = the background's own light).
+  Building applies the preset but keeps the background's shadow direction;
+  the sun sinks towards the hills in the morning and evening and is hidden
+  at night. A night background asks for no extra light.
+- **Staging.** Characters still stand in a centred row facing the middle,
+  but a scene with dialogue and no walking or running puts them closer
+  (at most a quarter of the picture apart).
+- **Walking to things.** A walk or run whose sentence names something in
+  the background ("walks to the bench", "runs to the tree") ends there —
+  on it for seats (bench, sofa, chair, bed, swing), just in front of
+  anything else — when it is ahead of the character. The walk's travel is
+  scaled (15 %–250 %); characters do not turn round, so a target behind
+  them is ignored.
+- **Story camera.** Unless the scene's **Keep the camera still** is
+  ticked, the camera starts wide (frame 0 stays the parallax rest camera,
+  TD-029), eases (0.8 s) to a 1.12× shot shifted a little toward whoever
+  speaks, and back to wide for walks, runs, jumps, dances, falls and the
+  narrator. Other moments keep the shot. The shift is at most 6 % of the
+  picture so everyone stays in view.
+
+**Why:** these are the habits of simple cartoon staging that make a scene
+read better without the user doing anything, and each one is plain
+keyframes or plain values that the user can change afterwards in the other
+studios.
+
+**Consequences:** time words are English; a story set "in the evening"
+without a place still gets the night background (KI-040). "Sits on the
+bench" only sits on it if the character walked there first. The camera
+rules are fixed (no close-ups, no cuts).
+

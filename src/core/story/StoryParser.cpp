@@ -595,6 +595,8 @@ public:
                         current().scene.setting = s;
                         current().settingFixed = true;
                     }
+                    if (const QString light = lightForText(meta.value); !light.isEmpty())
+                        current().scene.light = light;
                 }
                 continue;
             }
@@ -634,6 +636,12 @@ public:
             if (!s.settingFixed) {
                 const QString guess = settingForText(s.scene.title + QLatin1Char(' ') + s.body);
                 s.scene.setting = guess.isEmpty() ? QStringLiteral("blank") : guess;
+            }
+            if (s.scene.light.isEmpty()) {
+                // The night background is already lit for the night.
+                const QString light = lightForText(s.scene.title + QLatin1Char(' ') + s.body);
+                if (!(light == QLatin1String("night") && s.scene.setting == QLatin1String("night")))
+                    s.scene.light = light;
             }
             if (s.scene.title.isEmpty())
                 s.scene.title = QObject::tr("Scene %1").arg(r.board.scenes.size() + 1);
@@ -1080,6 +1088,26 @@ QString settingForText(const QString& text)
         return QStringLiteral("beach");
     if (hasPark)
         return QStringLiteral("park");
+    return {};
+}
+
+QString lightForText(const QString& text)
+{
+    static const QSet<QString> morning = wordSet({"morning", "dawn", "sunrise", "daybreak", "breakfast"});
+    static const QSet<QString> day = wordSet({"noon", "midday", "afternoon", "daytime", "sunny", "lunchtime"});
+    static const QSet<QString> evening = wordSet({"evening", "sunset", "dusk", "twilight", "sundown"});
+    static const QSet<QString> night = wordSet({"night", "midnight", "nighttime", "tonight", "moonlight", "moonlit"});
+    // The first time word wins: "In the morning … until night" is a morning.
+    for (const Word& w : words(text)) {
+        if (morning.contains(w.lower))
+            return QStringLiteral("morning");
+        if (day.contains(w.lower))
+            return QStringLiteral("day");
+        if (evening.contains(w.lower))
+            return QStringLiteral("evening");
+        if (night.contains(w.lower))
+            return QStringLiteral("night");
+    }
     return {};
 }
 

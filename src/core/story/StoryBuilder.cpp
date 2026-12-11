@@ -10,11 +10,13 @@
 #include <QHash>
 #include <QObject>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSet>
 #include <QUndoStack>
 #include <QUuid>
 
 #include <cmath>
+#include <optional>
 
 namespace cf::story {
 
@@ -127,6 +129,181 @@ QStringList sceneCharacters(const StoryScene& scene)
     return names;
 }
 
+/// The scene's light (TD-031): a story light replaces the background's,
+/// keeping its shadow direction. The sun sets lower in the morning and
+/// evening and is hidden at night.
+void applyStoryLight(scene::Scene& s, const QString& light, const QSizeF& videoSize)
+{
+    if (light.isEmpty())
+        return;
+    const double angle = s.lighting.shadowAngle;
+    s.lighting = scene::lightingPreset(light);
+    s.lighting.shadowAngle = angle;
+    const QRectF cam = scene::cameraRect(s.camera, videoSize);
+    for (scene::SceneObject& o : s.objects) {
+        if (o.name != QLatin1String("Sun"))
+            continue;
+        if (light == QLatin1String("night"))
+            o.visible = false;
+        else if (light == QLatin1String("evening") || light == QLatin1String("morning"))
+            o.position.setY(cam.top() + cam.height() * 0.42); // low, near the hills
+    }
+}
+
+/// True when the moment's text names the object ("walks to the bench").
+bool mentions(const QString& text, const QString& objectName)
+{
+    const QString name = objectName.trimmed().toLower();
+    if (name.isEmpty())
+        return false;
+    static const QRegularExpression nonWord(QStringLiteral("[^\\p{L}\\p{N}]+"));
+    const QStringList words = text.toLower().split(nonWord, Qt::SkipEmptyParts);
+    const QStringList nameWords = name.split(nonWord, Qt::SkipEmptyParts);
+    if (nameWords.isEmpty())
+        return false;
+    // "Tree top 2" is mentioned by "tree"; "Bench" by "bench" or "benches".
+    const QString head = nameWords.first();
+    return std::any_of(words.begin(), words.end(), [&](const QString& w) {
+        return w == head || w == head + QLatin1Char('s') || w == head + QStringLiteral("es");
+    });
+}
+
+/// A walk or run toward a thing in the scene ends there, when the thing is
+/// ahead of the character (characters do not turn around).
+void walkTo(scene::Scene& s, const QString& objectId, const QString& text, int start, int frames, double stopGap)
+{
+    const scene::SceneObject* who = s.object(objectId);
+    anim::Track* track = s.animation.track(objectId, anim::Property::PositionX);
+    if (!who || !track)
+        return;
+    const int end = start + frames;
+    const double x0 = track->valueAt(start);
+    const double x1 = track->valueAt(end);
+    const double travel = x1 - x0;
+    if (travel == 0)
+        return;
+    std::optional<double> target;
+    for (const scene::SceneObject& o : s.objects) {
+        if (o.id == objectId || o.kind == scene::SceneObjectKind::Character || !mentions(text, o.name))
+            continue;
+        // Seats: stop at the middle, to sit on them; anything else: stop
+        // just in front of it.
+        static const QStringList seats = {QStringLiteral("bench"), QStringLiteral("sofa"), QStringLiteral("chair"),
+                                          QStringLiteral("seat"), QStringLiteral("bed"), QStringLiteral("swing")};
+        const bool seat = std::any_of(seats.begin(), seats.end(),
+                                      [&](const QString& w) { return o.name.toLower().startsWith(w); });
+        const double direction = travel > 0 ? 1.0 : -1.0;
+        const double x = o.position.x() - (seat ? 0.0 : direction * stopGap);
+        if ((x - x0) * travel <= 0)
+            continue; // behind the character
+        if (!target || std::abs(x - x0) < std::abs(*target - x0))
+            target = x;
+    }
+    if (!target)
+        return;
+    const double factor = std::clamp((*target - x0) / travel, 0.15, 2.5);
+    for (anim::Keyframe& k : track->keys) {
+        if (k.frame > start && k.frame <= end)
+            k.value = x0 + (k.value - x0) * factor;
+    }
+    const double shift = (x0 + travel * factor) - x1;
+    for (anim::Keyframe& k : track->keys) {
+        if (k.frame > end)
+            k.value += shift;
+    }
+}
+
+/// Moves that change the picture a lot: the camera goes wide for them.
+bool isBigMove(const QString& motion)
+{
+    static const QStringList big = {QStringLiteral("walk"), QStringLiteral("run"),  QStringLiteral("jump"),
+                                    QStringLiteral("dance"), QStringLiteral("fall")};
+    return big.contains(motion);
+}
+
+/// The camera follows the story (TD-031): wide for big moves and the
+/// narrator, a gentle push-in toward whoever speaks. Moves take up to
+/// 0.8 s and ease in and out; between them the camera holds still.
+void addStoryCamera(scene::Scene& s, const StoryScene& story, const QList<std::pair<int, int>>& timing,
+                    const QHash<QString, QString>& objectIds, const QSizeF& videoSize, double fps)
+{
+    if (story.stillCamera || story.beats.isEmpty())
+        return;
+    const scene::Camera rest = s.camera;
+    const QRectF cam = scene::cameraRect(rest, videoSize);
+    constexpr double kTalkZoom = 1.12;
+    struct Shot {
+        double x;
+        double zoom;
+    };
+    const Shot wide{rest.center.x(), rest.zoom};
+    auto talkShot = [&](const QString& speakerId, int frame) {
+        double x = rest.center.x();
+        if (const anim::Track* t = s.animation.track(speakerId, anim::Property::PositionX))
+            x = t->valueAt(frame);
+        else if (const scene::SceneObject* o = s.object(speakerId))
+            x = o->position.x();
+        const double shift = std::clamp((x - rest.center.x()) * 0.35, -cam.width() * 0.06, cam.width() * 0.06);
+        return Shot{rest.center.x() + shift, rest.zoom * kTalkZoom};
+    };
+
+    QList<std::pair<int, Shot>> cuts; // frame where a move starts, and where it goes
+    Shot current = wide;
+    int lastStart = -1;
+    for (int i = 0; i < story.beats.size(); ++i) {
+        const StoryBeat& b = story.beats.at(i);
+        const int start = timing.at(i).first;
+        if (start == lastStart)
+            continue; // moments together: the first one chooses
+        lastStart = start;
+        std::optional<Shot> next;
+        const QString speaker = objectIds.value(b.character.toLower());
+        if (b.kind == BeatKind::Dialogue && !speaker.isEmpty())
+            next = talkShot(speaker, start);
+        else if (b.kind == BeatKind::Narration || isBigMove(b.motion))
+            next = wide;
+        // Later moments that start together may still be big moves.
+        for (int j = i + 1; j < story.beats.size() && timing.at(j).first == start; ++j) {
+            if (isBigMove(story.beats.at(j).motion))
+                next = wide;
+        }
+        if (!next || (std::abs(next->x - current.x) < 0.5 && std::abs(next->zoom - current.zoom) < 1e-6))
+            continue;
+        cuts << std::pair{start, *next};
+        current = *next;
+    }
+    if (cuts.isEmpty())
+        return;
+
+    const int moveFrames = std::max(1, int(std::lround(0.8 * fps)));
+    anim::Track& tx = s.animation.ensureTrack(anim::kCameraTarget, anim::Property::CameraX);
+    anim::Track& tz = s.animation.ensureTrack(anim::kCameraTarget, anim::Property::CameraZoom);
+    auto key = [](anim::Track& t, int frame, double value) {
+        anim::Keyframe k;
+        k.frame = frame;
+        k.value = value;
+        k.interpolation = anim::Interpolation::EaseInOut;
+        t.setKey(k);
+    };
+    key(tx, 0, wide.x);
+    key(tz, 0, wide.zoom);
+    Shot from = wide;
+    for (int c = 0; c < cuts.size(); ++c) {
+        const auto [start, to] = cuts.at(c);
+        const int limit = c + 1 < cuts.size() ? cuts.at(c + 1).first : s.animation.durationFrames - 1;
+        const int length = std::min(moveFrames, limit - start);
+        if (length < 1)
+            continue;
+        if (start > 0) {
+            key(tx, start, from.x);
+            key(tz, start, from.zoom);
+        }
+        key(tx, start + length, to.x);
+        key(tz, start + length, to.zoom);
+        from = to;
+    }
+}
+
 /// Characters blink now and then, and during a line the others look at
 /// the speaker while the speaker looks at the nearest one (TD-028).
 void addFaceLife(scene::Scene& s, const StoryScene& story, const QList<std::pair<int, int>>& timing,
@@ -197,17 +374,27 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
     s.id = sceneId;
     const QRectF cam = scene::cameraRect(s.camera, ctx.videoSize);
 
+    applyStoryLight(s, story.light, ctx.videoSize);
+
     // Place the characters side by side on the ground, facing the middle.
+    // A conversation without walking brings them closer together.
     QHash<QString, QString> objectIds; // lower-case story name → object id
     const QStringList names = sceneCharacters(story);
     const int n = int(names.size());
+    const bool talking = std::any_of(story.beats.begin(), story.beats.end(),
+                                     [](const StoryBeat& b) { return b.kind == BeatKind::Dialogue; });
+    const bool moving = std::any_of(story.beats.begin(), story.beats.end(), [](const StoryBeat& b) {
+        return b.motion == QLatin1String("walk") || b.motion == QLatin1String("run");
+    });
+    const double gap = (talking && !moving && n >= 2) ? std::min(1.0 / (n + 1), 0.24) : 1.0 / (n + 1);
     for (int i = 0; i < n; ++i) {
         const character::Character* c = cast.value(names.at(i).toLower());
         if (!c) {
             warnings << QObject::tr("Scene \"%1\": %2 has no character and was left out.").arg(name, names.at(i));
             continue;
         }
-        const QPointF feet(cam.left() + cam.width() * (i + 1) / (n + 1), cam.top() + cam.height() * 0.88);
+        const double across = 0.5 + gap * (i - (n - 1) / 2.0); // centred row
+        const QPointF feet(cam.left() + cam.width() * across, cam.top() + cam.height() * 0.88);
         scene::SceneObject o = scene::makeCharacterObject(*c, feet, ctx.videoSize.height());
         o.name = names.at(i);
         o.flipped = n > 1 && feet.x() > cam.center().x();
@@ -243,8 +430,10 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
                 auto moved = scene::applyAnimationPreset(s, objectId, b.motion, start, frames, ctx.fps, c);
                 if (moved.ok()) {
                     s = std::move(moved).value();
-                    if (b.motion == QLatin1String("walk") || b.motion == QLatin1String("run"))
+                    if (b.motion == QLatin1String("walk") || b.motion == QLatin1String("run")) {
+                        walkTo(s, objectId, b.text, start, frames, cam.width() * 0.07);
                         keepInFrame(s, objectId, start, frames, cam);
+                    }
                 } else
                     warnings << QObject::tr("Scene \"%1\": %2 could not %3 (%4).")
                                     .arg(name, b.character, b.motion, moved.error());
@@ -274,6 +463,7 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
         }
     }
     addFaceLife(s, story, timing, objectIds, cast, ctx.fps);
+    addStoryCamera(s, story, timing, objectIds, ctx.videoSize, ctx.fps);
     s.audio.sortClips();
     if (auto st = scene::validateScene(s); !st.ok())
         return Status::failure(QObject::tr("Scene \"%1\" could not be made: %2").arg(name, st.error()));

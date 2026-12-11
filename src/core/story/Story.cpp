@@ -1,5 +1,7 @@
 #include "core/story/Story.h"
 
+#include "core/scene/Lighting.h"
+
 #include "core/scene/SceneTemplates.h"
 
 #include <QJsonArray>
@@ -17,6 +19,8 @@ const QString scenes = QStringLiteral("scenes");
 const QString cast = QStringLiteral("cast");
 const QString title = QStringLiteral("title");
 const QString setting = QStringLiteral("setting");
+const QString light = QStringLiteral("light");
+const QString camera = QStringLiteral("camera");
 const QString characters = QStringLiteral("characters");
 const QString beats = QStringLiteral("beats");
 const QString scene = QStringLiteral("scene");
@@ -130,6 +134,10 @@ QJsonObject StoryDocument::toJson() const
                       {key::beats, beats}};
         if (!s.sceneId.isEmpty())
             o[key::scene] = s.sceneId;
+        if (!s.light.isEmpty())
+            o[key::light] = s.light;
+        if (s.stillCamera)
+            o[key::camera] = QStringLiteral("still");
         scenes.append(o);
     }
     QJsonArray cast;
@@ -158,6 +166,8 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
         StoryScene s;
         s.title = so.value(key::title).toString();
         s.setting = so.value(key::setting).toString(QStringLiteral("blank"));
+        s.light = so.value(key::light).toString();
+        s.stillCamera = so.value(key::camera).toString() == QLatin1String("still");
         for (const QJsonValue& c : so.value(key::characters).toArray())
             s.characters << c.toString();
         s.characters.removeAll(QString());
@@ -202,6 +212,16 @@ QStringList storySettings()
     return ids;
 }
 
+QStringList storyLights()
+{
+    QStringList ids;
+    for (const scene::LightingPreset& p : scene::lightingPresets()) {
+        if (p.id != QLatin1String("none"))
+            ids << p.id;
+    }
+    return ids;
+}
+
 Status validateStory(const StoryDocument& story)
 {
     if (story.text.size() > kMaxStoryTextLength)
@@ -231,6 +251,8 @@ Status validateStory(const StoryDocument& story)
             return Status::failure(QStringLiteral("A storyboard scene title is longer than 100 characters."));
         if (!settings.contains(s.setting))
             return Status::failure(QStringLiteral("Storyboard scene \"%1\" has an unknown background.").arg(s.title));
+        if (!s.light.isEmpty() && !storyLights().contains(s.light))
+            return Status::failure(QStringLiteral("Storyboard scene \"%1\" has an unknown light.").arg(s.title));
         if (s.beats.size() > kMaxBeatsPerScene)
             return Status::failure(
                 QStringLiteral("Storyboard scene \"%1\" has more than %2 moments.").arg(s.title).arg(kMaxBeatsPerScene));

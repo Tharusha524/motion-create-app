@@ -38,6 +38,8 @@ double speakingSeconds(const QString& line);
 /// Background (scene template id) suggested by words such as "beach",
 /// "kitchen" or "night"; empty when nothing matches.
 QString settingForText(const QString& text);
+/// Lighting preset for time words ("sunset" → "evening"), or "".
+QString lightForText(const QString& text);
 
 /// Default length of a motion preset in seconds (2 s if unknown).
 double motionSeconds(const QString& presetId);

@@ -340,16 +340,33 @@ QWidget* StoryStudioWorkspace::buildDetails(QWidget* parent)
         for (const scene::SceneTemplate& t : scene::sceneTemplates())
             m_sceneSetting->addItem(t.name, t.id);
         f->addRow(tr("Background"), m_sceneSetting);
+        m_sceneLight = new QComboBox(sceneBox);
+        m_sceneLight->setObjectName(QStringLiteral("StorySceneLight"));
+        m_sceneLight->setToolTip(tr("Time of day. Automatic uses the background's own light."));
+        m_sceneLight->addItem(tr("Automatic"), QString());
+        for (const scene::LightingPreset& lp : scene::lightingPresets()) {
+            if (lp.id != QLatin1String("none"))
+                m_sceneLight->addItem(lp.name, lp.id);
+        }
+        f->addRow(tr("Light"), m_sceneLight);
+        m_sceneStill = new QCheckBox(tr("Keep the camera still"), sceneBox);
+        m_sceneStill->setObjectName(QStringLiteral("StorySceneStillCamera"));
+        m_sceneStill->setToolTip(tr("Otherwise the camera moves gently closer to whoever speaks and back out for "
+                                    "big moves."));
+        f->addRow(QString(), m_sceneStill);
         auto* remove = new QPushButton(loadIcon(QStringLiteral("trash")), tr("Remove Scene"), sceneBox);
         remove->setObjectName(QStringLiteral("StoryRemoveScene"));
         f->addRow(QString(), remove);
         auto apply = [this] {
             const auto [s, b] = selection();
             if (!m_updating && s >= 0)
-                updateScene(s, m_sceneTitle->text(), m_sceneSetting->currentData().toString());
+                updateScene(s, m_sceneTitle->text(), m_sceneSetting->currentData().toString(),
+                            m_sceneLight->currentData().toString(), m_sceneStill->isChecked());
         };
         connect(m_sceneTitle, &QLineEdit::editingFinished, this, apply);
         connect(m_sceneSetting, &QComboBox::currentIndexChanged, this, apply);
+        connect(m_sceneLight, &QComboBox::currentIndexChanged, this, apply);
+        connect(m_sceneStill, &QCheckBox::toggled, this, apply);
         connect(remove, &QPushButton::clicked, this, [this] {
             if (const auto [s, b] = selection(); s >= 0)
                 removeScene(s);
@@ -696,7 +713,12 @@ void StoryStudioWorkspace::refreshBoard()
         for (int s = 0; s < board->scenes.size(); ++s) {
             const StoryScene& sc = board->scenes.at(s);
             auto* sceneItem = new QTreeWidgetItem(m_tree);
-            sceneItem->setText(0, QStringLiteral("%1. %2  ·  %3").arg(s + 1).arg(sc.title, settingName(sc.setting)));
+            QString place = settingName(sc.setting);
+            for (const scene::LightingPreset& lp : scene::lightingPresets()) {
+                if (!sc.light.isEmpty() && lp.id == sc.light)
+                    place += QStringLiteral(", ") + lp.name.toLower();
+            }
+            sceneItem->setText(0, QStringLiteral("%1. %2  ·  %3").arg(s + 1).arg(sc.title, place));
             sceneItem->setText(4, clock(sc.seconds()));
             sceneItem->setData(0, kSceneRole, s);
             sceneItem->setData(0, kBeatRole, -1);
@@ -757,6 +779,8 @@ void StoryStudioWorkspace::refreshDetails()
         m_details->setCurrentIndex(1);
         m_sceneTitle->setText(sc.title);
         selectData(m_sceneSetting, sc.setting);
+        selectData(m_sceneLight, sc.light);
+        m_sceneStill->setChecked(sc.stillCamera);
     } else if (b < sc.beats.size()) {
         m_details->setCurrentIndex(2);
         const StoryBeat& beat = sc.beats.at(b);
@@ -811,16 +835,19 @@ void StoryStudioWorkspace::beatEdited(int mergeKey)
     updateBeat(s, b, beat, mergeKey);
 }
 
-bool StoryStudioWorkspace::updateScene(int scene, const QString& title, const QString& setting)
+bool StoryStudioWorkspace::updateScene(int scene, const QString& title, const QString& setting,
+                                       const QString& light, bool stillCamera)
 {
     if (!m_project || scene < 0 || scene >= m_project->story().board.scenes.size())
         return false;
     StoryDocument doc = m_project->story();
     StoryScene& sc = doc.board.scenes[scene];
-    if (sc.title == title.trimmed() && sc.setting == setting)
+    if (sc.title == title.trimmed() && sc.setting == setting && sc.light == light && sc.stillCamera == stillCamera)
         return false;
     sc.title = title.trimmed();
     sc.setting = setting;
+    sc.light = light;
+    sc.stillCamera = stillCamera;
     return applyStory(doc, tr("Change storyboard scene"));
 }
 

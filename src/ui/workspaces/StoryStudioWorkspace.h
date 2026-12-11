@@ -52,7 +52,8 @@ public:
 
     // Storyboard edits; each is one undo step.
     bool selectItem(int scene, int beat = -1); ///< beat -1 = the scene itself
-    bool updateScene(int scene, const QString& title, const QString& setting);
+    bool updateScene(int scene, const QString& title, const QString& setting, const QString& light = {},
+                     bool stillCamera = false);
     bool updateBeat(int scene, int beat, const story::StoryBeat& value, int mergeKey = -1);
     bool removeScene(int scene);
     bool removeBeat(int scene, int beat);
@@ -120,6 +121,8 @@ private:
     // Scene details
     QLineEdit* m_sceneTitle = nullptr;
     QComboBox* m_sceneSetting = nullptr;
+    QComboBox* m_sceneLight = nullptr;
+    QCheckBox* m_sceneStill = nullptr;
     // Moment details
     QLabel* m_beatKind = nullptr;
     QComboBox* m_beatWho = nullptr;

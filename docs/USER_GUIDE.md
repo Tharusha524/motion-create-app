@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.2. This version covers projects, the Character Studio, the
+_Version 0.8.3. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -280,6 +280,10 @@ characters that you then change in the other studios.
    motion, the face, the length, or to make it start together with the
    moment before. **Remove** takes out what you do not want. Moments with a
    ⚠ could not be turned into animation; the note says why.
+   A scene also has a **Light** (time of day; *Automatic* uses the
+   background's own) and **Keep the camera still**. Otherwise the camera
+   moves gently closer to whoever speaks and back out for walks, runs and
+   other big moves.
 4. **Cast:** for each name, choose a character from your library or keep
    **New character** (one is made for you; the same name always gets the
    same look). If voices are installed, also choose each character's
@@ -298,6 +302,8 @@ characters that you then change in the other studios.
 | `Scene 2: The beach`, `# The beach`, `INT. KITCHEN - NIGHT`, `Chapter 3` | A new scene. Words like park, forest, beach, sea, room, kitchen, home, night, moon choose the background |
 | `Characters: Mia, Leo` | The cast (optional: names are also found in the text) |
 | `Setting: beach` | The background of the current scene |
+| `The park at sunset`, `In the morning…`, `INT. KITCHEN - NIGHT` | The scene's light: morning, day, evening or night |
+| `Leo walks to the bench.` | Leo walks and stops at the bench (when it is in front of him) |
 | `Mia: Hello!` or `Mia (happy): Hello!` on its own line | Mia says the line (talking, with that face) |
 | `MIA` on one line, the words on the next (screenplay style) | Mia says the line |
 | `"Hello," said Mia.` | Mia says the line |

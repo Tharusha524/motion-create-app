@@ -12,6 +12,7 @@
 #include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/StoryStudioWorkspace.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -179,6 +180,18 @@ TEST(StoryStudio, EditingTheStoryboard)
     setting->setCurrentIndex(setting->findData(s("night")));
     EXPECT_EQ(f.project().story().board.scenes.at(0).setting, s("night"));
     EXPECT_EQ(f.undo().count(), steps + 1);
+    auto* light = f.find<QComboBox>("StorySceneLight");
+    light->setCurrentIndex(light->findData(s("evening")));
+    EXPECT_EQ(f.project().story().board.scenes.at(0).light, s("evening"));
+    f.find<QCheckBox>("StorySceneStillCamera")->setChecked(true);
+    EXPECT_TRUE(f.project().story().board.scenes.at(0).stillCamera);
+    EXPECT_EQ(f.undo().count(), steps + 3);
+    f.undo().undo();
+    f.undo().undo();
+    EXPECT_TRUE(f.project().story().board.scenes.at(0).light.isEmpty());
+    EXPECT_FALSE(f.project().story().board.scenes.at(0).stillCamera);
+    ASSERT_TRUE(f.studio->selectItem(0));
+    EXPECT_TRUE(light->currentData().toString().isEmpty());
 
     // Moment details: motion, face, length (steps merge), together.
     ASSERT_TRUE(f.studio->selectItem(0, 0));

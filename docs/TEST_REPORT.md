@@ -1,5 +1,26 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (smarter scene building), version 0.8.3
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **258 / 258 passed** (the optional real AI-writer model test not run: no AI writer change) |
+| Release UI | `cf_ui_tests` | **75 / 75 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.3, close via window | Responding, exit code 0, private memory 70.7 MB |
+
+New tests (6):
+
+| Test | Covers |
+|---|---|
+| Staging.TimeOfDayFromTheWords | Time words → light (first wins), park at sunset, `Setting:` line, a room at night, no extra light for the night background; saved with the storyboard; unknown light refused |
+| Staging.StoryLightChangesTheBackground | Evening keeps the background's shadow side and lowers the sun; night hides the sun; no time word keeps daylight |
+| Staging.ConversationsStandCloserThanWalks | Talking scene: characters closer, centred, facing each other; a walking scene keeps the wide spacing |
+| Staging.WalkingToSomethingEndsThere | "walks to the bench" ends on the bench; a plain walk keeps its length; a bench behind the walker is ignored |
+| Staging.TheCameraMovesWithTheStory | Frame 0 is the wide (rest) shot; push-in to 1.12× toward each speaker; wide again for a run; **both characters stay in the picture every frame**; Keep the camera still; a quiet one-character scene gets no camera moves |
+| Staging.ExampleStoryPictures | "Night at home" is a room lit for the night; screenshot sheet of the example story |
+
+Changed: StoryStudio.EditingTheStoryboard also sets the scene's Light and Keep the camera still (undoable).
+
 ## Run: 2026-12-12 — Phase 8 (lighting and shadows), version 0.8.2
 
 | Run | Command | Result |
