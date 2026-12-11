@@ -1,5 +1,22 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (turning round), version 0.8.4
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **259 / 259 passed** (the optional real AI-writer model test not run: no AI writer change). In the first full run SceneRenderer.BusySceneFrameTime missed its time limit while the machine was busy; alone it passed 3 times (78–83 ms), and the whole suite passed on the rerun |
+| Release UI | `cf_ui_tests` | **76 / 76 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.4, close via window | Responding, exit code 0, private memory 70.3 MB |
+
+New tests (2):
+
+| Test | Covers |
+|---|---|
+| Staging.TurningAround | "turns around" flips; "turns to Mia" faces her; Mia already facing Leo gets no turn; running to Leo stops in front of him |
+| AnimationStudio.CharactersCanTurnAround | Facing left keys a stepped turn at the playhead and follows the frames; Turn around motion; a walk after a turn goes left; undo removes it |
+
+Changed: Staging.WalkingToSomethingEndsThere — a bench behind Leo is now reached: he turns, takes a short walk to it, and turns back to the others. Animation preset count 15 (Turn around).
+
 ## Run: 2026-12-12 — Phase 8 (smarter scene building), version 0.8.3
 
 | Run | Command | Result |

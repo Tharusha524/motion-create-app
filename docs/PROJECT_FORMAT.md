@@ -270,11 +270,13 @@ Rules:
     `leftHip`, `leftKnee`, `rightHip`, `rightKnee`, `bodyX`, `bodyY`,
     `mouthOpen`, `blink`, `lookX`, `lookY`, `expression`, `mouthShape`
     (characters); `cameraX`, `cameraY`,
-    `cameraZoom` (target `camera`).
+    `cameraZoom` (target `camera`); since 0.8.4 also `flipped` (any object,
+    0 = as placed, 1 = mirrored; always stepped, TD-032).
   - A key's `i` is the curve to the next key: `step`, `linear`, `ease-in`,
     `ease-out`, `ease-in-out` (default, omitted) or `bezier` with `b` =
     CSS-style control points `[x1, y1, x2, y2]`. `expression` and
-    `mouthShape` keys hold text (`t`) and always step.
+    `mouthShape` keys hold text (`t`) and always step; `flipped` keys
+    always step too.
   - **Face (0.8.0, TD-028).** A character's `pose` may also hold
     `mouthShape` (`a`, `e`, `o`, `u`, `f`, `m`; absent = automatic),
     `blink` (0–1) and `lookX` / `lookY` (−1–1); only non-default values are

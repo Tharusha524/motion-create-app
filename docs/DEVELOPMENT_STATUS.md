@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.3_
+_Last updated: 2026-12-12 — version 0.8.4_
 
 ## Current phase: Phase 8 — Advanced (started)
 
@@ -14,6 +14,7 @@ _Last updated: 2026-12-12 — version 0.8.3_
 | Camera moves (0.8.1) | ✅ Done | Pan left / right, zoom in / out, slow drift in the Motions list |
 | Lighting and shadows (0.8.2) | ✅ Done | Scene **Lighting** in the Scene Studio: 6 presets, light colour, brightness, shadow direction/length/darkness (TD-030); objects **cast shadows** (characters by default) and **glow**; built-in backgrounds come lit |
 | Smarter scene building (0.8.3) | ✅ Done | Time of day from the words → scene light (editable per storyboard scene); conversations stand closer; "walks to the bench" ends at the bench; a story camera that pushes in toward the speaker and goes wide for big moves, or **Keep the camera still** (TD-031) |
+| Turning round (0.8.4) | ✅ Done | Facing is an animated value (**Facing left** in the Animation Studio, **Turn around** motion); story characters turn to walk to things or people behind them and turn back on arrival; "turns to Mia" (TD-032) |
 | 3D module | Planned | |
 | Tests | ✅ 333/333 | Core 258, UI 75 (the optional real-model AI writer test is run on its own, see TEST_REPORT) |
 

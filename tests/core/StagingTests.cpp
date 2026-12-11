@@ -149,12 +149,29 @@ TEST(Staging, WalkingToSomethingEndsThere)
     const double plainEnd =
         plain.animation.track(named(plain, s("Mia"))->id, anim::Property::PositionX)->keys.last().value;
     EXPECT_GT(std::abs(plainEnd - bench), 20);
-    // Leo faces left, away from the bench: he does not turn round for it.
+    // Leo faces left, away from the bench: he turns round, walks to it with
+    // a short walk, then turns back to Mia (TD-032).
     const scene::Scene& away = scenes.at(2);
     const scene::SceneObject* leo = named(away, s("Leo"));
+    ASSERT_TRUE(leo->flipped);
     const anim::Track* lx = away.animation.track(leo->id, anim::Property::PositionX);
+    const anim::Track* turn = away.animation.track(leo->id, anim::Property::Flipped);
     ASSERT_NE(lx, nullptr);
-    EXPECT_LT(lx->keys.last().value, leo->position.x());
+    ASSERT_NE(turn, nullptr);
+    const double benchAway = named(away, s("Bench"))->position.x();
+    EXPECT_NEAR(lx->keys.last().value, benchAway, 2.0);
+    ASSERT_EQ(turn->keys.size(), 3); // as placed, turned round, back
+    EXPECT_DOUBLE_EQ(turn->keys.at(0).value, 1.0);
+    EXPECT_DOUBLE_EQ(turn->keys.at(1).value, 0.0);
+    EXPECT_DOUBLE_EQ(turn->keys.at(2).value, 1.0);
+    for (const anim::Keyframe& k : turn->keys)
+        EXPECT_EQ(k.interpolation, anim::Interpolation::Step);
+    const int walkStart = turn->keys.at(1).frame;
+    const int arrived = turn->keys.at(2).frame;
+    EXPECT_LT(arrived - walkStart, 48); // a short walk, not the full 3 s
+    EXPECT_FALSE(scene::sceneAtFrame(away, walkStart + 2).object(leo->id)->flipped);
+    EXPECT_TRUE(scene::sceneAtFrame(away, arrived + 1).object(leo->id)->flipped);
+    EXPECT_NEAR(lx->valueAt(arrived), benchAway, 2.0);
 }
 
 TEST(Staging, TheCameraMovesWithTheStory)
@@ -239,3 +256,28 @@ TEST(Staging, ExampleStoryPictures)
     QDir().mkpath(dir);
     sheet.save(QDir(dir).filePath(s("story-staging.png")));
 }
+
+TEST(Staging, TurningAround)
+{
+    // "turns around" flips; "turns to Mia" faces her (or stays).
+    const QList<scene::Scene> scenes = build(s("Scene 1: Park\nMia waves. Leo waves.\nLeo turns around.\n"
+                                               "Leo turns to Mia.\nMia turns to Leo.\n\n"
+                                               "Scene 2: Park\nMia waves. Leo waves.\nMia runs to Leo.\n"));
+    ASSERT_EQ(scenes.size(), 2);
+    const scene::Scene& sc = scenes.at(0);
+    const scene::SceneObject* leo = named(sc, s("Leo"));
+    const scene::SceneObject* mia = named(sc, s("Mia"));
+    const anim::Track* t = sc.animation.track(leo->id, anim::Property::Flipped);
+    ASSERT_NE(t, nullptr);
+    ASSERT_EQ(t->keys.size(), 3); // placed facing Mia, turned away, back to Mia
+    EXPECT_DOUBLE_EQ(t->keys.last().value, 1.0);
+    EXPECT_EQ(sc.animation.track(mia->id, anim::Property::Flipped), nullptr); // already faced Leo
+    // Running to someone stops in front of them, not on them.
+    const scene::Scene& run = scenes.at(1);
+    const anim::Track* mx = run.animation.track(named(run, s("Mia"))->id, anim::Property::PositionX);
+    ASSERT_NE(mx, nullptr);
+    const double leoX = named(run, s("Leo"))->position.x();
+    EXPECT_LT(mx->keys.last().value, leoX - 100);
+    EXPECT_GT(mx->keys.last().value, named(run, s("Mia"))->position.x());
+}
+

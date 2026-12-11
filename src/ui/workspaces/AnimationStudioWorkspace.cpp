@@ -12,6 +12,7 @@
 #include "ui/animation/CurveEditor.h"
 #include "ui/scene/SceneCanvas.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -379,6 +380,15 @@ QWidget* AnimationStudioWorkspace::buildObjectPage(QWidget* parent)
     auto* tf = new QFormLayout(transform);
     for (const ValueSpec& s : kTransformSpecs)
         tf->addRow(anim::displayName(s.property), makeValueSpin(s, transform));
+    m_facing = new QCheckBox(tr("Facing left (mirrored)"), transform);
+    m_facing->setObjectName(QStringLiteral("FacingCheck"));
+    m_facing->setToolTip(tr("Turns the object round. With Auto-key on (or once it has keys) the turn happens at "
+                            "the playhead."));
+    connect(m_facing, &QCheckBox::toggled, this, [this](bool on) {
+        if (!m_updating)
+            editSelected([on](SceneObject& o) { o.flipped = on; }, on ? tr("Turn left") : tr("Turn right"));
+    });
+    tf->addRow(QString(), m_facing);
     formLayout->addWidget(transform);
 
     m_poseGroup = new QGroupBox(tr("Pose"), m_objectForm);
@@ -730,6 +740,9 @@ void AnimationStudioWorkspace::refreshObjectPanel()
             it.value()->setStyleSheet(a.track(o->id, p) ? QStringLiteral("QDoubleSpinBox { color: #E5A23D; }")
                                                         : QString());
         }
+        m_facing->setChecked(o->flipped);
+        m_facing->setStyleSheet(a.track(o->id, Property::Flipped) ? QStringLiteral("QCheckBox { color: #E5A23D; }")
+                                                                   : QString());
         if (o->kind == SceneObjectKind::Character) {
             m_expression->clear();
             m_expression->addItem(tr("Default"), QString());
@@ -1206,7 +1219,7 @@ bool AnimationStudioWorkspace::setInterpolation(const QList<KeyRef>& keys, Inter
     bool changed = false;
     for (const KeyRef& k : keys) {
         anim::Track* t = after.animation.track(k.targetId, k.property);
-        if (!t || anim::isTextProperty(k.property))
+        if (!t || anim::isSteppedProperty(k.property))
             continue;
         const int i = t->indexOfFrame(k.frame);
         if (i < 0 || t->keys[i].interpolation == interpolation)
@@ -1228,7 +1241,7 @@ bool AnimationStudioWorkspace::setBezier(const QList<KeyRef>& keys, const QPoint
     bool changed = false;
     for (const KeyRef& k : keys) {
         anim::Track* t = after.animation.track(k.targetId, k.property);
-        if (!t || anim::isTextProperty(k.property))
+        if (!t || anim::isSteppedProperty(k.property))
             continue;
         const int i = t->indexOfFrame(k.frame);
         if (i < 0)

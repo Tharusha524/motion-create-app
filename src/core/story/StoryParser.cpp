@@ -49,6 +49,7 @@ const WordMap& motionWords()
                              "tumble", "tumbles", "tumbled"});
         addForms(m, "wave", {"wave", "waves", "waved", "waving", "greet", "greets", "greeted"});
         addForms(m, "dance", {"dance", "dances", "danced", "dancing"});
+        addForms(m, "turn", {"turn", "turns", "turned", "turning"});
         addForms(m, "talk", {"talk", "talks", "talked", "talking", "chat", "chats", "chatted", "speak", "speaks",
                              "spoke"});
         addForms(m, "cry", {"cry", "cries", "cried", "crying", "sob", "sobs", "sobbed", "weep", "weeps", "wept"});

@@ -11,6 +11,7 @@
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/AnimationStudioWorkspace.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -300,6 +301,45 @@ TEST(AnimationStudio, FaceControlsKeyMouthShapeBlinkAndLook)
     f.screenshot(QStringLiteral("phase8-face-controls"));
     f.undo().undo();
     EXPECT_EQ(f.track(f.characterObjectId, Property::LookX)->valueAt(12), -0.5);
+}
+
+TEST(AnimationStudio, CharactersCanTurnAround)
+{
+    AnimFixture f;
+    f.studio->selectObject(f.characterObjectId);
+    f.studio->setAutoKey(true);
+    auto* facing = f.child<QCheckBox>(QStringLiteral("FacingCheck"));
+    ASSERT_NE(facing, nullptr);
+    EXPECT_FALSE(facing->isChecked());
+
+    // Turning at frame 24 keeps earlier frames facing right.
+    f.studio->setCurrentFrame(24);
+    facing->setChecked(true);
+    const anim::Track* t = f.track(f.characterObjectId, Property::Flipped);
+    ASSERT_NE(t, nullptr);
+    EXPECT_EQ(t->keys.size(), 2);
+    for (const anim::Keyframe& k : t->keys)
+        EXPECT_EQ(k.interpolation, anim::Interpolation::Step);
+    f.studio->setCurrentFrame(23);
+    EXPECT_FALSE(facing->isChecked());
+    f.studio->setCurrentFrame(30);
+    EXPECT_TRUE(facing->isChecked());
+    EXPECT_TRUE(f.studio->canvas()->scene()->object(f.characterObjectId)->flipped);
+
+    // The Turn around motion flips from the playhead; walking afterwards
+    // goes the new way.
+    f.studio->setCurrentFrame(48);
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("turn"), 0.4));
+    f.studio->setCurrentFrame(60);
+    EXPECT_FALSE(facing->isChecked());
+    const double before = f.scene().object(f.characterObjectId)->position.x();
+    f.studio->setCurrentFrame(30); // facing left here
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("walk"), 0.5));
+    EXPECT_LT(f.track(f.characterObjectId, Property::PositionX)->valueAt(42), before);
+    f.undo().undo();
+    f.undo().undo();
+    f.undo().undo();
+    EXPECT_EQ(f.track(f.characterObjectId, Property::Flipped), nullptr);
 }
 
 TEST(AnimationStudio, CameraMovesAndParallax)

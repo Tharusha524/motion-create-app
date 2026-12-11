@@ -34,6 +34,7 @@ constexpr PropertyInfo kProperties[] = {
     {Property::Rotation, "rotation", "Rotation"},
     {Property::Scale, "scale", "Scale"},
     {Property::Opacity, "opacity", "Opacity"},
+    {Property::Flipped, "flipped", "Facing (mirrored)"},
     {Property::HeadTilt, "headTilt", "Head tilt"},
     {Property::LeftShoulder, "leftShoulder", "Left shoulder"},
     {Property::LeftElbow, "leftElbow", "Left elbow"},
@@ -157,6 +158,8 @@ bool isCameraProperty(Property p)
 bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Property::LookY; }
 
 bool isTextProperty(Property p) { return p == Property::Expression || p == Property::MouthShape; }
+
+bool isSteppedProperty(Property p) { return isTextProperty(p) || p == Property::Flipped; }
 
 // --- Curves -------------------------------------------------------------------
 

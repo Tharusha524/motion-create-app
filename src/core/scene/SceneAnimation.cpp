@@ -17,7 +17,7 @@ anim::Keyframe makeKey(int frame, double value, const QString& text, Property pr
     k.frame = frame;
     k.value = value;
     k.text = text;
-    if (anim::isTextProperty(property))
+    if (anim::isSteppedProperty(property))
         k.interpolation = anim::Interpolation::Step;
     return k;
 }
@@ -51,6 +51,7 @@ double propertyValue(const SceneObject& o, Property p)
     case Property::Rotation: return o.rotation;
     case Property::Scale: return o.scale;
     case Property::Opacity: return o.opacity;
+    case Property::Flipped: return o.flipped ? 1.0 : 0.0;
     case Property::HeadTilt: return pose.headTilt;
     case Property::LeftShoulder: return pose.leftShoulder;
     case Property::LeftElbow: return pose.leftElbow;
@@ -86,6 +87,7 @@ void setPropertyValue(SceneObject& o, Property p, double v)
     case Property::Rotation: o.rotation = v; break;
     case Property::Scale: o.scale = std::clamp(v, kMinObjectScale, kMaxObjectScale); break;
     case Property::Opacity: o.opacity = std::clamp(v, 0.0, 1.0); break;
+    case Property::Flipped: o.flipped = v >= 0.5; break;
     case Property::HeadTilt: pose.headTilt = v; break;
     case Property::LeftShoulder: pose.leftShoulder = v; break;
     case Property::LeftElbow: pose.leftElbow = v; break;

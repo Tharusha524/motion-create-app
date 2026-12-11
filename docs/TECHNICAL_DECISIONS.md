@@ -601,3 +601,24 @@ without a place still gets the night background (KI-040). "Sits on the
 bench" only sits on it if the character walked there first. The camera
 rules are fixed (no close-ups, no cuts).
 
+## TD-032 — Turning round: facing is an animated value (2026-12-12)
+
+**Decision:** Which way an object faces (`flipped`, "Mirror horizontally")
+becomes an animation property, `flipped` (0 = as drawn, 1 = mirrored). Its
+keys always step: a turn is instant. Motions read the facing at their
+start, so a walk after a turn goes the new way. The Animation Studio has a
+**Facing left (mirrored)** checkbox (keyed like any value) and a **Turn
+around** motion. The story builder uses it: "turns around" flips, "turns to
+Mia" faces Mia (nothing happens if she already does), and a walk or run to
+something or someone behind the character first turns round, then walks
+(a shorter walk for a short trip, then standing still), and on arrival
+turns back to face the others. Walking to a person stops in front of them.
+
+**Why:** without turning, characters could only walk the way they were
+placed, and story moments like "Leo walks to the bench" behind him had to be
+ignored (KI-040). A stepped value fits how 2D cartoons turn (one drawing to
+the mirrored one) and needs no new drawing code.
+
+**Consequences:** there is no in-between turning drawing (a quick bob hides
+the jump). Older builds ignore `flipped` tracks and keep the base facing.
+

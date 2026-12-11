@@ -37,6 +37,12 @@ Result<Scene> applyCameraMove(const Scene& scene, const QString& moveId, int sta
 /// Blink keys already in that time are replaced.
 Scene addBlinks(Scene scene, const QString& objectId, int from, int to, double fps, quint32 seed);
 
+/// The object faces the other way (or stays, if it already faces that
+/// way) from `frame` on: a Flipped step key (TD-032).
+Scene keyFacing(Scene scene, const QString& objectId, int frame, bool flipped);
+/// Whether the object faces left (is mirrored) at a frame.
+bool flippedAt(const Scene& scene, const QString& objectId, int frame);
+
 /// The eyes look in a direction from `frame` on (lookX, lookY: -1..1),
 /// with a quick move over two frames.
 Scene keyLook(Scene scene, const QString& objectId, int frame, double lookX, double lookY);

@@ -168,40 +168,62 @@ bool mentions(const QString& text, const QString& objectName)
     });
 }
 
-/// A walk or run toward a thing in the scene ends there, when the thing is
-/// ahead of the character (characters do not turn around).
-void walkTo(scene::Scene& s, const QString& objectId, const QString& text, int start, int frames, double stopGap)
+double xAtFrame(const scene::Scene& s, const QString& objectId, int frame)
 {
-    const scene::SceneObject* who = s.object(objectId);
+    if (const anim::Track* t = s.animation.track(objectId, anim::Property::PositionX); t && !t->keys.isEmpty())
+        return t->valueAt(frame);
+    const scene::SceneObject* o = s.object(objectId);
+    return o ? o->position.x() : 0.0;
+}
+
+/// Where a character should stop for a thing or person its sentence names
+/// ("walks to the bench", "runs to Mia"), measured from x0. Things win over
+/// people; the nearest one is used. Seats are stood on, anything else is
+/// stopped in front of.
+std::optional<double> findTarget(const scene::Scene& s, const QString& objectId, const QString& text, int frame,
+                                 double stopGap, double personGap)
+{
+    const double x0 = xAtFrame(s, objectId, frame);
+    static const QStringList seats = {QStringLiteral("bench"), QStringLiteral("sofa"), QStringLiteral("chair"),
+                                      QStringLiteral("seat"), QStringLiteral("bed"), QStringLiteral("swing")};
+    std::optional<double> best;
+    for (bool people : {false, true}) {
+        for (const scene::SceneObject& o : s.objects) {
+            const bool person = o.kind == scene::SceneObjectKind::Character;
+            if (o.id == objectId || person != people || !o.visible || !mentions(text, o.name))
+                continue;
+            const double x = person ? xAtFrame(s, o.id, frame) : o.position.x();
+            if (std::abs(x - x0) < 1.0)
+                continue;
+            const double direction = x > x0 ? 1.0 : -1.0;
+            const bool seat = std::any_of(seats.begin(), seats.end(),
+                                          [&](const QString& w) { return o.name.toLower().startsWith(w); });
+            double stop = x - direction * (person ? personGap : seat ? 0.0 : stopGap);
+            if ((stop - x0) * direction <= 0)
+                stop = x0 + direction; // already close: a step is enough
+            if (!best || std::abs(stop - x0) < std::abs(*best - x0))
+                best = stop;
+        }
+        if (best)
+            break;
+    }
+    return best;
+}
+
+/// Scales the travel of a walk or run so it ends at stopX (15 %–250 % of
+/// its own length; the stop must be in the walking direction).
+void walkTo(scene::Scene& s, const QString& objectId, double stopX, int start, int frames)
+{
     anim::Track* track = s.animation.track(objectId, anim::Property::PositionX);
-    if (!who || !track)
+    if (!track)
         return;
     const int end = start + frames;
     const double x0 = track->valueAt(start);
     const double x1 = track->valueAt(end);
     const double travel = x1 - x0;
-    if (travel == 0)
+    if (travel == 0 || (stopX - x0) * travel <= 0)
         return;
-    std::optional<double> target;
-    for (const scene::SceneObject& o : s.objects) {
-        if (o.id == objectId || o.kind == scene::SceneObjectKind::Character || !mentions(text, o.name))
-            continue;
-        // Seats: stop at the middle, to sit on them; anything else: stop
-        // just in front of it.
-        static const QStringList seats = {QStringLiteral("bench"), QStringLiteral("sofa"), QStringLiteral("chair"),
-                                          QStringLiteral("seat"), QStringLiteral("bed"), QStringLiteral("swing")};
-        const bool seat = std::any_of(seats.begin(), seats.end(),
-                                      [&](const QString& w) { return o.name.toLower().startsWith(w); });
-        const double direction = travel > 0 ? 1.0 : -1.0;
-        const double x = o.position.x() - (seat ? 0.0 : direction * stopGap);
-        if ((x - x0) * travel <= 0)
-            continue; // behind the character
-        if (!target || std::abs(x - x0) < std::abs(*target - x0))
-            target = x;
-    }
-    if (!target)
-        return;
-    const double factor = std::clamp((*target - x0) / travel, 0.15, 2.5);
+    const double factor = std::clamp((stopX - x0) / travel, 0.15, 2.5);
     for (anim::Keyframe& k : track->keys) {
         if (k.frame > start && k.frame <= end)
             k.value = x0 + (k.value - x0) * factor;
@@ -211,6 +233,20 @@ void walkTo(scene::Scene& s, const QString& objectId, const QString& text, int s
         if (k.frame > end)
             k.value += shift;
     }
+}
+
+/// The middle of the other characters at a frame, if there are any.
+std::optional<double> othersCentre(const scene::Scene& s, const QString& objectId, int frame)
+{
+    double sum = 0;
+    int n = 0;
+    for (const scene::SceneObject& o : s.objects) {
+        if (o.kind == scene::SceneObjectKind::Character && o.id != objectId && o.visible) {
+            sum += xAtFrame(s, o.id, frame);
+            ++n;
+        }
+    }
+    return n ? std::optional<double>(sum / n) : std::nullopt;
 }
 
 /// Moves that change the picture a lot: the camera goes wide for them.
@@ -341,9 +377,8 @@ void addFaceLife(scene::Scene& s, const StoryScene& story, const QList<std::pair
         const int start = timing.at(i).first;
         const double speakerX = xAt(speaker, start);
         auto lookToward = [&](const QString& who, double targetX) {
-            const scene::SceneObject* o = s.object(who);
             const double d = targetX >= xAt(who, start) ? 1.0 : -1.0; // screen direction
-            s = scene::keyLook(s, who, start, (o->flipped ? -d : d) * kGlance, 0.0);
+            s = scene::keyLook(s, who, start, (scene::flippedAt(s, who, start) ? -d : d) * kGlance, 0.0);
         };
         QString nearest;
         double nearestGap = 0;
@@ -426,13 +461,53 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
         const QString objectId = objectIds.value(b.character.toLower());
         const character::Character* c = cast.value(b.character.toLower());
         if (!objectId.isEmpty() && c) {
-            if (!b.motion.isEmpty()) {
+            const bool walking = b.motion == QLatin1String("walk") || b.motion == QLatin1String("run");
+            const bool turning = b.motion == QLatin1String("turn");
+            std::optional<double> target;
+            if (walking || turning)
+                target = findTarget(s, objectId, b.text, start, cam.width() * 0.07, cam.width() * 0.12);
+            if (turning && target) {
+                // "turns to Mia": face her (nothing to do if already).
+                s = scene::keyFacing(s, objectId, start, *target < xAtFrame(s, objectId, start));
+            } else if (!b.motion.isEmpty()) {
+                // Walking to something behind: turn round first (TD-032).
+                bool turnedAway = false;
+                if (walking && target) {
+                    const bool faceLeft = *target < xAtFrame(s, objectId, start);
+                    if (faceLeft != scene::flippedAt(s, objectId, start)) {
+                        s = scene::keyFacing(s, objectId, start, faceLeft);
+                        turnedAway = true;
+                    }
+                }
+                const scene::Scene before = s;
                 auto moved = scene::applyAnimationPreset(s, objectId, b.motion, start, frames, ctx.fps, c);
                 if (moved.ok()) {
                     s = std::move(moved).value();
-                    if (b.motion == QLatin1String("walk") || b.motion == QLatin1String("run")) {
-                        walkTo(s, objectId, b.text, start, frames, cam.width() * 0.07);
-                        keepInFrame(s, objectId, start, frames, cam);
+                    int walkFrames = frames;
+                    if (walking && target) {
+                        // A short trip is a shorter walk, then standing
+                        // still, rather than tiny steps for the whole time.
+                        const double x0 = xAtFrame(s, objectId, start);
+                        const double travel = xAtFrame(s, objectId, start + frames) - x0;
+                        const double part = travel != 0 ? (*target - x0) / travel : 1.0;
+                        if (part > 0 && part < 0.6) {
+                            const int shorter =
+                                std::max(int(std::lround(frames * part)), int(std::lround(ctx.fps * 0.5)));
+                            auto again =
+                                scene::applyAnimationPreset(before, objectId, b.motion, start, shorter, ctx.fps, c);
+                            if (again.ok() && shorter < frames) {
+                                s = std::move(again).value();
+                                walkFrames = shorter;
+                            }
+                        }
+                        walkTo(s, objectId, *target, start, walkFrames);
+                    }
+                    if (walking) {
+                        keepInFrame(s, objectId, start, walkFrames, cam);
+                        // Arrived: face the others again.
+                        const int arrived = start + walkFrames;
+                        if (const auto centre = othersCentre(s, objectId, arrived); turnedAway && centre)
+                            s = scene::keyFacing(s, objectId, arrived, *centre < xAtFrame(s, objectId, arrived));
                     }
                 } else
                     warnings << QObject::tr("Scene \"%1\": %2 could not %3 (%4).")

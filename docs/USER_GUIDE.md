@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.3. This version covers projects, the Character Studio, the
+_Version 0.8.4. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -225,7 +225,11 @@ moves during the animation; at frame 0 everything is where you placed it.
 
 **Motions** tab: ready-made moves for characters — *Idle, Walk, Run, Jump,
 Sit, Stand, Fall, Wave, Dance, Talk, Cry, Laugh, Blink* (blinks every few
-seconds) and *Look around* (glances left, then right). Select a character, put
+seconds), *Turn around* and *Look around* (glances left, then right).
+
+**Turning round:** **Facing left (mirrored)** on the Object tab turns the
+selected object round. With Auto-key on (or once it has keys) the turn
+happens at the playhead; a walk applied after a turn goes the new way. Select a character, put
 the playhead where the motion should start, choose a motion and its length
 in seconds, and click **Apply**. The motion is written as ordinary keys, so
 you can change any of it afterwards. Motions can follow each other (e.g.
@@ -303,7 +307,8 @@ characters that you then change in the other studios.
 | `Characters: Mia, Leo` | The cast (optional: names are also found in the text) |
 | `Setting: beach` | The background of the current scene |
 | `The park at sunset`, `In the morning…`, `INT. KITCHEN - NIGHT` | The scene's light: morning, day, evening or night |
-| `Leo walks to the bench.` | Leo walks and stops at the bench (when it is in front of him) |
+| `Leo walks to the bench.` / `Mia runs to Leo.` | Walks to it (turning round first if it is behind) and stops there; then faces the others again |
+| `Leo turns around.` / `Leo turns to Mia.` | Leo turns round / faces Mia |
 | `Mia: Hello!` or `Mia (happy): Hello!` on its own line | Mia says the line (talking, with that face) |
 | `MIA` on one line, the words on the next (screenplay style) | Mia says the line |
 | `"Hello," said Mia.` | Mia says the line |

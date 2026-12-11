@@ -38,6 +38,7 @@ enum class Property {
     Rotation,
     Scale,
     Opacity,
+    Flipped, ///< 1 = mirrored (facing the other way); always stepped (Phase 8, TD-032)
     HeadTilt,
     LeftShoulder,
     LeftElbow,
@@ -69,6 +70,8 @@ QList<Property> allProperties();
 bool isCameraProperty(Property property);
 bool isPoseProperty(Property property); ///< Joints, body offset, mouth, eyes
 bool isTextProperty(Property property); ///< Expression, MouthShape
+/// Values that jump instead of moving smoothly: text values and Flipped.
+bool isSteppedProperty(Property property);
 
 struct Keyframe {
     int frame = 0;

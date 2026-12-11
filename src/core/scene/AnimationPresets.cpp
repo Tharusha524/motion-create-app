@@ -316,6 +316,16 @@ void writeLook(Writer& w, double /*fps*/)
     w.absolute(1, Property::LookY, 0.0, Interpolation::Linear);
 }
 
+void writeTurn(Writer& w)
+{
+    // Turns at once, with a little bob so it reads as a movement.
+    const double facing = w.current().flipped ? 1.0 : 0.0;
+    w.absolute(0, Property::Flipped, 1.0 - facing, Interpolation::Step);
+    w.at(0, Property::BodyY, 0);
+    w.at(0.4, Property::BodyY, -6);
+    w.at(1, Property::BodyY, 0);
+}
+
 void writeTalk(Writer& w, double fps)
 {
     // Mouth flaps every ~3-4 frames with small variations, plus a few nods.
@@ -387,6 +397,7 @@ QList<AnimationPreset> animationPresets()
         {QStringLiteral("cry"), QStringLiteral("Cry"), QStringLiteral("Crying face, hands up, sobbing."), 2.0},
         {QStringLiteral("laugh"), QStringLiteral("Laugh"), QStringLiteral("Laughing face, bouncing."), 2.0},
         {QStringLiteral("blink"), QStringLiteral("Blink"), QStringLiteral("Blinks every few seconds."), 8.0},
+        {QStringLiteral("turn"), QStringLiteral("Turn around"), QStringLiteral("Faces the other way."), 0.4},
         {QStringLiteral("look"), QStringLiteral("Look around"),
          QStringLiteral("Glances to one side, then the other, then back."), 2.0},
     };
@@ -421,6 +432,7 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
     else if (presetId == QLatin1String("laugh")) writeLaugh(w, fps);
     else if (presetId == QLatin1String("blink")) writeBlink(w, fps);
     else if (presetId == QLatin1String("look")) writeLook(w, fps);
+    else if (presetId == QLatin1String("turn")) writeTurn(w);
     else return Status::failure(QStringLiteral("Unknown motion preset \"%1\".").arg(presetId));
 
     Scene out = scene;
@@ -485,6 +497,35 @@ Scene addBlinks(Scene s, const QString& objectId, int from, int to, double fps, 
         key(f + b.down + b.hold + b.up, 0.0);
     }
     key(to, 0.0);
+    return s;
+}
+
+bool flippedAt(const Scene& s, const QString& objectId, int frame)
+{
+    if (const anim::Track* t = s.animation.track(objectId, Property::Flipped); t && !t->keys.isEmpty())
+        return t->valueAt(frame) >= 0.5;
+    const SceneObject* o = s.object(objectId);
+    return o && o->flipped;
+}
+
+Scene keyFacing(Scene s, const QString& objectId, int frame, bool flipped)
+{
+    const SceneObject* o = s.object(objectId);
+    if (!o || frame < 0 || frame >= anim::kMaxDurationFrames || flippedAt(s, objectId, frame) == flipped)
+        return s;
+    const bool isNew = s.animation.track(objectId, Property::Flipped) == nullptr;
+    anim::Track& t = s.animation.ensureTrack(objectId, Property::Flipped);
+    auto key = [&t](int f, bool value) {
+        anim::Keyframe k;
+        k.frame = f;
+        k.value = value ? 1.0 : 0.0;
+        k.interpolation = Interpolation::Step;
+        t.setKey(k);
+    };
+    if (isNew && frame > 0)
+        key(0, o->flipped);
+    key(frame, flipped);
+    s.animation.durationFrames = std::max(s.animation.durationFrames, frame + 1);
     return s;
 }
 
