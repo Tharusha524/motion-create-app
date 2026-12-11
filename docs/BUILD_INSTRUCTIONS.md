@@ -25,7 +25,11 @@ TD-008 and TD-019). Set `CF_FFMPEG_DIR` to the folder that contains
 `D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin` by default.
 Tests that need FFmpeg are skipped when it is missing.
 
-OpenCV, ONNX Runtime and whisper.cpp are **not** needed yet.
+**ONNX Runtime** (voice models) and **whisper.cpp** (speech recognition)
+are optional and only loaded at run time: set `CF_ONNXRUNTIME_DIR` and
+`CF_WHISPER_DIR` to have the build copy them next to the app. `build.bat`
+uses `D:\devtools\onnxruntime-1.31.1\bin` and
+`D:\devtools\whisper-1.9.5\bin` when they exist. OpenCV is not needed.
 
 ## Build and test
 
@@ -45,12 +49,15 @@ set CF_GTEST_ARCHIVE=C:\downloads\googletest-1.15.2.zip   :: optional, avoids a 
 set CF_TEMP=D:\tmp\cf-build                              :: optional, compiler temp folder (default build\tmp)
 set CF_FFMPEG_DIR=C:\ffmpeg\bin                          :: optional, copied to bin\ffmpeg
 set CF_ONNXRUNTIME_DIR=C:\onnxruntime\bin               :: optional, onnxruntime.dll copied to bin\onnxruntime
+set CF_WHISPER_DIR=C:\whisper\bin                       :: optional, whisper.dll + ggml DLLs copied to bin\whisper
 ```
 
 To also run the optional voice-model test, set `CF_TEST_VOICE_MODELS` to a
 folder of voice models (one sub-folder each with `model.onnx` and
 `voice.json`) before running `cf_core_tests`; without it that test is
-skipped.
+skipped. Likewise `CF_TEST_RECOGNITION_MODELS` (a folder of whisper
+models; the smallest is used, and whisper.dll must be in `bin\whisper`)
+runs the real speech-recognition test.
 
 The GoogleTest archive is verified against a pinned SHA-256 in
 `tests/CMakeLists.txt`.
@@ -64,6 +71,7 @@ The GoogleTest archive is verified against a pinned SHA-256 in
 - Qt DLLs and plugins, copied there by `windeployqt` after each build
 - `ffmpeg\` — FFmpeg, when `CF_FFMPEG_DIR` is set
 - `onnxruntime\` — ONNX Runtime for voice models, when `CF_ONNXRUNTIME_DIR` is set
+- `whisper\` — whisper.cpp for speech recognition, when `CF_WHISPER_DIR` is set
 
 ## Running tests manually
 

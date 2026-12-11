@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.7.1
+    VERSION 0.7.2
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -49,6 +49,18 @@ if(CF_ONNXRUNTIME_DIR AND EXISTS "${CF_ONNXRUNTIME_DIR}/onnxruntime.dll")
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CF_ONNXRUNTIME_DIR}/onnxruntime.dll"
                 "${CMAKE_BINARY_DIR}/bin/onnxruntime/"
         COMMENT "Copying ONNX Runtime to bin/onnxruntime"
+        VERBATIM)
+endif()
+
+# whisper.cpp for development: copies whisper.dll and its ggml DLLs to
+# bin/whisper, where speech recognition looks for them (TD-026). Optional.
+set(CF_WHISPER_DIR "" CACHE PATH "Folder containing whisper.dll (whisper.cpp 1.9), copied to bin/whisper")
+if(CF_WHISPER_DIR AND EXISTS "${CF_WHISPER_DIR}/whisper.dll")
+    file(GLOB CF_WHISPER_DLLS "${CF_WHISPER_DIR}/*.dll")
+    add_custom_target(cf_deploy_whisper ALL
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/bin/whisper"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${CF_WHISPER_DLLS} "${CMAKE_BINARY_DIR}/bin/whisper/"
+        COMMENT "Copying whisper.cpp to bin/whisper"
         VERBATIM)
 endif()
 

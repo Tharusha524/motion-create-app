@@ -4,11 +4,11 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 7 (AI Integration) in progress — version 0.7.1.**
+> **Status: Phase 7 (AI Integration) in progress — version 0.7.2.**
 > Projects, the Character, Scene, Animation, Story, Audio and Production
 > studios, the asset library, settings, undo/redo, autosave and crash
-> recovery work. Offline text-to-speech voices are the first optional AI
-> feature (Phase 7).
+> recovery work. Offline text-to-speech voices, lip sync, subtitles and
+> speech recognition are the optional AI features so far (Phase 7).
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today
@@ -67,10 +67,13 @@ NVIDIA GPU.
   - sound tracks per scene: add sounds at the playhead, drag to move, drag
     edges to trim, volume, fades, mute
   - waveforms, playback, microphone recording onto a Voice track
+  - the words of each clip (its subtitle); **Transcribe** them with
+    optional offline speech recognition (whisper.cpp)
 - Production Studio:
   - film order (move scenes, leave scenes out), undoable
   - export MP4 (H.264 + AAC), GIF, PNG sequence or WAV, for the whole film
     or one scene, with presets (720p/1080p) or a custom size
+  - subtitles: a `.srt` file and/or the words drawn in the picture
   - background export with progress, time left, Cancel, logs and history
   - MP4/GIF use FFmpeg as a separate program (set its location in Settings)
 - Undo/redo (Ctrl+Z / Ctrl+Y) for character and scene edits and project properties

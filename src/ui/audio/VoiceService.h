@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/speech/Recognizer.h"
 #include "core/speech/Speech.h"
 #include "core/speech/VoiceLines.h"
 
@@ -26,7 +27,8 @@ class VoiceService : public QObject {
     Q_OBJECT
 
 public:
-    VoiceService(AppSettings& settings, std::unique_ptr<speech::SpeechRegistry> registry, QObject* parent = nullptr);
+    VoiceService(AppSettings& settings, std::unique_ptr<speech::SpeechRegistry> registry,
+                 std::unique_ptr<speech::SpeechRecognizer> recognizer = nullptr, QObject* parent = nullptr);
     ~VoiceService() override;
 
     /// Windows voices and the voice models of the settings' folder.
@@ -55,6 +57,18 @@ public:
                                         const QString& undoText);
     static QString describe(const speech::VoiceApplyResult& result);
 
+    // Speech recognition (subtitles, TD-026)
+    speech::SpeechRecognizer* recognizer() const { return m_recognizer.get(); }
+    QList<speech::RecognitionModel> recognitionModels() const;
+    /// The chosen model if it is installed, else the first one.
+    QString recognitionModel() const;
+    /// Empty if transcribing can be used.
+    QString recognitionUnavailable() const;
+    /// Turns the part of a sound a clip plays into text, on a worker thread
+    /// with a progress window (Stop cancels).
+    Result<speech::Transcript> transcribe(QWidget* parent, const audio::AudioBuffer& sound, qint64 inMs,
+                                          qint64 lengthMs);
+
 signals:
     void voicesChanged();
 
@@ -63,6 +77,7 @@ private:
 
     AppSettings& m_settings;
     std::unique_ptr<speech::SpeechRegistry> m_registry;
+    std::unique_ptr<speech::SpeechRecognizer> m_recognizer;
     std::unique_ptr<audio::AudioPlayer> m_player;
 };
 

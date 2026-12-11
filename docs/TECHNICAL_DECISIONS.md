@@ -383,3 +383,35 @@ reads well at cartoon frame rates. Moving everything after the line keeps
 reactions and later lines in step with the words.
 
 **Consequences:** no vowel shapes (KI-045). A shorter line leaves a pause.
+
+## TD-026 — Subtitles from the lines; whisper.cpp fills in missing words (2026-12-11)
+
+**Decision:** Subtitles come from the `line` of each sound clip; no new
+data is stored. `filmSubtitles()` makes one cue per clip that has a sound
+and words (not muted, track not muted), placed in film time and cut at the
+end of its scene; long lines are split into cues of at most two lines of
+42 characters, sharing the clip's time by length. Export can write a
+SubRip file (`.srt`, next to the video, or `<folder>/<folder>.srt` for a
+PNG sequence) and/or draw the words into the picture (white text with a
+dark outline on a soft box, 5.5 % of the frame height). Words for recorded
+or imported clips come from typing them (Audio Studio → **Words**) or from
+**speech recognition**: `speech::SpeechRecognizer` (plugin interface like
+TD-024) with `WhisperRecognizer`, which loads `whisper.dll` (whisper.cpp
+1.9, MIT) at run time with `LoadLibraryEx` and only accepts 1.9.x, because
+its parameter structs are passed by value. Models are ggml `.bin` files
+(or `model.bin` in a folder, with an optional `model.json` for name,
+language and licence). The header is checked before a model is offered,
+because whisper.dll stops the whole program on one it cannot read. One
+model stays loaded; CPU only, greedy decoding, threads = cores − 1 (≤ 8);
+the clip is averaged to 16 kHz mono; runs on a worker thread with a Stop
+button.
+
+**Why:** the story and the voices already know every word, so subtitles
+cost nothing for made lines; recognition is only needed for recordings.
+whisper.cpp is MIT, offline, fast enough on a laptop CPU and has models
+for many languages (including Sinhala fine-tunes). Loading it at run time
+keeps it optional, like ONNX Runtime.
+
+**Consequences:** a damaged model with a valid-looking header can still
+close the app (KI-048). Recognition of a short line takes several seconds
+the first time (model load). whisper.dll is not shipped yet (KI-047).

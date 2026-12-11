@@ -2,6 +2,7 @@
 
 #include "core/settings/AppSettings.h"
 #include "core/render/Ffmpeg.h"
+#include "ui/audio/RecognitionPanel.h"
 #include "ui/audio/VoicesPanel.h"
 #include "ui/Icons.h"
 
@@ -174,8 +175,10 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices
     exportForm->addRow(QString(), m_ffmpegStatus);
     layout->addWidget(exportGroup);
 
-    if (voices)
+    if (voices) {
         layout->addWidget(new VoicesPanel(*voices, content));
+        layout->addWidget(new RecognitionPanel(*voices, content));
+    }
 
     // --- Privacy ---------------------------------------------------------
     auto* privacy = new QGroupBox(tr("Privacy"), content);

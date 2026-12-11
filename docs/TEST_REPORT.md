@@ -1,5 +1,50 @@
 # Test Report
 
+## Run: 2026-12-11 — Phase 7 (subtitles and speech recognition), version 0.7.2
+
+Adds whisper.cpp 1.9.5 (CPU) and the model whisper-small (ggml, 190 MB)
+for the optional recognition test (`CF_TEST_RECOGNITION_MODELS`).
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **229 / 229 passed** |
+| Release UI | `cf_ui_tests` | **68 / 68 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.7.2, close via window | Responding, exit code 0, private memory 52.3 MB |
+
+New or changed tests (12 new):
+
+| Test | Covers |
+|---|---|
+| Subtitles.WrapAtSpacesAndCutLongWords | Line breaking at 42 characters, long words cut |
+| Subtitles.CuesFollowTheFilmAndSkipSilentClips | Cues in film time; placeholders, muted clips and tracks and clips without words skipped; cut at the scene end |
+| Subtitles.LongLinesAreSplitIntoTwoLinePieces | Pieces of at most two lines, back to back, covering the clip, same words |
+| Subtitles.SrtAndVttText | SRT (CRLF, comma milliseconds, hours) and WebVTT (escaped); no empty lines inside a cue |
+| Subtitles.TextAtATime | Overlapping cues stacked, at most two |
+| Subtitles.DrawnAtTheBottom | Words drawn in the lower half only, white text |
+| Subtitles.ExportWritesSrtAndBurnsIn | WAV export writes `film.srt`; no file without words; PNG frames show the words only while spoken, `.srt` inside the folder |
+| Recognizer.MonoAt16kHz | 48 kHz stereo → 16 kHz mono, clip part only |
+| Recognizer.ModelsAreFoundAndChecked | `.bin` files and model folders with `model.json`; non-models, GGUF, garbage headers, small files, unknown weight types, bad mel counts and heads are not offered (whisper.dll would stop the program) |
+| Recognizer.WhisperHearsAWindowsVoice | **Real whisper-small hears a Windows voice word for word**: "Where is my kite? It flew over the big green tree." (optional) |
+| Voices.TranscribeWritesTheWordsOfAClip | Audio Studio: Transcribe uses the clip's part and the chosen language, one undo step; typing words; failure and silence change nothing; Transcribe All fills only empty clips in one step; disabled without models |
+| Voices.RecognitionSettings | Settings → Speech recognition: model table, model and language choices saved, status, no models |
+| ProductionStudio.ExportsTheFilmAsWav (changed) | Subtitle file written next to the WAV; burning in is off for WAV |
+
+### Measured (Release)
+
+| Operation | Result |
+|---|---|
+| whisper-small, one short line (about 3 s of speech) incl. loading the model | 11.2 s (first clip) |
+
+### Problems found and fixed during this run
+
+1. whisper.dll stopped the test program on a file with a whisper magic
+   number but a wrong header (`GGML_ASSERT`); model headers are now checked
+   before a model is listed (KI-048).
+2. Drawing subtitle text crashed in a program without a GUI application
+   (the core tests); `drawSubtitle` now does nothing there, and the core
+   tests run as an off-screen GUI application.
+3. The Words box was too narrow to read; it now has its own line.
+
 ## Run: 2026-12-11 — Phase 7 (lip sync and timing), version 0.7.1
 
 | Run | Command | Result |

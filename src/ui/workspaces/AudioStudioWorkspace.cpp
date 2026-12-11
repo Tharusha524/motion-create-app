@@ -173,6 +173,13 @@ QWidget* AudioStudioWorkspace::buildToolbar(QWidget* parent)
     m_speakButton->hide();
     connect(m_speakButton, &QPushButton::clicked, this, [this] { speak(); });
     l->addWidget(m_speakButton);
+    m_transcribeAll = new QPushButton(tr("Transcribe All"), bar);
+    m_transcribeAll->setObjectName(QStringLiteral("TranscribeAllButton"));
+    m_transcribeAll->setToolTip(tr("Write down the words of every clip in this scene that has a sound but no "
+                                   "words yet, for subtitles."));
+    m_transcribeAll->hide();
+    connect(m_transcribeAll, &QPushButton::clicked, this, [this] { transcribeScene(); });
+    l->addWidget(m_transcribeAll);
     m_sceneVoicesButton = new QPushButton(tr("Voice All Lines"), bar);
     m_sceneVoicesButton->setObjectName(QStringLiteral("SceneVoicesButton"));
     m_sceneVoicesButton->setToolTip(tr("Let the voices say every line of this scene that has no sound yet."));
@@ -283,6 +290,23 @@ QWidget* AudioStudioWorkspace::buildRightPanel(QWidget* parent)
     for (QSpinBox* spin : {m_clipVolume, m_fadeIn, m_fadeOut})
         connect(spin, &QSpinBox::valueChanged, this, applyClip);
     connect(m_clipMute, &QCheckBox::toggled, this, applyClip);
+    auto* wordsRow = new QVBoxLayout;
+    m_clipLine = new QLineEdit(m_clipBox);
+    m_clipLine->setObjectName(QStringLiteral("ClipLine"));
+    m_clipLine->setPlaceholderText(tr("What is said (the subtitle)"));
+    m_clipLine->setMaxLength(audio::kMaxLineLength);
+    connect(m_clipLine, &QLineEdit::editingFinished, this, [this] {
+        if (!m_updating)
+            setClipLine(selectedClipId(), m_clipLine->text());
+    });
+    m_transcribe = new QPushButton(tr("Transcribe"), m_clipBox);
+    m_transcribe->setObjectName(QStringLiteral("TranscribeButton"));
+    m_transcribe->setToolTip(tr("Listen to the clip and write down what is said (speech recognition on this "
+                                "computer)."));
+    connect(m_transcribe, &QPushButton::clicked, this, [this] { transcribeClip(selectedClipId()); });
+    wordsRow->addWidget(m_clipLine);
+    wordsRow->addWidget(m_transcribe, 0, Qt::AlignRight);
+    cf->addRow(tr("Words"), wordsRow);
     auto* lipRow = new QHBoxLayout;
     m_lipSyncWho = new QComboBox(m_clipBox);
     m_lipSyncWho->setObjectName(QStringLiteral("LipSyncWho"));
@@ -490,6 +514,15 @@ void AudioStudioWorkspace::refreshTransport()
         }
     }
     m_sceneVoicesButton->setVisible(m_voices != nullptr && placeholders);
+    bool unwritten = false;
+    if (s) {
+        for (const AudioTrack& t : s->audio.tracks) {
+            for (const AudioClip& c : t.clips)
+                unwritten = unwritten || (!c.isPlaceholder() && c.line.trimmed().isEmpty());
+        }
+    }
+    m_transcribeAll->setVisible(m_voices && !m_voices->recognitionModels().isEmpty() && unwritten);
+    m_transcribeAll->setEnabled(!isRecording());
     m_sceneVoicesButton->setEnabled(voices && !isRecording());
 }
 
@@ -508,6 +541,11 @@ void AudioStudioWorkspace::refreshProperties()
         m_fadeIn->setValue(int(clip->fadeInMs));
         m_fadeOut->setValue(int(clip->fadeOutMs));
         m_clipMute->setChecked(clip->muted);
+        m_clipLine->setText(clip->line);
+        m_clipLine->setCursorPosition(0);
+        m_clipLine->setToolTip(clip->line);
+        m_transcribe->setVisible(m_voices && m_voices->recognizer());
+        m_transcribe->setEnabled(!clip->isPlaceholder() && m_voices && !m_voices->recognitionModels().isEmpty());
         m_lipSyncWho->clear();
         const QString speaker = speech::speakerObject(*s, clip->speaker);
         for (const scene::SceneObject& o : s->objects) {
@@ -1046,6 +1084,89 @@ bool AudioStudioWorkspace::lipSync(const QString& clipId, const QString& objectI
         return false;
     emit statusMessage(tr("%1's mouth now follows the sound.").arg(o->name));
     return true;
+}
+
+bool AudioStudioWorkspace::setClipLine(const QString& clipId, const QString& text)
+{
+    const Scene* s = current();
+    if (!s || !s->audio.clip(clipId))
+        return false;
+    Scene after = *s;
+    AudioClip* c = after.audio.clip(clipId);
+    const QString line = text.simplified().left(audio::kMaxLineLength);
+    if (c->line == line)
+        return false;
+    c->line = line;
+    return applyScene(after, tr("Change words"));
+}
+
+QString AudioStudioWorkspace::hearClip(const QString& clipId)
+{
+    const Scene* s = current();
+    const AudioClip* c = s ? s->audio.clip(clipId) : nullptr;
+    if (!c || c->isPlaceholder() || !m_voices || !m_project)
+        return {};
+    pause();
+    auto sound = m_project->sounds().load(c->assetId);
+    if (!sound.ok()) {
+        emit statusMessage(tr("The sound cannot be read: %1").arg(sound.error()));
+        return {};
+    }
+    auto transcript = m_voices->transcribe(this, *sound.value(), c->inMs, c->lengthMs);
+    if (!transcript.ok()) {
+        emit statusMessage(transcript.error());
+        return {};
+    }
+    const QString text = transcript.value().text().simplified();
+    if (text.isEmpty())
+        emit statusMessage(tr("No words were heard in this clip."));
+    return text;
+}
+
+bool AudioStudioWorkspace::transcribeClip(const QString& clipId)
+{
+    const QString text = hearClip(clipId);
+    if (text.isEmpty() || !setClipLine(clipId, text))
+        return false;
+    emit statusMessage(tr("Transcribed: \"%1\"").arg(text.left(80)));
+    return true;
+}
+
+int AudioStudioWorkspace::transcribeScene()
+{
+    const Scene* s = current();
+    if (!s || !m_voices || !m_project)
+        return 0;
+    QStringList ids;
+    for (const AudioTrack& t : s->audio.tracks) {
+        for (const AudioClip& c : t.clips) {
+            if (!c.isPlaceholder() && c.line.trimmed().isEmpty())
+                ids << c.id;
+        }
+    }
+    // Listen first, then write all the words in one undo step.
+    QList<std::pair<QString, QString>> heard;
+    for (const QString& id : ids) {
+        const QString text = hearClip(id);
+        if (!text.isEmpty())
+            heard.append({id, text});
+        else if (!m_voices->recognitionUnavailable().isEmpty())
+            break; // no point trying the others
+    }
+    if (heard.isEmpty())
+        return 0;
+    s = current(); // listening ran an event loop: look again
+    if (!s)
+        return 0;
+    Scene after = *s;
+    for (const auto& [id, text] : heard) {
+        if (AudioClip* c = after.audio.clip(id))
+            c->line = text.left(audio::kMaxLineLength);
+    }
+    if (!applyScene(after, tr("Transcribe")))
+        return 0;
+    emit statusMessage(tr("Transcribed %n clip(s).", nullptr, int(heard.size())));
+    return int(heard.size());
 }
 
 bool AudioStudioWorkspace::makeSceneVoices()

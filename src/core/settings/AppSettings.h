@@ -78,6 +78,19 @@ public:
     double voiceSpeed() const;
     void setVoiceSpeed(double speed);
 
+    /// Speech recognition (subtitles, TD-026): models folder (prefers
+    /// D:\CartoonForge\Recognition), whisper.cpp folder (empty = next to
+    /// the application), chosen model id and language ("" = detect).
+    QString recognitionModelsDirectory() const;
+    void setRecognitionModelsDirectory(const QString& path);
+    static QString builtInRecognitionModelsDirectory();
+    QString whisperDirectory() const;
+    void setWhisperDirectory(const QString& path);
+    QString recognitionModel() const;
+    void setRecognitionModel(const QString& modelId);
+    QString recognitionLanguage() const;
+    void setRecognitionLanguage(const QString& language);
+
     /// Last export choices of the Production Studio (opaque to settings).
     QVariantMap exportPreferences() const;
     void setExportPreferences(const QVariantMap& preferences);

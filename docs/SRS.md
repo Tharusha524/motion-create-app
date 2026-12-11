@@ -64,7 +64,7 @@ creating 2D cartoons:
 | W-5 | Audio tracks, recording, fades, sync | Planned (5) |
 | W-6 | Export MP4/GIF/PNG sequence/WAV with background render, progress and cancel | Planned (5) |
 | W-7 | Story → storyboard → editable project; action→animation mapping with warnings | Done (Phase 6): rule-based parser, editable storyboard, casting from the character library, backgrounds from templates, dialogue placeholders; see KI-037–042 |
-| W-8 | Optional AI plugins with model information; removable without breaking editing | In progress (7): text-to-speech done (0.7.0, TD-024) — voice manager with size/licence/RAM, Windows voices and optional ONNX voice models; the app works the same without any. LLM and speech recognition planned |
+| W-8 | Optional AI plugins with model information; removable without breaking editing | In progress (7): text-to-speech done (0.7.0, TD-024) — voice manager with size/licence/RAM, Windows voices and optional ONNX voice models; speech recognition done (0.7.2, TD-026) — optional whisper.cpp models listed with size/licence/RAM; the app works the same without any. LLM planned |
 
 ### 4.4 User experience
 | ID | Requirement | Status |

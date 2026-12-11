@@ -108,6 +108,8 @@ private:
     QComboBox* m_quality = nullptr;
     QComboBox* m_encoder = nullptr;
     QCheckBox* m_sound = nullptr;
+    QCheckBox* m_subtitleFile = nullptr;
+    QCheckBox* m_burnSubtitles = nullptr;
     QLineEdit* m_output = nullptr;
     QPushButton* m_browse = nullptr;
     QLabel* m_summary = nullptr;

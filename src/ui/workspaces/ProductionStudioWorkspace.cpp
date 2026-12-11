@@ -269,6 +269,19 @@ QWidget* ProductionStudioWorkspace::buildExportPanel(QWidget* parent)
     m_sound->setObjectName(QStringLiteral("IncludeSound"));
     m_sound->setChecked(true);
     wf->addRow(QString(), m_sound);
+    auto* subtitleRow = new QHBoxLayout;
+    m_subtitleFile = new QCheckBox(tr("Subtitle file (.srt)"), what);
+    m_subtitleFile->setObjectName(QStringLiteral("SubtitleFile"));
+    m_subtitleFile->setToolTip(tr("Save the spoken lines as subtitles next to the video, for video players and "
+                                  "video sites."));
+    m_burnSubtitles = new QCheckBox(tr("Subtitles in the picture"), what);
+    m_burnSubtitles->setObjectName(QStringLiteral("BurnSubtitles"));
+    m_burnSubtitles->setToolTip(tr("Draw the spoken lines at the bottom of every frame. Lines without text can "
+                                   "be transcribed in the Audio Studio."));
+    subtitleRow->addWidget(m_subtitleFile);
+    subtitleRow->addWidget(m_burnSubtitles);
+    subtitleRow->addStretch();
+    wf->addRow(tr("Subtitles"), subtitleRow);
 
     auto* outRow = new QHBoxLayout;
     m_output = new QLineEdit(what);
@@ -506,6 +519,8 @@ render::ExportSettings ProductionStudioWorkspace::exportSettings() const
     s.quality = m_quality->currentData().toInt();
     s.encoder = m_encoder->currentData().toString();
     s.includeAudio = m_sound->isChecked();
+    s.subtitleFile = m_subtitleFile->isChecked();
+    s.burnSubtitles = m_burnSubtitles->isChecked() && s.format != ExportFormat::Wav;
     s.outputPath = m_output->text().trimmed();
     return s;
 }
@@ -580,6 +595,7 @@ void ProductionStudioWorkspace::refreshFormatControls()
     m_quality->setEnabled(f == ExportFormat::Mp4);
     m_encoder->setEnabled(f == ExportFormat::Mp4);
     m_sound->setEnabled(f == ExportFormat::Mp4);
+    m_burnSubtitles->setEnabled(f != ExportFormat::Wav);
     refreshSummary();
 }
 
@@ -653,6 +669,8 @@ void ProductionStudioWorkspace::loadPreferences()
     const int e = m_encoder->findData(p.value(QStringLiteral("encoder"), QStringLiteral("h264_mf")).toString());
     m_encoder->setCurrentIndex(std::max(0, e));
     m_sound->setChecked(p.value(QStringLiteral("sound"), true).toBool());
+    m_subtitleFile->setChecked(p.value(QStringLiteral("subtitleFile"), false).toBool());
+    m_burnSubtitles->setChecked(p.value(QStringLiteral("burnSubtitles"), false).toBool());
     m_updating = false;
     const QString preset = p.value(QStringLiteral("preset"), QStringLiteral("project")).toString();
     setPreset(preset);
@@ -673,7 +691,9 @@ void ProductionStudioWorkspace::savePreferences() const
                                      {QStringLiteral("fps"), s.fps},
                                      {QStringLiteral("quality"), s.quality},
                                      {QStringLiteral("encoder"), s.encoder},
-                                     {QStringLiteral("sound"), s.includeAudio}});
+                                     {QStringLiteral("sound"), s.includeAudio},
+                                     {QStringLiteral("subtitleFile"), s.subtitleFile},
+                                     {QStringLiteral("burnSubtitles"), m_burnSubtitles->isChecked()}});
 }
 
 // --------------------------------------------------------------------------
@@ -796,7 +816,11 @@ void ProductionStudioWorkspace::onFinished(const render::ExportResult& result)
     m_result->show();
     if (result.status.ok()) {
         m_result->setObjectName(QStringLiteral("Muted"));
-        m_result->setText(tr("Saved %1").arg(QDir::toNativeSeparators(result.outputPath)));
+        m_result->setText(result.subtitlePath.isEmpty()
+                              ? tr("Saved %1").arg(QDir::toNativeSeparators(result.outputPath))
+                              : tr("Saved %1\nSubtitles: %2")
+                                    .arg(QDir::toNativeSeparators(result.outputPath),
+                                         QDir::toNativeSeparators(result.subtitlePath)));
         emit statusMessage(tr("Exported \"%1\".").arg(name));
         m_outputEdited = false;
         suggestOutputPath(true); // the next export gets a new free name

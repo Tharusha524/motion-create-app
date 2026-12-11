@@ -55,9 +55,9 @@ include any `QtWidgets` header.
 | `scene/` | Scene model, drawing, library, templates and scene animation | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()`, `makeSceneFromTemplate()`; `sceneAtFrame()`, `applyObjectEdit()` / `applyCameraEdit()` (TD-017), `applyAnimationPreset()`, `CharacterSpriteCache` (TD-018) |
 | `animation/` | Timeline data, independent of scenes | `anim::Animation`, `Track`, `Keyframe`, `Interpolation`, `Property`, `ease()` |
 | `audio/` | Scene sound: model, decoding, mixing, devices (TD-020) | `SceneAudio` / `AudioTrack` / `AudioClip`, `AudioBuffer` (48 kHz stereo float), `decodeAudioFile()`, `WavWriter`, `mixScene()` + `limit()`, `AudioCache` (decoded sounds + waveform peaks, background decoding, LRU ≤ 1 GB), `AudioPlayer`, `AudioRecorder` |
-| `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()` |
+| `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()`; subtitles (TD-026): `filmSubtitles()`, `toSrt()` / `toVtt()`, `subtitleAt()`, `drawSubtitle()` |
 | `story/` | Story → storyboard → scenes (TD-022) | `StoryDocument` / `Storyboard` / `StoryScene` / `StoryBeat` / `CastMember`; `parseStory()` (rule-based, offline); `planBuild()` (works out new characters and scenes without changing anything), `applyBuild()` (one undo macro); `storyWarnings()` |
-| `speech/` | Text-to-speech, offline (TD-024) | `SpeechEngine` (plugin interface: voices, speak, unload), `SpeechRegistry` (all engines, thread-safe, one engine call at a time), `WindowsVoices` (SAPI 5: Desktop + OneCore voices), `VitsVoices` + `VitsTokenizer` (VITS ONNX models described by `voice.json`, ONNX Runtime C API loaded with `LoadLibrary`), `autoVoices()` / `storyVoices()`, `voiceLines()`, `SpeechJob` (worker thread), `placeSpokenLine()`, `applySpokenLines()` (one undo macro); lip sync and timing (TD-025): `loudness()`, `mouthShapes()`, `applyMouth()`, `insertTime()`, `lipSyncClip()` |
+| `speech/` | Text-to-speech, offline (TD-024) | `SpeechEngine` (plugin interface: voices, speak, unload), `SpeechRegistry` (all engines, thread-safe, one engine call at a time), `WindowsVoices` (SAPI 5: Desktop + OneCore voices), `VitsVoices` + `VitsTokenizer` (VITS ONNX models described by `voice.json`, ONNX Runtime C API loaded with `LoadLibrary`), `autoVoices()` / `storyVoices()`, `voiceLines()`, `SpeechJob` (worker thread), `placeSpokenLine()`, `applySpokenLines()` (one undo macro); lip sync and timing (TD-025): `loudness()`, `mouthShapes()`, `applyMouth()`, `insertTime()`, `lipSyncClip()`; speech recognition (TD-026): `SpeechRecognizer` (plugin interface), `WhisperRecognizer` (whisper.cpp C API loaded with `LoadLibrary`, model header check), `toMono16k()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
@@ -177,5 +177,6 @@ unresolved.
   (optional) → frame queue → FFmpeg (LGPL build, loaded on demand).
 - **Plugins (Phase 7):** text-to-speech uses `speech::SpeechEngine`
   (TD-024); each engine lists its voices with name, licence, size and RAM
-  needs. Next: the same pattern for an optional story generator (local
-  LLM) and speech recognition (whisper.cpp).
+  needs. Speech recognition uses `speech::SpeechRecognizer` (TD-026,
+  whisper.cpp). Next: the same pattern for an optional story generator
+  (local LLM).

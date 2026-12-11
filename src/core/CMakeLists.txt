@@ -42,6 +42,7 @@ add_library(cf_core STATIC
     render/Ffmpeg.h             render/Ffmpeg.cpp
     render/ExportJob.h          render/ExportJob.cpp
     render/ProjectExport.h      render/ProjectExport.cpp
+    render/Subtitles.h          render/Subtitles.cpp
     story/Story.h               story/Story.cpp
     story/StoryParser.h         story/StoryParser.cpp
     story/StoryBuilder.h        story/StoryBuilder.cpp
@@ -50,6 +51,7 @@ add_library(cf_core STATIC
     speech/VitsVoices.h         speech/VitsVoices.cpp
     speech/VoiceLines.h         speech/VoiceLines.cpp
     speech/LipSync.h            speech/LipSync.cpp
+    speech/Recognizer.h         speech/Recognizer.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp
 )
@@ -67,6 +69,9 @@ set_source_files_properties(audio/MiniaudioImpl.cpp PROPERTIES COMPILE_OPTIONS "
 # ONNX Runtime (MIT): only the C API headers are vendored. onnxruntime.dll
 # is loaded at run time when a voice model first speaks (TD-024).
 target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/onnxruntime/include")
+# whisper.cpp (MIT): only its headers are vendored; whisper.dll is loaded at
+# run time when a clip is first transcribed (TD-026).
+target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/whisper/include")
 
 target_link_libraries(cf_core
     PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql

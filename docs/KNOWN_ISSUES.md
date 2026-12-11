@@ -44,4 +44,6 @@
 | KI-044 | Info | ~~Animation not retimed for longer lines.~~ Fixed in 0.7.1: the rest of the scene moves later (TD-025). A shorter line leaves a pause; the scene is not shortened. | Optionally close gaps. |
 | KI-045 | Info | ~~No lip sync.~~ Fixed in 0.7.1: the mouth follows the loudness (4 openings, TD-025). It does not shape vowels (no "oo"/"ee" mouths), and characters made from imported artwork have no mouth to move. | Vowel shapes later. |
 | KI-046 | Info | ONNX Runtime is not bundled: voice models need `onnxruntime.dll` next to the application or chosen in Settings (the dev build copies it when `CF_ONNXRUNTIME_DIR` is set). | Ship it with the installer (Phase 9) if model voices are offered. |
-
+| KI-047 | Info | whisper.cpp is not bundled: speech recognition needs `whisper.dll` and its ggml DLLs next to the application (`whisper\` folder) or chosen in Settings (the dev build copies them when `CF_WHISPER_DIR` is set). No recognition models are included. | Ship it with the installer (Phase 9) if recognition is offered. |
+| KI-048 | Low | whisper.dll stops the whole program on a model file it cannot read. Model headers are checked first, but a file with a good header and damaged contents can still close the app (projects are autosaved). | Run recognition in a helper process later. |
+| KI-049 | Info | Subtitles are timed by clip: a long line is split by length, not by when each word is said. Burned-in subtitles use Segoe UI and are not styled per project. | Word timing from recognition; subtitle styles later. |

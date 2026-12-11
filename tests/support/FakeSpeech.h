@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/speech/Recognizer.h"
 #include "core/speech/Speech.h"
 
 #include <cmath>
@@ -74,5 +75,52 @@ inline std::unique_ptr<speech::SpeechRegistry> makeFakeSpeech(FakeSpeechEngine**
     r->addEngine(std::move(e));
     return r;
 }
+
+/// A recognizer for tests: "hears" `text` (or how long the sound is).
+class FakeRecognizer final : public speech::SpeechRecognizer {
+public:
+    QString name() const override { return QStringLiteral("Test recognizer"); }
+    QString unavailableReason() const override
+    {
+        return noModels ? QStringLiteral("No speech recognition models are installed.") : QString();
+    }
+    QList<speech::RecognitionModel> models() const override
+    {
+        if (noModels)
+            return {};
+        speech::RecognitionModel m;
+        m.id = QStringLiteral("fake:small");
+        m.name = QStringLiteral("Fake small");
+        m.language = QStringLiteral("en");
+        m.licence = QStringLiteral("Test");
+        m.sizeBytes = 1000;
+        m.memoryBytes = 2000;
+        return {m};
+    }
+    Result<speech::Transcript> transcribe(const QString& modelId, const std::vector<float>& mono16k,
+                                          const QString& language, const std::atomic_bool*) override
+    {
+        ++calls;
+        lastModel = modelId;
+        lastLanguage = language;
+        lastSamples = mono16k.size();
+        if (fail)
+            return Result<speech::Transcript>::failure(QStringLiteral("The test recognizer refuses."));
+        speech::Transcript t;
+        t.language = QStringLiteral("en");
+        const QString said = text.isNull() ? QStringLiteral("heard %1 ms").arg(qint64(mono16k.size() / 16)) : text;
+        if (!said.isEmpty())
+            t.segments << speech::TranscriptSegment{0, qint64(mono16k.size() / 16), said};
+        return t;
+    }
+
+    QString text; ///< Null = say how long the sound is
+    bool fail = false;
+    bool noModels = false;
+    int calls = 0;
+    QString lastModel;
+    QString lastLanguage;
+    size_t lastSamples = 0;
+};
 
 } // namespace cf::test

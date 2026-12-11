@@ -2,6 +2,7 @@
 
 #include "core/audio/AudioBuffer.h"
 #include "core/character/Character.h"
+#include "core/render/Subtitles.h"
 #include "core/scene/Scene.h"
 #include "core/util/Result.h"
 
@@ -45,6 +46,8 @@ struct ExportSettings {
     int quality = 1;        ///< 0 = small file, 1 = normal, 2 = high
     QString encoder = QStringLiteral("h264_mf");
     bool includeAudio = true;
+    bool subtitleFile = false;  ///< Write an .srt file next to the output (TD-026)
+    bool burnSubtitles = false; ///< Draw the subtitles in the picture
     QString outputPath; ///< A file, or the folder of a PNG sequence
 
     friend bool operator==(const ExportSettings&, const ExportSettings&) = default;
@@ -78,9 +81,14 @@ struct FilmTiming {
 };
 FilmTiming filmTiming(const QList<scene::Scene>& scenes, double projectFps);
 
-/// One output frame (letterboxed when the aspect ratio differs).
+/// One output frame (letterboxed when the aspect ratio differs), with the
+/// subtitles drawn in when given.
 QImage renderFilmFrame(const ExportInput& input, const FilmTiming& timing, int frameIndex, int fps,
-                       const QSize& size);
+                       const QSize& size, const QList<SubtitleCue>* subtitles = nullptr);
+
+/// Where the .srt file of an export goes: next to the file (same name), or
+/// inside the folder of a PNG sequence.
+QString subtitlePath(const ExportSettings& settings);
 
 /// The whole film's sound (interleaved stereo at audio::kSampleRate).
 /// Calls progress(0..1) now and then; stops early when cancel is set.
@@ -101,6 +109,7 @@ struct ExportResult {
     bool cancelled = false;
     QString outputPath;
     QString logPath;
+    QString subtitlePath; ///< Set when an .srt file was written
     int frames = 0;
     qint64 elapsedMs = 0;
 };
@@ -138,6 +147,7 @@ private:
     ExportSettings m_settings;
     QString m_logPath;
     FilmTiming m_timing;
+    QList<SubtitleCue> m_subtitles;
     int m_totalFrames = 0;
     std::unique_ptr<QThread> m_thread;
     std::atomic_bool m_cancel{false};

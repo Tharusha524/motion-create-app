@@ -1,8 +1,8 @@
 # Development Status
 
-_Last updated: 2026-12-11 — version 0.7.1_
+_Last updated: 2026-12-11 — version 0.7.2_
 
-## Current phase: Phase 7 — AI Integration 🚧 (text-to-speech and lip sync done)
+## Current phase: Phase 7 — AI Integration 🚧 (text-to-speech, lip sync and subtitles done)
 
 | Item | Status | Notes |
 |---|---|---|
@@ -15,8 +15,10 @@ _Last updated: 2026-12-11 — version 0.7.1_
 | Lines | ✅ Done | Clips keep `speaker`, `line`, `voice` |
 | Lip sync (0.7.1) | ✅ Done | Mouth follows loudness (closed / small / half / wide) for made voices and story recordings; **Lip Sync** button for any clip (TD-025) |
 | Timing (0.7.1) | ✅ Done | A story line longer than planned moves the rest of the scene (animation and sound) later |
-| Tests | ✅ 285/285 | Core 219, UI 66. See TEST_REPORT |
-| Next in Phase 7 | Planned | Optional local LLM story parser; whisper.cpp speech recognition (subtitles from recordings) |
+| Subtitles (0.7.2) | ✅ Done | From each clip's words: `.srt` file and/or words in the picture on export (TD-026) |
+| Speech recognition (0.7.2) | ✅ Done | Optional whisper.cpp: **Transcribe** / **Transcribe All** in the Audio Studio; Settings → Speech recognition (models, language, folders) |
+| Tests | ✅ 297/297 | Core 229, UI 68. See TEST_REPORT |
+| Next in Phase 7 | Planned | Optional local LLM story parser |
 
 ## Workspaces
 
@@ -36,6 +38,4 @@ _Last updated: 2026-12-11 — version 0.7.1_
 
 1. Optional local LLM that turns free-form stories into the same storyboard
    data as the rule-based parser (which stays the default).
-2. Optional whisper.cpp speech recognition (e.g. subtitles from
-   recordings).
 3. Later: vowel mouth shapes (KI-045).

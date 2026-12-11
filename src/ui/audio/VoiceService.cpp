@@ -12,11 +12,15 @@
 #include <QEventLoop>
 #include <QProgressDialog>
 #include <QSignalBlocker>
+#include <QThread>
+
+#include <optional>
 
 namespace cf::ui {
 
-VoiceService::VoiceService(AppSettings& settings, std::unique_ptr<speech::SpeechRegistry> registry, QObject* parent)
-    : QObject(parent), m_settings(settings), m_registry(std::move(registry))
+VoiceService::VoiceService(AppSettings& settings, std::unique_ptr<speech::SpeechRegistry> registry,
+                           std::unique_ptr<speech::SpeechRecognizer> recognizer, QObject* parent)
+    : QObject(parent), m_settings(settings), m_registry(std::move(registry)), m_recognizer(std::move(recognizer))
 {
     connect(&m_settings, &AppSettings::voiceSettingsChanged, this, &VoiceService::applySettings);
 }
@@ -27,6 +31,7 @@ std::unique_ptr<VoiceService> VoiceService::createDefault(AppSettings& settings,
 {
     return std::make_unique<VoiceService>(
         settings, speech::SpeechRegistry::createDefault(settings.voiceModelsDirectory(), settings.onnxRuntimePath()),
+        std::make_unique<speech::WhisperRecognizer>(settings.recognitionModelsDirectory(), settings.whisperDirectory()),
         parent);
 }
 
@@ -37,12 +42,19 @@ void VoiceService::applySettings()
         if (models->modelsDirectory() != m_settings.voiceModelsDirectory())
             models->setModelsDirectory(m_settings.voiceModelsDirectory());
     }
+    if (auto* whisper = dynamic_cast<speech::WhisperRecognizer*>(m_recognizer.get())) {
+        whisper->setRuntimeDirectory(m_settings.whisperDirectory());
+        if (whisper->modelsDirectory() != m_settings.recognitionModelsDirectory())
+            whisper->setModelsDirectory(m_settings.recognitionModelsDirectory());
+    }
     refresh();
 }
 
 void VoiceService::refresh()
 {
     m_registry->refresh();
+    if (m_recognizer)
+        m_recognizer->refresh();
     emit voicesChanged();
 }
 
@@ -126,6 +138,60 @@ QString VoiceService::describe(const speech::VoiceApplyResult& r)
     if (!r.errors.isEmpty())
         text += QLatin1Char(' ') + tr("Problems: %1").arg(r.errors.mid(0, 3).join(QStringLiteral(" ")));
     return text;
+}
+
+QList<speech::RecognitionModel> VoiceService::recognitionModels() const
+{
+    return m_recognizer ? m_recognizer->models() : QList<speech::RecognitionModel>();
+}
+
+QString VoiceService::recognitionModel() const
+{
+    const auto models = recognitionModels();
+    const QString chosen = m_settings.recognitionModel();
+    for (const speech::RecognitionModel& m : models) {
+        if (m.id == chosen)
+            return chosen;
+    }
+    return models.isEmpty() ? QString() : models.first().id;
+}
+
+QString VoiceService::recognitionUnavailable() const
+{
+    if (!m_recognizer)
+        return tr("Speech recognition is not available.");
+    return m_recognizer->unavailableReason();
+}
+
+Result<speech::Transcript> VoiceService::transcribe(QWidget* parent, const audio::AudioBuffer& sound, qint64 inMs,
+                                                    qint64 lengthMs)
+{
+    using R = Result<speech::Transcript>;
+    if (const QString why = recognitionUnavailable(); !why.isEmpty())
+        return R::failure(why);
+    const std::vector<float> mono = speech::toMono16k(sound, inMs, lengthMs);
+    const QString model = recognitionModel();
+    const QString language = m_settings.recognitionLanguage();
+    std::atomic_bool cancel{false};
+    std::optional<R> result;
+    QProgressDialog progress(tr("Listening to the sound…"), tr("Stop"), 0, 0, parent);
+    progress.setObjectName(QStringLiteral("TranscribeProgress"));
+    progress.setWindowTitle(tr("Transcribe"));
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(300);
+    progress.setAutoClose(false);
+    progress.setAutoReset(false);
+    QEventLoop loop;
+    connect(&progress, &QProgressDialog::canceled, &loop, [&cancel] { cancel = true; });
+    std::unique_ptr<QThread> worker(QThread::create([&] {
+        result = m_recognizer->transcribe(model, mono, language, &cancel);
+    }));
+    connect(worker.get(), &QThread::finished, &loop, &QEventLoop::quit);
+    worker->start(QThread::LowPriority);
+    loop.exec();
+    worker->wait();
+    progress.hide();
+    return result ? std::move(*result) : R::failure(tr("Speech recognition stopped."));
 }
 
 QString voiceLabel(const speech::Voice& voice)

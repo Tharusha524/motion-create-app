@@ -99,6 +99,15 @@ public:
     /// empty = the clip's speaker. The clip's speaker becomes that character.
     bool lipSync(const QString& clipId, const QString& objectId = {});
 
+    // Words of a clip (subtitles, TD-026)
+    /// Sets what is said in a clip (its subtitle). One undo step.
+    bool setClipLine(const QString& clipId, const QString& text);
+    /// Fills a clip's words with speech recognition.
+    bool transcribeClip(const QString& clipId);
+    /// Transcribes every clip of the scene that has a sound but no words
+    /// (one undo step). Returns how many got words.
+    int transcribeScene();
+
     AudioTimelineWidget* timeline() const { return m_timeline; }
     QListWidget* soundList() const { return m_sounds; }
 
@@ -106,6 +115,9 @@ signals:
     void statusMessage(const QString& text);
 
 private:
+    /// What speech recognition hears in a clip ("" on failure; says why).
+    QString hearClip(const QString& clipId);
+
     QWidget* buildToolbar(QWidget* parent);
     QWidget* buildLeftPanel(QWidget* parent);
     QWidget* buildRightPanel(QWidget* parent);
@@ -145,6 +157,9 @@ private:
     QPushButton* m_recordButton = nullptr;
     QPushButton* m_speakButton = nullptr;
     QComboBox* m_lipSyncWho = nullptr;
+    QLineEdit* m_clipLine = nullptr;
+    QPushButton* m_transcribe = nullptr;
+    QPushButton* m_transcribeAll = nullptr;
     QPushButton* m_lipSyncButton = nullptr;
     QPushButton* m_sceneVoicesButton = nullptr;
     VoiceService* m_voices = nullptr;

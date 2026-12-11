@@ -11,9 +11,11 @@
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/ProductionStudioWorkspace.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QLabel>
 #include <QListWidget>
@@ -173,6 +175,7 @@ TEST(ProductionStudio, ExportsTheFilmAsWav)
     scene::Scene middle = *f.project().scenes().find(f.sceneIds[1]);
     audio::AudioTrack t = audio::makeTrack(QStringLiteral("Sound"));
     t.clips << audio::makeClip(imported.value().record.id, QStringLiteral("Beep"), 250, 0);
+    t.clips.last().line = QStringLiteral("Beep beep!"); // its subtitle
     middle.audio.tracks << t;
     ASSERT_TRUE(f.project().scenes().update(middle, QStringLiteral("Add sound")).ok());
 
@@ -181,8 +184,21 @@ TEST(ProductionStudio, ExportsTheFilmAsWav)
     f.project().setFilm(film, QStringLiteral("Order"));
     f.studio->setFormat(ExportFormat::Wav);
     f.studio->setOutputPath(f.out(QStringLiteral("film.wav")));
+    // Subtitles: a file is possible with sound only; burning in is not.
+    auto* subtitleFile = f.child<QCheckBox>(QStringLiteral("SubtitleFile"));
+    auto* burn = f.child<QCheckBox>(QStringLiteral("BurnSubtitles"));
+    EXPECT_FALSE(burn->isEnabled());
+    burn->setChecked(true);
+    subtitleFile->setChecked(true);
+    EXPECT_TRUE(f.studio->exportSettings().subtitleFile);
+    EXPECT_FALSE(f.studio->exportSettings().burnSubtitles);
     const render::ExportResult r = f.exportAndWait();
     ASSERT_TRUE(r.status.ok()) << r.status.error().toStdString();
+    QFile srt(f.out(QStringLiteral("film.srt")));
+    ASSERT_TRUE(srt.open(QIODevice::ReadOnly));
+    EXPECT_EQ(QString::fromUtf8(srt.readAll()),
+              QStringLiteral("1\r\n00:00:00,500 --> 00:00:00,750\r\nBeep beep!\r\n\r\n"));
+    EXPECT_FALSE(r.subtitlePath.isEmpty());
     auto decoded = audio::decodeAudioFile(f.out(QStringLiteral("film.wav")));
     ASSERT_TRUE(decoded.ok());
     EXPECT_EQ(decoded.value().durationMs(), 1500);

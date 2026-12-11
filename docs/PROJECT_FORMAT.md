@@ -286,7 +286,9 @@ Rules:
   made later. `voice` is set when the sound was made by a voice, so Make
   Voices can make it again; recordings have no `voice` and are never
   replaced. These keys are optional and do not change the scene format:
-  older builds ignore them.
+  older builds ignore them. Since 0.7.2 `line` is also the clip's subtitle:
+  it can be typed or transcribed for any clip, recordings included (no
+  format change).
 
 ## Saving, autosave and recovery
 

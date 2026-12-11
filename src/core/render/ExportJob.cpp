@@ -5,6 +5,7 @@
 #include "core/render/Ffmpeg.h"
 #include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneRenderer.h"
+#include "core/util/FileUtils.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -140,7 +141,37 @@ std::pair<int, double> FilmTiming::sceneAt(double seconds, const QList<scene::Sc
     return {k, std::clamp(local, 0.0, double(last))};
 }
 
-QImage renderFilmFrame(const ExportInput& input, const FilmTiming& timing, int frameIndex, int fps, const QSize& size)
+namespace {
+QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int frameIndex, int fps, const QSize& size);
+}
+
+QString subtitlePath(const ExportSettings& settings)
+{
+    const QString out = QDir::cleanPath(settings.outputPath);
+    if (settings.format == ExportFormat::PngSequence)
+        return QDir(out).filePath(QFileInfo(out).fileName() + QStringLiteral(".srt"));
+    const QFileInfo info(out);
+    return info.dir().filePath(info.completeBaseName() + QStringLiteral(".srt"));
+}
+
+QImage renderFilmFrame(const ExportInput& input, const FilmTiming& timing, int frameIndex, int fps, const QSize& size,
+                       const QList<SubtitleCue>* subtitles)
+{
+    QImage frame = renderPicture(input, timing, frameIndex, fps, size);
+    if (subtitles && !subtitles->isEmpty()) {
+        const QString text = subtitleAt(*subtitles, qint64(std::llround(frameIndex * 1000.0 / std::max(1, fps))));
+        if (!text.isEmpty()) {
+            if (frame.format() != QImage::Format_ARGB32_Premultiplied && frame.format() != QImage::Format_RGB32)
+                frame = frame.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            QPainter p(&frame);
+            drawSubtitle(p, frame.rect(), text);
+        }
+    }
+    return frame;
+}
+
+namespace {
+QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int frameIndex, int fps, const QSize& size)
 {
     const auto [k, local] = timing.sceneAt(double(frameIndex) / std::max(1, fps), input.scenes, input.projectFps);
     QImage frame(size, QImage::Format_ARGB32_Premultiplied);
@@ -174,6 +205,7 @@ QImage renderFilmFrame(const ExportInput& input, const FilmTiming& timing, int f
     p.drawImage(QPoint((size.width() - inner.width()) / 2, (size.height() - inner.height()) / 2), image);
     return frame;
 }
+} // namespace
 
 Status writeFilmAudio(const ExportInput& input, const FilmTiming& timing, const QString& wavPath,
                       const std::atomic_bool* cancel, const std::function<void(double)>& progress)
@@ -261,6 +293,7 @@ ExportJob::ExportJob(ExportInput input, ExportSettings settings, QString logPath
     , m_logPath(std::move(logPath))
 {
     m_timing = filmTiming(m_input.scenes, m_input.projectFps);
+    m_subtitles = filmSubtitles(m_input.scenes, m_timing, m_input.projectFps);
     m_totalFrames = m_settings.format == ExportFormat::Wav ? 0 : m_timing.frameCount(m_settings.fps);
 }
 
@@ -436,6 +469,19 @@ ExportResult ExportJob::run()
     }
     }
     result.frames = m_totalFrames;
+    if (st.ok() && m_settings.subtitleFile) {
+        if (m_subtitles.isEmpty()) {
+            log.line(QStringLiteral("No spoken lines with text: no subtitle file."));
+        } else {
+            const QString srt = subtitlePath(m_settings);
+            if (auto w = fs::writeFileAtomic(srt, toSrt(m_subtitles).toUtf8()); w.ok()) {
+                result.subtitlePath = srt;
+                log.line(QStringLiteral("Subtitles: %1 (%2 cues)").arg(srt).arg(m_subtitles.size()));
+            } else {
+                st = w;
+            }
+        }
+    }
     if (st.ok())
         report(QStringLiteral("Done"), m_totalFrames, clock.elapsed());
     return done(st);
@@ -452,7 +498,8 @@ Status ExportJob::runPngSequence(ExportLog& log, const QString& tempDir)
     for (int i = 0; i < m_totalFrames; ++i) {
         if (m_cancel)
             return Status::failure(QStringLiteral("Cancelled."));
-        const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, m_settings.size);
+        const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, m_settings.size,
+                                             m_settings.burnSubtitles ? &m_subtitles : nullptr);
         const QString name = QStringLiteral("%1_%2.png").arg(base).arg(i + 1, digits, 10, QLatin1Char('0'));
         if (!frame.convertToFormat(QImage::Format_RGB32).save(QDir(tempDir).filePath(name), "PNG"))
             return Status::failure(QStringLiteral("Cannot write \"%1\". Is the disk full?").arg(name));
@@ -530,7 +577,8 @@ Status ExportJob::runVideo(ExportLog& log, const QString& tempOut, const QString
             stop();
             return Status::failure(QStringLiteral("Cancelled."));
         }
-        const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, size);
+        const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, size,
+                                             m_settings.burnSubtitles ? &m_subtitles : nullptr);
         const qint64 bytes = qint64(frame.width()) * 4;
         for (int y = 0; y < frame.height(); ++y)
             ffmpeg.write(reinterpret_cast<const char*>(frame.constScanLine(y)), bytes);

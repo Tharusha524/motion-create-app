@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.7.1. This version covers projects, the Character Studio, the
+_Version 0.7.2. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -312,6 +312,11 @@ Add dialogue, music and sound effects to a scene, or record your voice.
   timing (see *Voices*).
 - **Mouth of … / Lip Sync** (Clip panel) makes a character's mouth follow
   the selected clip's sound.
+- **Words** (Clip panel) is what is said in the clip: its subtitle. Lines
+  from the Story Studio and **Speak…** fill it in; for a recording or an
+  imported sound, type it or click **Transcribe** to let speech
+  recognition write it down (see *Speech recognition*). **Transcribe All**
+  does every clip in the scene that has a sound but no words yet.
 
 - **Speak…** lets a voice say a line: type it (or keep the selected
   line's words), choose the voice, **Listen**, then **Speak**. With a line
@@ -342,6 +347,11 @@ Put the scenes in order and make the finished video.
     (the Windows encoder is recommended; Intel Quick Sync needs an Intel
     graphics chip) for MP4.
   - **Include sound** for MP4.
+  - **Subtitles**: **Subtitle file (.srt)** saves the words of every clip
+    as subtitles next to the video (for a PNG sequence, inside its
+    folder), for video players and YouTube. **Subtitles in the picture**
+    draws them at the bottom of every frame. Only clips with words get
+    subtitles; a long line is shown in parts.
   - **Save to**: by default the project's `renders` folder.
 - **Export** runs in the background: you can keep working. The progress
   bar shows the frame, speed and time left; **Cancel** stops it and
@@ -384,6 +394,8 @@ Use it to bring your own pictures and sounds into a project.
   shows the version found. FFmpeg is needed for MP4 and GIF export and for
   OGG and video sound.
 - **Voices:** the voice manager; see *Voices* below.
+- **Speech recognition:** models and language; see *Speech recognition*
+  below.
 
 ## Voices
 
@@ -420,16 +432,40 @@ storyboard planned, the rest of the scene — animation and sound — moves
 later to make room, so everyone still acts in step and no one talks over
 anyone. A line you add by hand with **Speak…** leaves the scene as it is.
 
+## Speech recognition
+
+Speech recognition writes down what is said in a sound clip (Audio Studio
+→ **Transcribe**), so recordings get subtitles too. It uses
+**whisper.cpp** (MIT licence) and runs on this computer: the sound is
+never sent anywhere. **Settings → Speech recognition**:
+
+- The table lists the models found, with language, size, memory and
+  **licence**. Bigger models hear better but are slower.
+- **Model** and **Language** (*Detect* guesses; choosing the language is
+  faster and more accurate).
+- **Models**: the folder with whisper models (default
+  `D:\CartoonForge\Recognition`): ggml `.bin` files, or one folder per
+  model holding `model.bin` and optionally `model.json` with its
+  `name`, `language` and `licence`.
+- **whisper.cpp**: the folder with `whisper.dll` and its ggml DLLs;
+  **Automatic** looks in the `whisper` folder next to the application.
+
+Transcribing shows a progress window with **Stop**. The first clip takes a
+few seconds longer while the model loads. Always check the words: they
+are a first draft.
+
 ## Privacy
 
 CartoonForge Studio works completely offline. It collects no usage data and
-never uploads your projects, stories or files. Voices run on this computer
-too.
+never uploads your projects, stories or files. Voices and speech
+recognition run on this computer too.
 
 ## Where things are stored
 
 - Projects: wherever you created them (default `D:\CartoonForge\Projects`).
 - Voice models: `D:\CartoonForge\Voices` (or the folder chosen in Settings).
+- Speech recognition models: `D:\CartoonForge\Recognition` (or the folder
+  chosen in Settings).
 - Settings: `%APPDATA%\CartoonForge\CartoonForge Studio.ini`.
 - Log file (useful when reporting problems):
   `%LOCALAPPDATA%\CartoonForge\CartoonForge Studio\logs\cartoonforge.log`.

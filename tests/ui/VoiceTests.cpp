@@ -10,6 +10,7 @@
 #include "support/TestSupport.h"
 #include "ui/MainWindow.h"
 #include "ui/audio/AudioTimelineWidget.h"
+#include "ui/audio/RecognitionPanel.h"
 #include "ui/audio/VoiceService.h"
 #include "ui/audio/VoicesPanel.h"
 #include "ui/dialogs/SpeakDialog.h"
@@ -20,6 +21,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableWidget>
@@ -44,6 +46,7 @@ struct VoiceFixture {
     ThemeManager theme;
     ProjectManager projects{*settings};
     test::FakeSpeechEngine* engine = nullptr;
+    test::FakeRecognizer* recognizer = nullptr;
     std::unique_ptr<VoiceService> voices;
     std::unique_ptr<MainWindow> window;
     StoryStudioWorkspace* story = nullptr;
@@ -52,7 +55,9 @@ struct VoiceFixture {
     VoiceFixture()
     {
         settings->setVoiceModelsDirectory(QDir(tmp->path()).filePath(QStringLiteral("voices")));
-        voices = std::make_unique<VoiceService>(*settings, test::makeFakeSpeech(&engine));
+        auto heard = std::make_unique<test::FakeRecognizer>();
+        recognizer = heard.get();
+        voices = std::make_unique<VoiceService>(*settings, test::makeFakeSpeech(&engine), std::move(heard));
         settings->setDefaultVoice(QStringLiteral("fake:a"));
         theme.apply(settings->theme());
         window = std::make_unique<MainWindow>(projects, *settings, theme);
@@ -361,3 +366,126 @@ TEST(Voices, LipSyncButtonMovesTheChosenMouth)
     EXPECT_TRUE(f.audio->lipSync(clipId));
 }
 
+
+TEST(Voices, TranscribeWritesTheWordsOfAClip)
+{
+    VoiceFixture f;
+    f.buildStory();
+    const scene::Scene first = f.project().scenes().scenes().first();
+    cf::audio::AudioBuffer tone;
+    for (int i = 0; i < cf::audio::kSampleRate; ++i) { // 1 s
+        const float v = float(0.3 * std::sin(i * 0.05));
+        tone.samples.push_back(v);
+        tone.samples.push_back(v);
+    }
+    const QString wav = QDir(f.tmp->path()).filePath(s("recorded.wav"));
+    ASSERT_TRUE(cf::audio::writeWavFile(wav, tone).ok());
+    f.window->showWorkspace(QStringLiteral("audio"));
+    f.audio->selectScene(first.id);
+    const QString asset = f.audio->importSound(wav);
+    ASSERT_FALSE(asset.isEmpty());
+    (void)f.project().sounds().load(asset);
+    const QString track = f.audio->addTrack(s("Recorded"));
+    ASSERT_TRUE(f.audio->addSound(asset, 24, track));
+    ASSERT_TRUE(f.audio->addSound(asset, 60, track));
+    QStringList clips;
+    for (const cf::audio::AudioClip& c : f.project().scenes().find(first.id)->audio.tracks.last().clips)
+        clips << c.id;
+    ASSERT_EQ(clips.size(), 2);
+    f.audio->selectClip(clips[0]);
+    QCoreApplication::processEvents();
+
+    auto* line = f.audio->findChild<QLineEdit*>(QStringLiteral("ClipLine"));
+    auto* button = f.audio->findChild<QPushButton*>(QStringLiteral("TranscribeButton"));
+    auto* all = f.audio->findChild<QPushButton*>(QStringLiteral("TranscribeAllButton"));
+    ASSERT_NE(line, nullptr);
+    ASSERT_NE(button, nullptr);
+    ASSERT_NE(all, nullptr);
+    EXPECT_TRUE(line->text().isEmpty());
+    EXPECT_TRUE(button->isVisible());
+    EXPECT_TRUE(button->isEnabled());
+    EXPECT_TRUE(all->isVisible()); // clips with sound but no words
+
+    // Transcribe: the clip's part of the sound, in the chosen language.
+    f.settings->setRecognitionLanguage(s("EN"));
+    f.recognizer->text = s(" Where is my   kite? ");
+    const int steps = f.undo().count();
+    button->click();
+    EXPECT_EQ(f.undo().count(), steps + 1);
+    EXPECT_EQ(f.recognizer->lastModel, s("fake:small"));
+    EXPECT_EQ(f.recognizer->lastLanguage, s("en"));
+    EXPECT_NEAR(double(f.recognizer->lastSamples), 16000.0, 20.0);
+    const cf::audio::AudioClip* clip = f.project().scenes().find(first.id)->audio.clip(clips[0]);
+    EXPECT_EQ(clip->line, s("Where is my kite?"));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(line->text(), s("Where is my kite?"));
+
+    // Typing the words is one undo step too.
+    line->setText(s("Where is my red kite?"));
+    emit line->editingFinished();
+    EXPECT_EQ(f.undo().count(), steps + 2);
+    EXPECT_EQ(f.project().scenes().find(first.id)->audio.clip(clips[0])->line, s("Where is my red kite?"));
+    f.undo().undo();
+    EXPECT_EQ(f.project().scenes().find(first.id)->audio.clip(clips[0])->line, s("Where is my kite?"));
+
+    // A failure or silence changes nothing.
+    const int index = f.undo().index();
+    f.recognizer->fail = true;
+    EXPECT_FALSE(f.audio->transcribeClip(clips[1]));
+    f.recognizer->fail = false;
+    f.recognizer->text = s("");
+    EXPECT_FALSE(f.audio->transcribeClip(clips[1]));
+    EXPECT_EQ(f.undo().index(), index);
+
+    // Transcribe All fills only the clips without words, in one step.
+    f.recognizer->text = s("Up in the tree!");
+    EXPECT_EQ(f.audio->transcribeScene(), 1);
+    EXPECT_EQ(f.undo().index(), index + 1);
+    const scene::Scene* sc = f.project().scenes().find(first.id);
+    EXPECT_EQ(sc->audio.clip(clips[0])->line, s("Where is my kite?"));
+    EXPECT_EQ(sc->audio.clip(clips[1])->line, s("Up in the tree!"));
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(all->isVisible());
+    EXPECT_EQ(f.audio->transcribeScene(), 0); // nothing left
+    EXPECT_EQ(f.undo().index(), index + 1);
+    f.screenshot(QStringLiteral("transcribe-audio"));
+
+    // Without models there is nothing to transcribe with.
+    f.recognizer->noModels = true;
+    f.voices->refresh();
+    f.audio->selectClip(clips[1]);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(button->isEnabled());
+    EXPECT_FALSE(f.audio->transcribeClip(clips[1]));
+}
+
+TEST(Voices, RecognitionSettings)
+{
+    VoiceFixture f;
+    RecognitionPanel panel(*f.voices);
+    auto* table = panel.findChild<QTableWidget*>(QStringLiteral("RecognitionTable"));
+    auto* model = panel.findChild<QComboBox*>(QStringLiteral("RecognitionModel"));
+    auto* language = panel.findChild<QComboBox*>(QStringLiteral("RecognitionLanguage"));
+    auto* status = panel.findChild<QLabel*>(QStringLiteral("RecognitionStatus"));
+    ASSERT_TRUE(table && model && language && status);
+    ASSERT_EQ(table->rowCount(), 1);
+    EXPECT_EQ(table->item(0, 0)->text(), s("Fake small"));
+    EXPECT_EQ(table->item(0, 4)->text(), s("Test"));
+    EXPECT_EQ(model->currentData().toString(), s("fake:small"));
+    EXPECT_EQ(f.voices->recognitionModel(), s("fake:small"));
+    EXPECT_TRUE(status->text().contains(s("1 model")));
+    EXPECT_EQ(language->currentData().toString(), QString()); // detect
+    language->setCurrentIndex(language->findData(s("si")));
+    EXPECT_EQ(f.settings->recognitionLanguage(), s("si"));
+
+    f.recognizer->noModels = true;
+    f.voices->refresh();
+    EXPECT_EQ(table->rowCount(), 0);
+    EXPECT_FALSE(model->isEnabled());
+    EXPECT_TRUE(status->text().contains(s("0 model")));
+
+    // The main window's Settings shows it too.
+    f.window->showWorkspace(QStringLiteral("settings"));
+    QCoreApplication::processEvents();
+    EXPECT_NE(f.window->workspace(QStringLiteral("settings"))->findChild<RecognitionPanel*>(), nullptr);
+}

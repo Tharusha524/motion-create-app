@@ -27,6 +27,10 @@ const QString voiceModels = QStringLiteral("voices/modelsDir");
 const QString onnxRuntime = QStringLiteral("voices/onnxRuntime");
 const QString defaultVoice = QStringLiteral("voices/default");
 const QString voiceSpeed = QStringLiteral("voices/speed");
+const QString recognitionModels = QStringLiteral("recognition/modelsDir");
+const QString whisperDir = QStringLiteral("recognition/whisperDir");
+const QString recognitionModel = QStringLiteral("recognition/model");
+const QString recognitionLanguage = QStringLiteral("recognition/language");
 const QString exportPrefs = QStringLiteral("export/preferences");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
@@ -164,6 +168,65 @@ void AppSettings::setVoiceSpeed(double speed)
     if (qFuzzyCompare(speed, voiceSpeed()))
         return;
     m_settings->setValue(key::voiceSpeed, speed);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::builtInRecognitionModelsDirectory()
+{
+    const QStorageInfo d(QStringLiteral("D:/"));
+    if (d.isValid() && d.isReady() && !d.isReadOnly())
+        return QStringLiteral("D:/CartoonForge/Recognition");
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath(QStringLiteral("Recognition"));
+}
+
+QString AppSettings::recognitionModelsDirectory() const
+{
+    const QString stored = m_settings->value(key::recognitionModels).toString();
+    return stored.isEmpty() ? builtInRecognitionModelsDirectory() : stored;
+}
+
+void AppSettings::setRecognitionModelsDirectory(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : normalizePath(path.trimmed());
+    if (cleaned == m_settings->value(key::recognitionModels).toString())
+        return;
+    m_settings->setValue(key::recognitionModels, cleaned);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::whisperDirectory() const { return m_settings->value(key::whisperDir).toString(); }
+
+void AppSettings::setWhisperDirectory(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : QDir::cleanPath(path.trimmed());
+    if (cleaned == whisperDirectory())
+        return;
+    m_settings->setValue(key::whisperDir, cleaned);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::recognitionModel() const { return m_settings->value(key::recognitionModel).toString(); }
+
+void AppSettings::setRecognitionModel(const QString& modelId)
+{
+    if (modelId == recognitionModel())
+        return;
+    m_settings->setValue(key::recognitionModel, modelId);
+    emit voiceSettingsChanged();
+}
+
+QString AppSettings::recognitionLanguage() const
+{
+    return m_settings->value(key::recognitionLanguage).toString();
+}
+
+void AppSettings::setRecognitionLanguage(const QString& language)
+{
+    const QString cleaned = language.trimmed().toLower().left(10);
+    if (cleaned == recognitionLanguage())
+        return;
+    m_settings->setValue(key::recognitionLanguage, cleaned);
     emit voiceSettingsChanged();
 }
 
