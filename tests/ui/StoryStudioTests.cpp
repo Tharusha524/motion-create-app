@@ -11,6 +11,9 @@
 #include "ui/workspaces/AudioStudioWorkspace.h"
 #include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/StoryStudioWorkspace.h"
+#include "ui/dialogs/VideoStyleDialog.h"
+#include "core/render/Ffmpeg.h"
+#include "core/scene/Lighting.h"
 #include "ui/scene/SceneCanvas.h"
 #include "ui/tour/TourOverlay.h"
 #include "ui/workspaces/SceneStudioWorkspace.h"
@@ -24,7 +27,9 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QTableWidget>
 #include <QTest>
 #include <QTreeWidget>
@@ -420,4 +425,149 @@ TEST(StoryStudio, RecordingReplacesADialoguePlaceholder)
     EXPECT_EQ(recorded->name, line.name);
     f.undo().undo();
     EXPECT_TRUE(f.project().scenes().find(sceneId)->audio.clip(line.id)->isPlaceholder());
+}
+
+// ---- Style from a video (TD-036) -------------------------------------------
+
+namespace {
+
+style::VideoStyle testStyle()
+{
+    style::VideoStyle st;
+    st.source = QStringLiteral("my favourite cartoon.mp4");
+    st.videoSize = QSize(720, 1280);
+    st.seconds = 30;
+    for (int i = 0; i < 3; ++i) {
+        style::Shot shot;
+        shot.start = i * 10.0;
+        shot.seconds = 10; // slow shots
+        shot.average = QColor(0x30, 0x38, 0x50);
+        shot.brightness = 0.25;
+        shot.saturation = 0.1;
+        shot.light = QStringLiteral("night");
+        st.shots << shot;
+    }
+    st.palette = {QColor(0x30, 0x38, 0x50), QColor(0x80, 0x84, 0x88), QColor(0x4C, 0x5E, 0x6E)};
+    st.characterColors = {QColor(0xE1, 0xE9, 0xEB), QColor(0x25, 0x25, 0x29), QColor(0x4C, 0x5E, 0x6E)};
+    st.skin = QColor(0xE6, 0xB4, 0x84);
+    st.hair = QColor(0x20, 0x28, 0x31);
+    st.brightness = 0.25;
+    st.saturation = 0.1;
+    st.light = QStringLiteral("night");
+    st.stillCamera = true;
+    return st;
+}
+
+} // namespace
+
+TEST(StoryStudio, StyleFromAVideo)
+{
+    StoryFixture f;
+    f.studio->setStoryText(story::exampleStory());
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    const story::StoryBeat before = f.project().story().board.scenes.at(0).beats.at(0); // "Mia runs"
+    ASSERT_EQ(before.kind, story::BeatKind::Action);
+
+    auto* button = f.find<QPushButton>("VideoStyleButton");
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->isVisible());
+    EXPECT_FALSE(f.find<QLabel>("VideoStyleInfo")->isVisible());
+
+    const int steps = f.undo().count();
+    ASSERT_TRUE(f.studio->setVideoStyle(testStyle(), true));
+    EXPECT_EQ(f.project().story().style, testStyle());
+    EXPECT_EQ(f.undo().count(), steps + 2); // the style, then the video shape
+    EXPECT_EQ(f.project().manifest().video.width, 720);
+    EXPECT_EQ(f.project().manifest().video.height, 1280);
+    // Slow shots: action moments take longer.
+    EXPECT_GT(f.project().story().board.scenes.at(0).beats.at(0).seconds, before.seconds);
+    QLabel* info = f.find<QLabel>("VideoStyleInfo");
+    EXPECT_TRUE(info->isVisible());
+    EXPECT_TRUE(info->text().contains(s("my favourite cartoon.mp4")));
+    f.screenshot(QStringLiteral("video-style-story-studio"));
+
+    // Making the storyboard again keeps the pace.
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    EXPECT_GT(f.project().story().board.scenes.at(0).beats.at(0).seconds, before.seconds);
+
+    // The built story wears the style.
+    f.studio->setShowBuildTour(false);
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    for (const story::CastMember& m : f.project().story().board.cast) {
+        const character::Character* c = f.project().characters().find(m.characterId);
+        ASSERT_NE(c, nullptr);
+        EXPECT_LT(std::abs(c->design.skin.lightness() - testStyle().skin.lightness()), 25) << m.name.toStdString();
+        EXPECT_TRUE(testStyle().characterColors.contains(c->design.topColor)) << m.name.toStdString();
+    }
+    const scene::Scene* park = f.project().scenes().find(f.project().story().board.scenes.at(0).sceneId);
+    ASSERT_NE(park, nullptr);
+    EXPECT_LT(park->lighting.brightness, scene::lightingPreset(QStringLiteral("day")).brightness); // night
+    EXPECT_EQ(park->animation.track(anim::kCameraTarget, anim::Property::CameraZoom), nullptr);  // still camera
+
+    // Removing it brings the old pace back; undo brings the style back.
+    f.undo().undo(); // the build
+    ASSERT_TRUE(f.studio->removeVideoStyle());
+    EXPECT_TRUE(f.project().story().style.isEmpty());
+    EXPECT_NEAR(f.project().story().board.scenes.at(0).beats.at(0).seconds, before.seconds, 0.26);
+    EXPECT_FALSE(f.find<QLabel>("VideoStyleInfo")->isVisible());
+    EXPECT_FALSE(f.studio->removeVideoStyle());
+    f.undo().undo();
+    EXPECT_EQ(f.project().story().style, testStyle());
+    EXPECT_FALSE(f.studio->setVideoStyle(style::VideoStyle{}));
+}
+
+TEST(StoryStudio, StyleDialogWatchesAVideo)
+{
+    StoryFixture f;
+    // Without FFmpeg nothing can be watched.
+    {
+        VideoStyleDialog dialog(QString(), {}, QSize(640, 360));
+        EXPECT_TRUE(dialog.status().contains(s("FFmpeg")));
+        EXPECT_FALSE(dialog.study(QStringLiteral("whatever.mp4")));
+        EXPECT_FALSE(dialog.findChild<QPushButton*>(QStringLiteral("UseStyle"))->isEnabled());
+    }
+    // The style in use is shown.
+    {
+        VideoStyleDialog dialog(QString(), testStyle(), QSize(720, 1280));
+        EXPECT_TRUE(dialog.findChild<QPushButton*>(QStringLiteral("UseStyle"))->isEnabled());
+        EXPECT_FALSE(dialog.useVideoShape()); // the project already has its shape
+        EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("StyleCamera"))->text().contains(s("still")));
+    }
+
+    const QString ff = ffmpeg::find();
+    if (ff.isEmpty())
+        GTEST_SKIP() << "FFmpeg is not installed";
+    const QString file = QDir(f.tmp->path()).filePath(QStringLiteral("cartoon.mp4"));
+    QProcess p;
+    p.start(ff, {QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                 QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("color=c=0x1B2338:s=320x568:d=2:r=24"),
+                 QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
+                 QStringLiteral("color=c=0xC8763A:s=320x568:d=2:r=24"), QStringLiteral("-filter_complex"),
+                 QStringLiteral("[0:v][1:v]concat=n=2:v=1[v]"), QStringLiteral("-map"), QStringLiteral("[v]"),
+                 QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"), file});
+    ASSERT_TRUE(p.waitForFinished(60000));
+    ASSERT_EQ(p.exitCode(), 0);
+
+    VideoStyleDialog dialog(ff, {}, QSize(640, 360), f.window.get());
+    dialog.show();
+    QSignalSpy studied(&dialog, &VideoStyleDialog::studied);
+    EXPECT_FALSE(dialog.study(QDir(f.tmp->path()).filePath(QStringLiteral("missing.mp4"))));
+    ASSERT_TRUE(dialog.study(file));
+    EXPECT_TRUE(dialog.isStudying());
+    EXPECT_FALSE(dialog.findChild<QPushButton*>(QStringLiteral("UseStyle"))->isEnabled());
+    ASSERT_TRUE(studied.wait(60000));
+    EXPECT_TRUE(studied.first().first().toBool());
+    EXPECT_FALSE(dialog.isStudying());
+    EXPECT_EQ(dialog.videoStyle().shots.size(), 2);
+    EXPECT_EQ(dialog.videoStyle().source, s("cartoon.mp4"));
+    EXPECT_TRUE(dialog.findChild<QPushButton*>(QStringLiteral("UseStyle"))->isEnabled());
+    EXPECT_TRUE(dialog.useVideoShape()); // vertical video, wide project
+    EXPECT_TRUE(dialog.findChild<QCheckBox*>(QStringLiteral("StyleUseShape"))->text().contains(s("vertical")));
+    EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("StyleShots"))->text().contains(s("2 shot")));
+    dialog.setUseVideoShape(false);
+    EXPECT_FALSE(dialog.useVideoShape());
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("video-style-dialog.png")));
+    dialog.reject();
 }

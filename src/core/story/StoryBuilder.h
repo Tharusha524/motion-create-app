@@ -21,6 +21,9 @@ struct BuildContext {
     std::function<const character::Character*(const QString& id)> findCharacter;
     std::function<const scene::Scene*(const QString& id)> findScene;
     QStringList sceneNames; ///< Names already taken by scenes of the project
+    /// Style from a video (TD-036): colours of new characters and scenes,
+    /// the light of scenes that do not ask for one, and a still camera.
+    style::VideoStyle style;
 };
 
 BuildContext buildContext(const Project& project);
@@ -39,8 +42,9 @@ QStringList storyWarnings(const Storyboard& board,
                           const std::function<const character::Character*(const QString&)>& findCharacter);
 
 /// A new character for a story name: a parts character whose look is
-/// chosen from the name, so the same name always gives the same look.
-character::Character makeStoryCharacter(const QString& name);
+/// chosen from the name, so the same name always gives the same look. With
+/// a style, its colours come from the style.
+character::Character makeStoryCharacter(const QString& name, const style::VideoStyle& style = {});
 
 /// Works out the plan. Storyboard scenes whose built scene still exists
 /// replace it (same id); the others become new scenes.

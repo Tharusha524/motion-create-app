@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/style/VideoStyle.h"
 #include "core/util/Result.h"
 
 #include <QJsonObject>
@@ -98,11 +99,14 @@ struct StoryDocument {
     QString text;
     Storyboard board;
     QString narratorVoice; ///< Empty = the default voice
+    /// Style taken from a video (TD-036); empty = the app's own colours.
+    style::VideoStyle style;
     QJsonObject unknownFields;
 
     bool isEmpty() const
     {
-        return text.isEmpty() && board.isEmpty() && narratorVoice.isEmpty() && unknownFields.isEmpty();
+        return text.isEmpty() && board.isEmpty() && narratorVoice.isEmpty() && style.isEmpty() &&
+               unknownFields.isEmpty();
     }
 
     QJsonObject toJson() const;

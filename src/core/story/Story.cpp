@@ -36,6 +36,7 @@ const QString note = QStringLiteral("note");
 const QString name = QStringLiteral("name");
 const QString voice = QStringLiteral("voice");
 const QString narratorVoice = QStringLiteral("narratorVoice");
+const QString style = QStringLiteral("style");
 } // namespace key
 
 QString toString(BeatKind kind)
@@ -156,6 +157,8 @@ QJsonObject StoryDocument::toJson() const
     json[key::board] = QJsonObject{{key::scenes, scenes}, {key::cast, cast}};
     if (!narratorVoice.isEmpty())
         json[key::narratorVoice] = narratorVoice;
+    if (!style.isEmpty())
+        json[key::style] = style.toJson();
     return json;
 }
 
@@ -164,6 +167,8 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
     StoryDocument d;
     d.text = json.value(key::text).toString();
     d.narratorVoice = json.value(key::narratorVoice).toString();
+    if (json.value(key::style).isObject())
+        d.style = style::VideoStyle::fromJson(json.value(key::style).toObject());
     const QJsonObject board = json.value(key::board).toObject();
     for (const QJsonValue& sv : board.value(key::scenes).toArray()) {
         const QJsonObject so = sv.toObject();
@@ -201,7 +206,8 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
                                    co.value(key::voice).toString()};
     }
     for (auto it = json.begin(); it != json.end(); ++it) {
-        if (it.key() != key::text && it.key() != key::board && it.key() != key::narratorVoice)
+        if (it.key() != key::text && it.key() != key::board && it.key() != key::narratorVoice &&
+            it.key() != key::style)
             d.unknownFields.insert(it.key(), it.value());
     }
     if (auto st = validateStory(d); !st.ok())

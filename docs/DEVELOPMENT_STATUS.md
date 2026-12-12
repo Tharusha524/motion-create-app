@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.9_
+_Last updated: 2026-12-12 — version 0.8.10_
 
 ## Current phase: Phase 9 — Finalization (started)
 
@@ -9,6 +9,7 @@ _Last updated: 2026-12-12 — version 0.8.9_
 | Full test pass | ✅ Done | Release (random order ×3), Debug and AddressSanitizer builds: core 274, UI 79 pass; no memory errors; Debug build fixed; steadier speed test; real AI writer passes (slow: 0.5 tokens/s today) |
 | Light changes during a scene (0.8.8) | ✅ Done | The scene light is animatable (colour, strength, brightness, shadows: a **Light** row on the timeline); 7 light changes in the Motions list; story sentences "The sun sets.", "Night falls.", "Mia turns off the light." change the light, and the sun sinks / fades (TD-035) |
 | More story words and Sinhala stories (0.8.9) | ✅ Done | 16 new motions with their animations (look, clap, point, nod, shake the head, bow, hug, cheer, think, shrug, kick, climb, sneak, shiver, lie down, eat, throw; 31 in all) and many more words for the old ones and for faces; stories written in Sinhala: cast, scene and narrator lines, motions, faces, names with endings, he / she / they, places and light |
+| Style from a video, step 1 (0.8.10) | ✅ Done | Story Studio → **Style from Video…** watches a cartoon (FFmpeg, offline) and finds its shots, light, look, pace, camera, palette and the colours its characters wear (clothes, skin, hair); new characters, built scenes, light, camera and moment lengths follow it; optional video shape (TD-036). Step 2 (a local drawing model, optional) later |
 | Fixing the fixable limits | In progress | 1 light changes ✅ · 2 more story verbs + Sinhala stories ✅ · 3 rigging for picture characters · 4 mouth shapes from the voice · 5 FFmpeg in the installer |
 | Speed tuning | Next | AI writer speed first |
 

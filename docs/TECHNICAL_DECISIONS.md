@@ -747,3 +747,43 @@ reuses the timeline, undo, copy/paste and export.
 
 **Consequences:** scenes stay format 4. Older versions ignore the light
 keys (unknown values are skipped by design) and show the starting light.
+
+## TD-036 — Style from a video (2026-12-12)
+
+**Decision:** Story Studio → **Style from Video…** studies a cartoon the
+user chooses and keeps its *style* with the story (`StoryDocument::style`,
+saved under `story.style`); nothing of the video is stored or copied.
+
+- **Studying** (`style::analyzeVideo`): FFmpeg (as for export, TD-019)
+  writes the pictures as PPM, 3 a second, 160 px wide, from the first 20
+  minutes; they are studied one at a time, so memory stays small. The sound
+  is not used. A first picture at full size gives the video's shape.
+- **What is found:** cuts (the colours change a lot at once) and so the
+  shots, their length, colour, brightness, colourfulness, warmth and how
+  much the picture moves; a light preset per shot (night, evening, morning,
+  indoor, day) and the one of most of the video; black flashes between shots
+  are not shots. Colours are counted in 4096 bins by region: the **palette**
+  is the most used; **clothes** are colours common in the middle and rare at
+  the edges (the background), without outlines and skin; **skin** is the
+  most common skin-like colour in the middle; **hair** a dark colour of the
+  upper middle that the edges seldom have.
+- **Using it:** new story characters keep their own shapes (chosen from the
+  name) but take skin, hair and clothes colours from the style
+  (`styleCharacter`); built scenes move their shape colours towards the
+  style (`harmonize`: colourfulness and brightness of the video, hues part
+  of the way to the nearest palette hue; lamps and the sun keep theirs) and
+  their light colour towards the video's colour cast (`styleScene`); scenes
+  without a light of their own get the video's light; a still video gives
+  still cameras; moments take the video's pace (slow shots ×1.3, fast cuts
+  ×0.8; spoken lines unchanged) when the storyboard is made or the style
+  changes. Optionally the project's video takes the video's shape.
+
+**Why:** the user wants to make their own stories with the look and feel
+of cartoons they like. Step 1 uses only what the app already has (FFmpeg,
+the parts characters and scene templates) and works offline on the target
+laptops; a local image model for drawings closer to the video is a later,
+optional step.
+
+**Consequences:** only colours, light, pace, camera and shape are taken:
+the drawings stay the app's simple style (KI-062). Old versions keep the
+style as an unknown field and ignore it.

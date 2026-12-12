@@ -389,6 +389,21 @@ it if needed, then click **Use This Script**: it replaces the story text
 ticked, the storyboard is made from it. **Write Again** tries once more.
 Nothing is sent online.
 
+**Style from Video.** Click **Style from Video…** and choose a cartoon you
+like. The app watches it on this computer (it needs FFmpeg) and shows what
+it found: its colours, the colours its characters wear, their skin and
+hair, the look (dark, muted, warm…), the light, how long its shots last and
+whether its camera moves. Click **Use This Style**: new characters get
+those colours (their shapes stay their own), built scenes take on the
+video's colours and light (a scene with its own **Light** keeps it), the
+camera stays still if the video's does, and moments get longer for slow
+videos and shorter for fast ones. Tick **Make the project's video this
+shape too** to make, for example, a vertical video like the one you chose.
+Only the style is used: nothing of the video itself is copied, and the
+drawings stay in the app's own style. The style line under the buttons
+shows the style in use; **Remove Style** goes back to the app's own
+colours. Build Scenes again to see a change.
+
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
 adding new ones. It asks first, because changes you made to those scenes in

@@ -1,5 +1,6 @@
 #include "ui/workspaces/StoryStudioWorkspace.h"
 
+#include "core/audio/AudioCache.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/scene/AnimationPresets.h"
@@ -10,6 +11,7 @@
 #include "ui/Icons.h"
 #include "ui/audio/VoiceService.h"
 #include "ui/dialogs/StoryWriterDialog.h"
+#include "ui/dialogs/VideoStyleDialog.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -177,8 +179,9 @@ QWidget* StoryStudioWorkspace::buildStoryPanel(QWidget* parent)
                                "<b>Dialogue:</b> <i>Mia: Hello!</i> or <i>Mia (happy): Hello!</i> on its own line, "
                                "or quotes: <i>\"Hello,\" said Mia.</i><br>"
                                "<b>Actions:</b> <i>Leo walks to the bench.</i> Known motions: walk, run, jump, sit, "
-                               "stand up, fall, wave, dance, talk, cry, laugh, wait; feelings such as smiles, is "
-                               "sad, gets angry, is scared, falls asleep.<br>"
+                               "stand up, fall, wave, dance, talk, cry, laugh, wait, clap, hug, point, nod, bow, "
+                               "climb, kick, throw, eat and more; feelings such as smiles, is sad, gets angry, is "
+                               "scared, falls asleep. Stories can also be written in Sinhala.<br>"
                                "Other sentences are told by the narrator."),
                             panel);
     help->setObjectName(QStringLiteral("Muted"));
@@ -199,6 +202,12 @@ QWidget* StoryStudioWorkspace::buildStoryPanel(QWidget* parent)
     m_aiWriter->hide();
     connect(m_aiWriter, &QPushButton::clicked, this, &StoryStudioWorkspace::openStoryWriter);
     buttons->addWidget(m_aiWriter);
+    m_styleButton = new QPushButton(tr("Style from Video…"), panel);
+    m_styleButton->setObjectName(QStringLiteral("VideoStyleButton"));
+    m_styleButton->setToolTip(tr("Let the app watch a cartoon you like and build your story in its style: colours, "
+                                 "clothes, light, pace and camera"));
+    connect(m_styleButton, &QPushButton::clicked, this, &StoryStudioWorkspace::openVideoStyle);
+    buttons->addWidget(m_styleButton);
     buttons->addStretch();
     m_make = new QPushButton(tr("Make Storyboard"), panel);
     m_make->setObjectName(QStringLiteral("MakeStoryboard"));
@@ -207,6 +216,21 @@ QWidget* StoryStudioWorkspace::buildStoryPanel(QWidget* parent)
     connect(m_make, &QPushButton::clicked, this, [this] { makeStoryboard(true); });
     buttons->addWidget(m_make);
     l->addLayout(buttons);
+
+    m_styleRow = new QWidget(panel);
+    auto* styleRow = new QHBoxLayout(m_styleRow);
+    styleRow->setContentsMargins(0, 0, 0, 0);
+    m_styleInfo = new QLabel(m_styleRow);
+    m_styleInfo->setObjectName(QStringLiteral("VideoStyleInfo"));
+    m_styleInfo->setWordWrap(true);
+    styleRow->addWidget(m_styleInfo, 1);
+    auto* remove = new QPushButton(tr("Remove Style"), m_styleRow);
+    remove->setObjectName(QStringLiteral("RemoveVideoStyle"));
+    remove->setToolTip(tr("Go back to the app's own colours, light and pace"));
+    connect(remove, &QPushButton::clicked, this, [this] { removeVideoStyle(); });
+    styleRow->addWidget(remove);
+    m_styleRow->hide();
+    l->addWidget(m_styleRow);
     return panel;
 }
 
@@ -535,6 +559,7 @@ bool StoryStudioWorkspace::applyStory(const StoryDocument& doc, const QString& u
 void StoryStudioWorkspace::onStoryChanged()
 {
     refreshText();
+    refreshStyle();
     refreshBoard();
     refreshCast();
     refreshWarnings();
@@ -590,6 +615,65 @@ bool StoryStudioWorkspace::useScript(const QString& script, bool makeBoard)
         return makeStoryboard(true);
     emit statusMessage(tr("Script added. Click Make Storyboard to continue."));
     return true;
+}
+
+void StoryStudioWorkspace::openVideoStyle()
+{
+    if (!m_project)
+        return;
+    const VideoSettings& v = m_project->manifest().video;
+    VideoStyleDialog dialog(m_project->sounds().ffmpegPath(), m_project->story().style, QSize(v.width, v.height),
+                            this);
+    if (dialog.exec() != QDialog::Accepted || dialog.videoStyle().isEmpty())
+        return;
+    setVideoStyle(dialog.videoStyle(), dialog.useVideoShape());
+}
+
+bool StoryStudioWorkspace::setVideoStyle(const style::VideoStyle& videoStyle, bool useShape)
+{
+    if (!m_project || videoStyle.isEmpty())
+        return false;
+    commitText();
+    StoryDocument doc = m_project->story();
+    // The storyboard's moments take the new pace (undoing the old one).
+    const double before = doc.style.isEmpty() ? 1.0 : doc.style.paceFactor();
+    style::scalePace(doc.board, videoStyle.paceFactor() / before);
+    doc.style = videoStyle;
+    if (!applyStory(doc, tr("Use video style")))
+        return false;
+    if (useShape) {
+        const QSize size = style::projectSizeFor(videoStyle);
+        VideoSettings video = m_project->manifest().video;
+        video.width = size.width();
+        video.height = size.height();
+        if (auto st = m_project->setVideoSettings(video); !st.ok())
+            QMessageBox::warning(this, tr("Style from Video"), st.error());
+    }
+    emit statusMessage(tr("Style from \"%1\" is used. Build Scenes to see your story in it.").arg(videoStyle.source));
+    return true;
+}
+
+bool StoryStudioWorkspace::removeVideoStyle()
+{
+    if (!m_project || m_project->story().style.isEmpty())
+        return false;
+    commitText();
+    StoryDocument doc = m_project->story();
+    style::scalePace(doc.board, 1.0 / doc.style.paceFactor());
+    doc.style = {};
+    if (!applyStory(doc, tr("Remove video style")))
+        return false;
+    emit statusMessage(tr("Video style removed. Build Scenes to use the app's own colours again."));
+    return true;
+}
+
+void StoryStudioWorkspace::refreshStyle()
+{
+    const style::VideoStyle* st = m_project && !m_project->story().style.isEmpty() ? &m_project->story().style : nullptr;
+    m_styleRow->setVisible(st != nullptr);
+    m_styleButton->setEnabled(m_project != nullptr);
+    if (st)
+        m_styleInfo->setText(tr("<b>Style:</b> %1 — %2").arg(st->source.toHtmlEscaped(), st->summary().toHtmlEscaped()));
 }
 
 void StoryStudioWorkspace::insertExample()
@@ -673,6 +757,7 @@ bool StoryStudioWorkspace::makeStoryboard(bool confirm)
         return false;
 
     story::ParseResult parsed = story::parseStory(current.text, libraryCast());
+    style::applyPace(parsed.board, current.style); // moments as long as the video's shots
     // Keep what the user chose before: built scenes (by position) and casting.
     for (int i = 0; i < parsed.board.scenes.size() && i < current.board.scenes.size(); ++i)
         parsed.board.scenes[i].sceneId = current.board.scenes.at(i).sceneId;

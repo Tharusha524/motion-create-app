@@ -1,5 +1,30 @@
 # Test Report
 
+## Run: 2026-12-12 — style from a video, version 0.8.10
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **291 / 291 passed** (4 skipped: need real voice, speech and AI models, or `CF_TEST_STYLE_VIDEO`) |
+| Release core, real cartoon | `cf_core_tests --gtest_filter=VideoStyle.RealCartoon` with `CF_TEST_STYLE_VIDEO` (a 24 s vertical cartoon short) | Passed: 9 shots, "muted · indoor · normal pace · still camera"; clothes white, near-black, blue-grey; skin #e6b484; hair #202831; under 1 s |
+| Release UI | `cf_ui_tests` | **82 / 82 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| VideoStyle.ShotsLightAndCamera | Cuts, shot lengths, a light per shot and for the video, still camera, shape, pace |
+| VideoStyle.ColoursOfTheCharacters | Skin, hair and clothes found in the middle; backgrounds are not clothes; palette most used first |
+| VideoStyle.PaceAndMoving | Fast cuts and slow shots, a panning camera, empty input |
+| VideoStyle.SavedAndLoaded | JSON round trip, bad values, kept with the story; stories without a style unchanged |
+| VideoStyle.NewCharactersWearTheStyle | Skin, hair, clothes from the style; same name = same look; no style = no change |
+| VideoStyle.ColoursMoveTowardTheStyle | Muted, dark styles make colours calmer and darker; alpha kept |
+| VideoStyle.ScenesAndPace | Pace on action moments only; the video's light when the story has none; still camera; background colours change |
+| VideoStyle.ProjectSize | Shape kept, size limits, even numbers |
+| VideoStyle.StudiesAVideoFile | A real two-shot video through FFmpeg: size, length, progress, shots and light; cancel, wrong files, missing FFmpeg |
+| VideoStyle.RealCartoon | Optional: prints what is found in a real cartoon |
+| StoryStudio.StyleFromAVideo | Style button and line, one undo step (and one for the shape), pace in the storyboard, built characters and scenes follow it, Remove Style, undo |
+| StoryStudio.StyleDialogWatchesAVideo | Without FFmpeg; showing the style in use; watching a video in the background, results, shape choice |
+
 ## Run: 2026-12-12 — more story words and Sinhala stories, version 0.8.9
 
 | Run | Command | Result |

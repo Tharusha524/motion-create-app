@@ -474,7 +474,9 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
     s.id = sceneId;
     const QRectF cam = scene::cameraRect(s.camera, ctx.videoSize);
 
-    applyStoryLight(s, story.light, ctx.videoSize);
+    // A style gives scenes without a light of their own the video's light.
+    applyStoryLight(s, story.light.isEmpty() && !ctx.style.isEmpty() ? ctx.style.light : story.light, ctx.videoSize);
+    style::styleScene(s, ctx.style);
 
     // Place the characters side by side on the ground, facing the middle.
     // A conversation without walking brings them closer together.
@@ -605,7 +607,9 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
         }
     }
     addFaceLife(s, story, timing, objectIds, cast, ctx.fps);
-    addStoryCamera(s, story, timing, objectIds, ctx.videoSize, ctx.fps);
+    // A video whose camera hardly moves gives still scenes too.
+    if (ctx.style.isEmpty() || !ctx.style.stillCamera)
+        addStoryCamera(s, story, timing, objectIds, ctx.videoSize, ctx.fps);
     s.audio.sortClips();
     if (auto st = scene::validateScene(s); !st.ok())
         return Status::failure(QObject::tr("Scene \"%1\" could not be made: %2").arg(name, st.error()));
@@ -620,6 +624,7 @@ BuildContext buildContext(const Project& project)
     const VideoSettings& v = project.manifest().video;
     ctx.videoSize = QSizeF(v.width, v.height);
     ctx.fps = v.fps;
+    ctx.style = project.story().style;
     const character::CharacterLibrary* characters = &project.characters();
     const scene::SceneLibrary* scenes = &project.scenes();
     ctx.findCharacter = [characters](const QString& id) { return characters->find(id); };
@@ -658,12 +663,13 @@ QStringList storyWarnings(const Storyboard& board,
     return out;
 }
 
-character::Character makeStoryCharacter(const QString& name)
+character::Character makeStoryCharacter(const QString& name, const style::VideoStyle& style)
 {
     character::Character c = character::makeCharacter(name.left(kMaxNameLength));
     c.category = QObject::tr("Story");
     QRandomGenerator random(stableHash(name));
     character::randomizeDesign(c.design, random);
+    style::styleCharacter(c.design, style, random);
     return c;
 }
 
@@ -693,7 +699,7 @@ Result<BuildPlan> planBuild(const Storyboard& board, const BuildContext& context
             cast.insert(name.toLower(), existing);
             return;
         }
-        plan.newCharacters << makeStoryCharacter(m->name);
+        plan.newCharacters << makeStoryCharacter(m->name, context.style);
         m->characterId = plan.newCharacters.last().id;
     };
     for (const CastMember& m : board.cast)

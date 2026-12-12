@@ -67,6 +67,12 @@ public:
     void setStoryWriter(StoryWriterService* writer);
     /// Opens the AI writer; using its script replaces the story text.
     void openStoryWriter();
+    /// Style from a video (TD-036): opens the window that watches a video.
+    void openVideoStyle();
+    /// Uses a style for the story (one undo step; the storyboard's moments
+    /// take its pace). With useShape the project's video gets its shape too.
+    bool setVideoStyle(const style::VideoStyle& videoStyle, bool useShape = false);
+    bool removeVideoStyle();
     /// Puts a script in place of the story text (one undo step) and, with
     /// makeBoard, makes the storyboard from it.
     bool useScript(const QString& script, bool makeBoard);
@@ -108,6 +114,7 @@ private:
     void refreshDetails();
     void refreshCast();
     void refreshWarnings();
+    void refreshStyle();
     QList<story::CastMember> libraryCast() const;
     /// Selected scene and beat (-1 when none).
     std::pair<int, int> selection() const;
@@ -153,6 +160,9 @@ private:
     VoiceService* m_voices = nullptr;
     StoryWriterService* m_writer = nullptr;
     QPushButton* m_aiWriter = nullptr;
+    QPushButton* m_styleButton = nullptr;
+    QWidget* m_styleRow = nullptr;
+    QLabel* m_styleInfo = nullptr;
     QLabel* m_result = nullptr;
     QPushButton* m_open = nullptr;
 };
