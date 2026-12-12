@@ -142,17 +142,19 @@ void MainWindow::buildWorkspaces()
     m_story->setShowBuildTour(m_settings.showBuildTour());
     connect(m_story, &StoryStudioWorkspace::showBuildTourChanged, this,
             [this](bool show) { m_settings.setShowBuildTour(show); });
-    connect(m_story, &StoryStudioWorkspace::buildTourRequested, this, [this](const QStringList& sceneIds) {
+    connect(m_story, &StoryStudioWorkspace::buildTourRequested, this,
+            [this](const QStringList& sceneIds, const QStringList& newCharacterIds) {
         BuildTourParts parts;
         parts.window = this;
         parts.nav = m_nav;
         parts.showWorkspace = [this](const QString& id) { showWorkspace(id); };
         parts.story = m_story;
+        parts.characters = m_characters;
         parts.scenes = m_scenes;
         parts.animation = m_animation;
         parts.audio = m_audio;
         parts.project = m_projects.current();
-        startBuildTour(parts, sceneIds);
+        startBuildTour(parts, sceneIds, newCharacterIds);
     });
     addWorkspace(m_story);
     m_audio = new AudioStudioWorkspace(m_stack);

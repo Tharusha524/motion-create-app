@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.6_
+_Last updated: 2026-12-12 — version 0.8.7_
 
 ## Current phase: Phase 8 — Advanced (done; Phase 9 next)
 
@@ -16,7 +16,7 @@ _Last updated: 2026-12-12 — version 0.8.6_
 | Smarter scene building (0.8.3) | ✅ Done | Time of day from the words → scene light (editable per storyboard scene); conversations stand closer; "walks to the bench" ends at the bench; a story camera that pushes in toward the speaker and goes wide for big moves, or **Keep the camera still** (TD-031) |
 | Turning round (0.8.4) | ✅ Done | Facing is an animated value (**Facing left** in the Animation Studio, **Turn around** motion); story characters turn to walk to things or people behind them and turn back on arrival; "turns to Mia" (TD-032) |
 | 3D module (0.8.5) | ✅ Done | glTF 2.0 / GLB import (a .gltf is packed into one .glb), own software renderer (`cf_model3d`): cartoon, soft or flat looks with outline; turn, tilt and the model's motions (skins, node animation) keyed on the timeline; Robot and Toy rocket samples (TD-033) |
-| Guided build tour (0.8.6) | ✅ Done | **Show me how it's built** in the Story Studio: after Build Scenes a drawn cursor replays the build — scenes, characters dragged in, motions and playback, voices — with captions, **Faster**, **Skip to end** / Esc; the build itself is already done in one undo step (TD-034) |
+| Guided build tour (0.8.6) | ✅ Done | **Show me how it's built** in the Story Studio: after Build Scenes a drawn cursor replays the build — new characters made part by part in the Character Studio (0.8.7), scenes, characters dragged in, motions and playback, voices — with captions, **Faster**, **Skip to end** / Esc; the build itself is already done in one undo step (TD-034) |
 | Tests | ✅ 353/353 | Core 274, UI 79 (the optional real-model AI writer test is run on its own, see TEST_REPORT) |
 
 ## Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)

@@ -698,9 +698,17 @@ as `story/showBuildTour`) and only runs after a build.
 - **The real OS cursor is not moved** (no `QCursor::setPos` or synthetic
   input): the user keeps their mouse, and the tour works the same in tests.
 
+- **New characters (0.8.7):** before the scenes, the cursor clicks **New
+  Character** for each character the build made and sets the body, face,
+  then hair and clothes. The Character Studio leaves the characters not
+  made yet out of its list (`setTourHidden`) and shows a look in progress
+  (`setTourPreview`); both are view only, the saved characters are
+  already finished. Characters picked from the library are not shown.
+
 **Why:** the user asked to *see* how the automatic process makes a cartoon.
 Replaying keeps the build fast, safe and undoable, while the tour teaches
 where each part lives in the app.
 
-**Consequences:** the tour takes about 15–25 s per scene at 1×. Keyboard
+**Consequences:** the tour takes about 15–25 s per scene at 1×, plus about
+10 s per new character. Keyboard
 shortcuts other than Esc are not blocked while it runs (KI-061).

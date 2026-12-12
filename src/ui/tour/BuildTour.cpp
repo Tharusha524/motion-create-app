@@ -1,5 +1,6 @@
 #include "ui/tour/BuildTour.h"
 
+#include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/story/Story.h"
 #include "core/scene/SceneAnimation.h"
@@ -7,12 +8,15 @@
 #include "ui/animation/TimelineWidget.h"
 #include "ui/audio/AudioTimelineWidget.h"
 #include "ui/scene/SceneCanvas.h"
+#include "ui/character/CharacterEditorPanel.h"
 #include "ui/tour/TourOverlay.h"
 #include "ui/workspaces/AnimationStudioWorkspace.h"
 #include "ui/workspaces/AudioStudioWorkspace.h"
+#include "ui/workspaces/CharacterStudioWorkspace.h"
 #include "ui/workspaces/SceneStudioWorkspace.h"
 #include "ui/workspaces/StoryStudioWorkspace.h"
 
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QListWidget>
 #include <QPushButton>
@@ -58,7 +62,8 @@ QString motionSummary(const story::StoryScene* board)
 
 } // namespace
 
-TourOverlay* startBuildTour(const BuildTourParts& parts, const QStringList& sceneIds, double speed)
+TourOverlay* startBuildTour(const BuildTourParts& parts, const QStringList& sceneIds,
+                            const QStringList& newCharacterIds, double speed)
 {
     if (!parts.window || !parts.project || sceneIds.isEmpty())
         return nullptr;
@@ -66,6 +71,7 @@ TourOverlay* startBuildTour(const BuildTourParts& parts, const QStringList& scen
     t->setSpeed(speed);
     QObject::connect(t, &TourOverlay::finished, t, &QObject::deleteLater);
 
+    const QPointer<CharacterStudioWorkspace> characters = parts.characters;
     const QPointer<SceneStudioWorkspace> scenes = parts.scenes;
     const QPointer<AnimationStudioWorkspace> animation = parts.animation;
     const QPointer<AudioStudioWorkspace> audio = parts.audio;
@@ -91,6 +97,123 @@ TourOverlay* startBuildTour(const BuildTourParts& parts, const QStringList& scen
         t->click();
     }
     t->wait(700);
+
+    // 0. New characters are made in the Character Studio, part by part.
+    QList<character::Character> made;
+    for (const QString& id : newCharacterIds) {
+        const character::Character* c = parts.project->characters().find(id);
+        if (c && c->kind == character::CharacterKind::Parts)
+            made << *c;
+    }
+    if (characters && !made.isEmpty()) {
+        auto hidden = std::make_shared<QSet<QString>>();
+        for (const character::Character& c : made)
+            hidden->insert(c.id);
+        t->caption(tr("Making the characters"),
+                   tr("%n new character(s) for the story, made in the Character Studio.", int(made.size())));
+        t->moveTo(navTarget(QStringLiteral("character")));
+        t->click([show, characters, hidden] {
+            if (!characters)
+                return;
+            show(QStringLiteral("character"));
+            characters->setTourHidden(*hidden);
+        });
+        t->wait(500);
+
+        CharacterEditorPanel* editor = characters->editor();
+        QTabWidget* tabs = editor->tabs();
+        auto preview = std::make_shared<character::Character>();
+        // Shows the look so far; `change` copies one part from the finished character.
+        auto apply = [characters, preview](std::function<void(character::Character&)> change) {
+            return [characters, preview, change] {
+                change(*preview);
+                if (characters)
+                    characters->setTourPreview(*preview);
+            };
+        };
+        auto openTab = [t, tabs](int index) {
+            t->moveTo(t->pointIn(tabs->tabBar(), [tabs, index] { return tabs->tabBar()->tabRect(index).center(); }));
+            t->click([tabs, index] { tabs->setCurrentIndex(index); });
+            t->wait(250);
+        };
+        auto control = [editor](const char* name) {
+            QWidget* w = editor->findChild<QWidget*>(QString::fromLatin1(name));
+            return w ? w : editor;
+        };
+        QPushButton* newButton = characters->findChild<QPushButton*>(QStringLiteral("NewCharacterButton"));
+
+        for (const character::Character& c : made) {
+            const QString title = tr("New character: %1").arg(c.name);
+            const character::CharacterDesign d = c.design;
+            t->caption(title, tr("A new character starts with the plain look."));
+            if (newButton)
+                t->moveTo(t->centreOf(newButton));
+            t->click([characters, hidden, preview, c] {
+                if (!characters)
+                    return;
+                *preview = c;
+                preview->design = character::CharacterDesign{};
+                hidden->remove(c.id);
+                characters->setTourPreview(*preview);
+                characters->setTourHidden(*hidden);
+                characters->selectCharacter(c.id);
+            });
+            t->wait(500);
+
+            t->caption(title, tr("The body: head, shape and skin colour."));
+            openTab(0);
+            t->moveTo(t->centreOf(control("HeadCombo")));
+            t->click(apply([d](character::Character& p) {
+                p.design.head = d.head;
+                p.design.body = d.body;
+                p.design.legs = d.legs;
+                p.design.hands = d.hands;
+            }));
+            t->moveTo(t->centreOf(control("SkinColor")));
+            t->click(apply([d](character::Character& p) { p.design.skin = d.skin; }));
+            t->wait(300);
+
+            t->caption(title, tr("The face: eyes, eyebrows, nose and mouth."));
+            openTab(1);
+            t->moveTo(t->centreOf(control("EyesCombo")));
+            t->click(apply([d](character::Character& p) {
+                p.design.eyes = d.eyes;
+                p.design.eyeColor = d.eyeColor;
+                p.design.brows = d.brows;
+                p.design.nose = d.nose;
+                p.design.mouth = d.mouth;
+            }));
+            t->wait(300);
+
+            t->caption(title, tr("Hair and clothes."));
+            openTab(2);
+            t->moveTo(t->centreOf(control("HairCombo")));
+            t->click(apply([d](character::Character& p) {
+                p.design.hair = d.hair;
+                p.design.hairColor = d.hairColor;
+            }));
+            t->moveTo(t->centreOf(control("TopCombo")));
+            t->click(apply([d](character::Character& p) {
+                p.design.top = d.top;
+                p.design.topColor = d.topColor;
+                p.design.bottom = d.bottom;
+                p.design.bottomColor = d.bottomColor;
+                p.design.shoes = d.shoes;
+                p.design.shoeColor = d.shoeColor;
+                p.design.accessories = d.accessories;
+                p.design.accessoryColor = d.accessoryColor;
+            }));
+            t->caption(title, tr("%1 is ready.").arg(c.name));
+            t->wait(900);
+        }
+        t->run([characters, tabs] {
+            if (!characters)
+                return;
+            characters->setTourPreview(std::nullopt);
+            characters->setTourHidden({});
+            tabs->setCurrentIndex(0);
+        });
+    }
 
     for (int i = 0; i < count; ++i) {
         const QString sid = sceneIds.at(i);

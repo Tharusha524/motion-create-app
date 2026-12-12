@@ -1,5 +1,19 @@
 # Test Report
 
+## Run: 2026-12-12 — build tour makes the characters, version 0.8.7
+
+| Run | Command | Result |
+|---|---|---|
+| Release UI | `cf_ui_tests` | **79 / 79 passed** |
+| Release core | not run again: no core change since 0.8.6 (274 / 274) | — |
+| App launch | `CartoonForgeStudio.exe` 0.8.7, close via window | Responding, exit code 0, private memory 71.1 MB |
+
+Changed: StoryStudio.BuildTourShowsTheSteps also checks the Character
+Studio step — the first new character is selected, the ones not made yet
+are left out of the list, the body is shown done but not the clothes, the
+saved character is unchanged; after Esc every character is listed with its
+saved look. Screenshot: `tour-making-character`.
+
 ## Run: 2026-12-12 — Phase 8 (guided build tour), version 0.8.6
 
 | Run | Command | Result |

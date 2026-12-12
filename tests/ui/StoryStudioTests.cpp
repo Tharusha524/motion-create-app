@@ -14,6 +14,8 @@
 #include "ui/scene/SceneCanvas.h"
 #include "ui/tour/TourOverlay.h"
 #include "ui/workspaces/SceneStudioWorkspace.h"
+#include "ui/workspaces/CharacterStudioWorkspace.h"
+#include "ui/character/CharacterCanvas.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -307,6 +309,26 @@ TEST(StoryStudio, BuildTourShowsTheSteps)
             QTest::qWait(20);
         return done();
     };
+    // New characters are made first in the Character Studio, part by part;
+    // the saved characters are not touched (they are already finished).
+    const QStringList newIds = f.studio->newCharacterIds();
+    ASSERT_GE(newIds.size(), 2);
+    const character::Character finished = *f.project().characters().find(newIds.first());
+    auto* chars = qobject_cast<CharacterStudioWorkspace*>(f.window->workspace(QStringLiteral("character")));
+    ASSERT_NE(chars, nullptr);
+    ASSERT_TRUE(waitFor([&] { return tour && tour->captionText().startsWith(s("The face")); }));
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("character"));
+    EXPECT_TRUE(tour->captionTitle().contains(finished.name));
+    EXPECT_EQ(chars->currentCharacterId(), finished.id);
+    const int allCharacters = f.project().characters().count();
+    EXPECT_EQ(chars->visibleCharacterCount(), allCharacters - int(newIds.size()) + 1)
+        << "the characters not made yet are left out of the list";
+    ASSERT_TRUE(chars->canvas()->character());
+    EXPECT_EQ(chars->canvas()->character()->design.skin, finished.design.skin) << "the body is done";
+    EXPECT_NE(chars->canvas()->character()->design, finished.design) << "hair and clothes are not";
+    EXPECT_EQ(f.project().characters().find(finished.id)->design, finished.design);
+    f.screenshot(QStringLiteral("tour-making-character"));
+
     // A character is being dragged into the first scene: the Scene Studio
     // shows the background without the characters that are not in yet.
     ASSERT_TRUE(waitFor([&] { return tour && tour->captionText().startsWith(s("Adding")); }));
@@ -340,6 +362,9 @@ TEST(StoryStudio, BuildTourShowsTheSteps)
     EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("animation"));
     EXPECT_EQ(anim->currentSceneId(), firstId);
     EXPECT_FALSE(anim->isPlaying());
+    EXPECT_EQ(chars->visibleCharacterCount(), allCharacters) << "all characters are listed again";
+    chars->selectCharacter(finished.id);
+    EXPECT_EQ(chars->canvas()->character()->design, finished.design) << "the saved look is shown again";
 
     // Played to the end it finishes by itself.
     f.undo().undo();

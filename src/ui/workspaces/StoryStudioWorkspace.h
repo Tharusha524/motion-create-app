@@ -81,13 +81,15 @@ public:
     void setShowBuildTour(bool show);
     /// Scenes built from the storyboard, in story order.
     QStringList builtSceneIds() const;
+    /// Characters the last Build Scenes made (empty after a failed build).
+    QStringList newCharacterIds() const { return m_newCharacterIds; }
 
 signals:
     void statusMessage(const QString& text);
     /// "Open in Animation Studio" was clicked for a built scene.
     void openSceneRequested(const QString& sceneId);
     /// Build Scenes was clicked with "Show me how it's built" on (TD-034).
-    void buildTourRequested(const QStringList& sceneIds);
+    void buildTourRequested(const QStringList& sceneIds, const QStringList& newCharacterIds);
     void showBuildTourChanged(bool show);
 
 protected:
@@ -116,6 +118,7 @@ private:
     bool m_updating = false;
     QStringList m_parseWarnings;
     QStringList m_buildWarnings;
+    QStringList m_newCharacterIds;
 
     QStackedWidget* m_stack = nullptr;
     QPlainTextEdit* m_text = nullptr;

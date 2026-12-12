@@ -6,6 +6,9 @@
 #include <QHash>
 #include <QIcon>
 #include <QPointer>
+#include <QSet>
+
+#include <optional>
 
 class QComboBox;
 class QLabel;
@@ -42,6 +45,14 @@ public:
     /// Adds image layers to the current (image-based) character.
     bool addLayers(const QStringList& assetIds);
 
+    /// Build tour (TD-034): characters left out of the list while the tour
+    /// shows them being made. View only.
+    void setTourHidden(const QSet<QString>& characterIds);
+    /// Build tour: shows this look for the character with the same id
+    /// instead of the saved one (list picture, canvas and editor). View only;
+    /// nullopt shows the saved character again.
+    void setTourPreview(const std::optional<character::Character>& preview);
+
     CharacterEditorPanel* editor() const { return m_editor; }
     CharacterCanvas* canvas() const { return m_canvas; }
     QListWidget* characterList() const { return m_list; }
@@ -74,6 +85,8 @@ private:
     QString m_previewExpressionId;
     bool m_updating = false;
     QHash<QString, QIcon> m_thumbnails; ///< key: id + modified time
+    QSet<QString> m_tourHidden;
+    std::optional<character::Character> m_tourPreview;
 
     QStackedWidget* m_stack = nullptr;
     QLineEdit* m_search = nullptr;

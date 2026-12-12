@@ -307,13 +307,13 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
     m_build->setToolTip(tr("Make the scenes and any missing characters. You can undo it."));
     connect(m_build, &QPushButton::clicked, this, [this] {
         if (buildScenes(true) && m_showBuild->isChecked())
-            emit buildTourRequested(builtSceneIds());
+            emit buildTourRequested(builtSceneIds(), m_newCharacterIds);
     });
     buildRow->addWidget(m_build);
     m_showBuild = new QCheckBox(tr("Show me how it's built"), panel);
     m_showBuild->setObjectName(QStringLiteral("ShowBuildTour"));
     m_showBuild->setChecked(true);
-    m_showBuild->setToolTip(tr("After building, a cursor shows the steps: the background, the characters dragged in, "
+    m_showBuild->setToolTip(tr("After building, a cursor shows the steps: new characters made, the background, the characters dragged in, "
                                "the motions and the voices. Skip it at any time (Esc)."));
     connect(m_showBuild, &QCheckBox::toggled, this, &StoryStudioWorkspace::showBuildTourChanged);
     buildRow->addWidget(m_showBuild);
@@ -1127,6 +1127,7 @@ bool StoryStudioWorkspace::buildScenes(bool confirm)
     if (!m_project)
         return false;
     commitText();
+    m_newCharacterIds.clear();
     auto plan = story::planBuild(m_project->story().board, story::buildContext(*m_project));
     if (!plan.ok()) {
         QMessageBox::warning(this, tr("Build Scenes"), plan.error());
@@ -1149,6 +1150,8 @@ bool StoryStudioWorkspace::buildScenes(bool confirm)
         return false;
     }
     m_buildWarnings = p.warnings;
+    for (const character::Character& c : p.newCharacters)
+        m_newCharacterIds << c.id;
     refreshWarnings();
     QStringList parts;
     if (!p.newScenes.isEmpty())

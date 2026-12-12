@@ -303,6 +303,8 @@ void CharacterStudioWorkspace::setProject(Project* project)
     m_currentId.clear();
     m_previewExpressionId.clear();
     m_thumbnails.clear();
+    m_tourHidden.clear();
+    m_tourPreview.reset();
     m_stack->setCurrentIndex(project ? 1 : 0);
     m_canvas->setImageResolver(resolver());
 
@@ -397,9 +399,15 @@ void CharacterStudioWorkspace::reloadList()
         const ImageResolver images = resolver();
         const qreal dpr = devicePixelRatioF();
         for (const Character& c : chars) {
+            if (m_tourHidden.contains(c.id))
+                continue;
             const QString key = c.id + c.modifiedUtc.toString(Qt::ISODateWithMs);
             auto it = m_thumbnails.find(key);
-            if (it == m_thumbnails.end()) {
+            if (m_tourPreview && m_tourPreview->id == c.id) {
+                QImage img = renderCharacter(*m_tourPreview, kThumbSize * dpr, c.defaultExpression(), {}, images);
+                img.setDevicePixelRatio(dpr);
+                it = m_thumbnails.insert(QStringLiteral("tour:") + c.id, QIcon(QPixmap::fromImage(img)));
+            } else if (it == m_thumbnails.end()) {
                 QImage img = renderCharacter(c, kThumbSize * dpr, c.defaultExpression(), {}, images);
                 img.setDevicePixelRatio(dpr);
                 it = m_thumbnails.insert(key, QIcon(QPixmap::fromImage(img)));
@@ -433,9 +441,28 @@ void CharacterStudioWorkspace::reloadList()
     refreshCurrent();
 }
 
+void CharacterStudioWorkspace::setTourHidden(const QSet<QString>& characterIds)
+{
+    if (characterIds == m_tourHidden)
+        return;
+    m_tourHidden = characterIds;
+    reloadList();
+}
+
+void CharacterStudioWorkspace::setTourPreview(const std::optional<Character>& preview)
+{
+    m_tourPreview = preview;
+    reloadList();
+}
+
 void CharacterStudioWorkspace::refreshCurrent()
 {
     const Character* c = current();
+    Character tourCopy;
+    if (c && m_tourPreview && m_tourPreview->id == c->id) {
+        tourCopy = *m_tourPreview;
+        c = &tourCopy;
+    }
     m_updating = true;
     m_duplicate->setEnabled(c);
     m_delete->setEnabled(c);
