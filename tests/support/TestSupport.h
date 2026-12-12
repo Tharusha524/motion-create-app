@@ -7,6 +7,22 @@
 
 #include <memory>
 
+/// Speed limits are checked only in optimized builds: a debug build is
+/// many times slower, so there the time is measured but not judged.
+/// Use like EXPECT_LT (a message can be streamed in).
+#ifdef NDEBUG
+#define CF_EXPECT_FASTER_THAN(ms, limit) EXPECT_LT(ms, limit)
+#else
+#define CF_EXPECT_FASTER_THAN(ms, limit) \
+    switch (0)                          \
+    case 0:                             \
+    default:                            \
+        if (::testing::internal::AlwaysTrue()) { \
+            (void)(ms);                 \
+        } else                          \
+            EXPECT_LT(ms, limit)
+#endif
+
 namespace cf::test {
 
 /// A temporary folder inside the build tree (not %TEMP%, which may be on a

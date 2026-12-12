@@ -44,6 +44,7 @@ struct JobRun {
     std::optional<Result<QString>> result;
     QList<WriterStage> stages;
     int textSignals = 0;
+    QString text; ///< Written so far
 };
 
 /// Runs a writer job to the end (or until stopAfterMs, then cancels).
@@ -51,7 +52,10 @@ JobRun runJob(StoryWriterJob& job, int stopAfterMs = -1, qint64 limitMs = 60000)
 {
     JobRun run;
     QObject::connect(&job, &StoryWriterJob::stageChanged, [&](WriterStage st, int) { run.stages << st; });
-    QObject::connect(&job, &StoryWriterJob::textChanged, [&](const QString&) { ++run.textSignals; });
+    QObject::connect(&job, &StoryWriterJob::textChanged, [&](const QString& t) {
+        ++run.textSignals;
+        run.text = t;
+    });
     QObject::connect(&job, &StoryWriterJob::finished, [&](const Result<QString>& r) { run.result = r; });
     job.start();
     QElapsedTimer clock;
@@ -61,7 +65,10 @@ JobRun runJob(StoryWriterJob& job, int stopAfterMs = -1, qint64 limitMs = 60000)
         if (stopAfterMs >= 0 && clock.elapsed() > stopAfterMs && job.isRunning())
             job.cancel();
     }
-    EXPECT_TRUE(run.result.has_value()) << "the job did not finish";
+    EXPECT_TRUE(run.result.has_value())
+        << "the job did not finish in " << limitMs / 1000 << " s; last stage "
+        << (run.stages.isEmpty() ? -1 : int(run.stages.last())) << ", " << run.text.size()
+        << " characters written, " << job.tokensPerSecond() << " tokens/s";
     return run;
 }
 
@@ -230,8 +237,9 @@ TEST(StoryWriter, RealModelWritesAScript)
     StoryWriterJob job(helper, model, writerRequest(WriterMode::Script, story));
     QElapsedTimer clock;
     clock.start();
-    // Reading a 3 GB model from a cold disk can take minutes.
-    JobRun run = runJob(job, -1, 300000);
+    // Reading a 3 GB model from a cold disk can take minutes, and a busy
+    // laptop writes at 1-4 tokens/s.
+    JobRun run = runJob(job, -1, 600000);
     ASSERT_TRUE(run.result.has_value());
     ASSERT_TRUE(run.result->ok()) << str(run.result->error());
     std::cout << "    " << clock.elapsed() << " ms, " << job.tokensPerSecond() << " tokens/s\n"

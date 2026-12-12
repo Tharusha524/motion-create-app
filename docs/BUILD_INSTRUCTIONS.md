@@ -40,8 +40,24 @@ the `cf_llm.exe` helper for the AI story writer (`build.bat` uses
 ```bat
 scripts\build.bat                 :: RelWithDebInfo build + all tests
 scripts\build.bat msvc-debug      :: Debug build + tests
+scripts\build.bat msvc-asan       :: AddressSanitizer build + tests (memory errors)
 scripts\build.bat msvc-release notest
 ```
+
+Notes:
+
+- **Debug** builds skip `cf_llm.exe` (the llama.cpp libraries are release
+  builds and cannot be linked into a debug program) and do not judge the
+  speed tests (the time is printed, the limit is checked only in optimized
+  builds).
+- **AddressSanitizer** (`msvc-asan`, option `CF_ASAN`) is for test runs only.
+  The programs need `clang_rt.asan_dynamic-x86_64.dll` on `PATH`, from
+  `<VS>\VC\Tools\MSVC\<version>\bin\Hostx64\x64`, e.g.
+  `set PATH=%CF_VS_DIR%\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64;%PATH%`
+  and `set ASAN_OPTIONS=detect_leaks=0`. It does not build `cf_llm.exe`.
+- If a build stops with `LNK1168: cannot open … for writing` or
+  `CreateProcess: Access is denied`, run it again: an antivirus scan briefly
+  locked a new file; the build carries on where it stopped.
 
 If your tools are installed elsewhere, set these environment variables before
 running the script:

@@ -701,5 +701,5 @@ TEST(Model3dScene, FrameTime)
         renderCameraFrame(sceneAtFrame(s, i), ctx, QSize(1920, 1080));
     const double ms = double(t.elapsed()) / kFrames;
     std::cout << "[ perf ] 3D robot in a 1920x1080 frame: " << ms << " ms\n";
-    EXPECT_LT(ms, 1500);
+    CF_EXPECT_FASTER_THAN(ms, 1500);
 }

@@ -1,7 +1,8 @@
 // A stand-in for cf_llm in tests: same arguments and output protocol, no
 // model. What it does depends on words in the request:
 //   FAIL  -> "error: The test model refuses." and exit code 2
-//   CRASH -> abort()
+//   CRASH -> ends at once as a crash (__fastfail, as abort() does in release
+//            builds; no debug-CRT message box)
 //   SLOW  -> writes 200 small pieces, 50 ms apart (to test Stop)
 //   THINK -> answers with a thinking block and markdown
 // Otherwise it writes a two-scene script, split so that a multi-byte UTF-8
@@ -17,6 +18,7 @@
 
 #ifdef _WIN32
 #include <fcntl.h>
+#include <intrin.h>
 #include <io.h>
 #endif
 
@@ -51,7 +53,11 @@ int main(int argc, char** argv)
         return 2;
     }
     if (request.find("CRASH") != std::string::npos)
+#ifdef _WIN32
+        __fastfail(7); // FAST_FAIL_FATAL_APP_EXIT
+#else
         std::abort();
+#endif
     if (request.find("SLOW") != std::string::npos) {
         for (int i = 0; i < 200; ++i) {
             out(i == 0 ? "Scene 1: Slow\n" : "Mia waits. ");

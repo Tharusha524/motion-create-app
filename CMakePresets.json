@@ -29,11 +29,18 @@
       "displayName": "MSVC x64 Debug (Ninja)",
       "inherits": "msvc-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "msvc-asan",
+      "displayName": "MSVC x64 RelWithDebInfo + AddressSanitizer (Ninja, tests only)",
+      "inherits": "msvc-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "CF_ASAN": "ON", "CF_LLAMA_DIR": "" }
     }
   ],
   "buildPresets": [
     { "name": "msvc-release", "configurePreset": "msvc-release" },
-    { "name": "msvc-debug", "configurePreset": "msvc-debug" }
+    { "name": "msvc-debug", "configurePreset": "msvc-debug" },
+    { "name": "msvc-asan", "configurePreset": "msvc-asan" }
   ],
   "testPresets": [
     {

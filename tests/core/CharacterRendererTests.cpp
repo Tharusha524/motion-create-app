@@ -1,4 +1,5 @@
 #include "core/character/CharacterRenderer.h"
+#include "support/TestSupport.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -269,7 +270,7 @@ TEST(CharacterRenderer, ThumbnailsAreFast)
         (void)renderCharacter(c, QSize(96, 128), c.defaultExpression());
     const qint64 ms = timer.elapsed();
     std::cout << "[perf] 100 character thumbnails (96x128): " << ms << " ms" << std::endl;
-    EXPECT_LT(ms, 1500);
+    CF_EXPECT_FASTER_THAN(ms, 1500);
 }
 
 TEST(CharacterRenderer, DrawCostBySize)

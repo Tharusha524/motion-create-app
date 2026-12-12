@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(CF_BUILD_TESTS "Build the automated test suites" ON)
+option(CF_ASAN "Build with AddressSanitizer (MSVC; for test runs only)" OFF)
 
 # Qt is linked dynamically (shared Qt build) to keep LGPL-3.0 compliance.
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Sql Svg Concurrent)
@@ -19,6 +20,12 @@ qt_standard_project_setup()
 if(MSVC)
     add_compile_options(/W4 /permissive- /utf-8 /Zc:__cplusplus /EHsc)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+    if(CF_ASAN)
+        # Needs clang_rt.asan_dynamic-x86_64.dll (VC Tools bin folder) on PATH
+        # when the programs run. Not for release builds.
+        add_compile_options(/fsanitize=address)
+        add_link_options(/INCREMENTAL:NO)
+    endif()
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -33,7 +40,13 @@ add_subdirectory(src/app)
 # cf_llm helper program (TD-027). Optional.
 set(CF_LLAMA_DIR "" CACHE PATH "llama.cpp install folder (include, lib/cmake/llama) for the cf_llm helper")
 if(CF_LLAMA_DIR AND EXISTS "${CF_LLAMA_DIR}/lib/cmake/llama/llama-config.cmake")
-    add_subdirectory(src/llm)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        # The llama.cpp libraries are release builds: they cannot be linked
+        # into a debug program (runtime library mismatch).
+        message(STATUS "cf_llm is not built in Debug builds (llama.cpp is a release build)")
+    else()
+        add_subdirectory(src/llm)
+    endif()
 endif()
 
 # FFmpeg for development: copies ffmpeg.exe and its DLLs to bin/ffmpeg, where

@@ -2,7 +2,14 @@
 
 _Last updated: 2026-12-12 — version 0.8.7_
 
-## Current phase: Phase 8 — Advanced (done; Phase 9 next)
+## Current phase: Phase 9 — Finalization (started)
+
+| Item | Status | Notes |
+|---|---|---|
+| Full test pass | ✅ Done | Release (random order ×3), Debug and AddressSanitizer builds: core 274, UI 79 pass; no memory errors; Debug build fixed; steadier speed test; real AI writer passes (slow: 0.5 tokens/s today) |
+| Speed tuning | Next | AI writer speed first |
+
+## Phase 8 — Advanced ✅
 
 | Item | Status | Notes |
 |---|---|---|

@@ -6,6 +6,7 @@
 #include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneRenderer.h"
 #include "core/scene/SceneTemplates.h"
+#include "support/TestSupport.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -265,5 +266,5 @@ TEST(Lighting, TemplatesAreLitAndFast)
         w.render(busy, QSize(1920, 1080));
     const double ms = t.elapsed() / 5.0;
     std::cout << "[ perf ] lit night frame, 3 characters, 1920x1080: " << ms << " ms\n";
-    EXPECT_LT(ms, 400);
+    CF_EXPECT_FASTER_THAN(ms, 400);
 }
