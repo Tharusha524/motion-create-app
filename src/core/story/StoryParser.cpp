@@ -57,6 +57,51 @@ const WordMap& motionWords()
                               "chuckles", "chuckled"});
         addForms(m, "idle", {"wait", "waits", "waited", "waiting", "rest", "rests", "rested", "stay", "stays",
                              "stayed"});
+        // More words (fixable limits, step 2).
+        addForms(m, "walk", {"stride", "strides", "strode", "pace", "paces", "paced", "trudge", "trudges", "trudged",
+                             "stomp", "stomps", "stomped", "approach", "approaches", "approached", "follow", "follows",
+                             "followed", "return", "returns", "returned", "enter", "enters", "entered", "amble",
+                             "ambles", "ambled", "waddle", "waddles", "waddled"});
+        addForms(m, "run", {"jog", "jogs", "jogged", "jogging", "flee", "flees", "fled", "dart", "darts", "darted",
+                            "zoom", "zooms", "zoomed", "scurry", "scurries", "scurried", "gallop", "gallops",
+                            "galloped"});
+        addForms(m, "jump", {"skip", "skips", "skipped", "skipping", "vault", "vaults", "vaulted"});
+        addForms(m, "sit", {"kneel", "kneels", "knelt", "kneeled", "squat", "squats", "squatted", "crouch", "crouches",
+                            "crouched"});
+        addForms(m, "fall", {"collapse", "collapses", "collapsed", "stumble", "stumbles", "stumbled", "faint",
+                             "faints", "fainted"});
+        addForms(m, "wave", {"salute", "salutes", "saluted", "beckon", "beckons", "beckoned"});
+        addForms(m, "dance", {"twirl", "twirls", "twirled", "spin", "spins", "spun", "wiggle", "wiggles", "wiggled",
+                              "boogie", "boogies"});
+        addForms(m, "cry", {"sniffle", "sniffles", "sniffled", "bawl", "bawls", "bawled", "wail", "wails", "wailed"});
+        addForms(m, "laugh", {"snicker", "snickers", "snickered", "cackle", "cackles", "cackled", "chortle",
+                              "chortles", "chortled"});
+        addForms(m, "idle", {"pause", "pauses", "paused", "linger", "lingers", "lingered", "relax", "relaxes",
+                             "relaxed"});
+        addForms(m, "talk", {"explain", "explains", "explained", "chatter", "chatters", "chattered"});
+        addForms(m, "look", {"glance", "glances", "glanced", "peek", "peeks", "peeked", "peep", "peeps", "peeped",
+                             "search", "searches", "searched"});
+        addForms(m, "clap", {"clap", "claps", "clapped", "clapping", "applaud", "applauds", "applauded"});
+        addForms(m, "point", {"point", "points", "pointed", "pointing"});
+        addForms(m, "nod", {"nod", "nods", "nodded", "nodding"});
+        addForms(m, "bow", {"bow", "bows", "bowed", "bowing", "curtsy", "curtsies", "curtsied"});
+        addForms(m, "hug", {"hug", "hugs", "hugged", "hugging", "embrace", "embraces", "embraced", "cuddle", "cuddles",
+                            "cuddled"});
+        addForms(m, "cheer", {"cheer", "cheers", "cheered", "cheering", "celebrate", "celebrates", "celebrated",
+                              "hooray", "hurray", "yay"});
+        addForms(m, "think", {"think", "thinks", "thought", "thinking", "wonder", "wonders", "wondered", "ponder",
+                              "ponders", "pondered"});
+        addForms(m, "shrug", {"shrug", "shrugs", "shrugged", "shrugging"});
+        addForms(m, "kick", {"kick", "kicks", "kicked", "kicking"});
+        addForms(m, "climb", {"climb", "climbs", "climbed", "climbing", "clamber", "clambers", "clambered"});
+        addForms(m, "sneak", {"sneak", "sneaks", "sneaked", "snuck", "sneaking", "tiptoe", "tiptoes", "tiptoed",
+                              "creep", "creeps", "crept", "creeping"});
+        addForms(m, "shiver", {"shiver", "shivers", "shivered", "shivering", "tremble", "trembles", "trembled",
+                               "trembling", "shake", "shakes", "shook", "shaking", "quiver", "quivers", "quivered"});
+        addForms(m, "eat", {"eat", "eats", "ate", "eating", "drink", "drinks", "drank", "drinking", "sip", "sips",
+                            "sipped", "munch", "munches", "munched", "nibble", "nibbles", "nibbled", "gobble",
+                            "gobbles", "gobbled"});
+        addForms(m, "throw", {"throw", "throws", "threw", "thrown", "throwing", "toss", "tosses", "tossed"});
         return m;
     }();
     return map;
@@ -78,7 +123,13 @@ const WordMap& feelingWords()
         addForms(m, "scared", {"scared", "afraid", "frightened", "terrified", "scream", "screams", "screamed", "shiver",
                                "shivers", "shivered", "tremble", "trembles", "trembled", "nervous", "nervously"});
         addForms(m, "confused", {"confused", "puzzled"});
-        addForms(m, "sleeping", {"asleep", "sleep", "sleeps", "slept", "sleeping", "sleepy", "nap", "naps", "napped"});
+        addForms(m, "sleeping", {"asleep", "sleep", "sleeps", "slept", "sleeping", "sleepy", "nap", "naps", "napped",
+                                 "yawn", "yawns", "yawned", "tired", "drowsy"});
+        addForms(m, "sad", {"tearful", "miserable", "disappointed", "heartbroken"});
+        addForms(m, "angry", {"annoyed", "grumpy", "cross", "huff", "huffs", "huffed"});
+        addForms(m, "surprised", {"startled", "astounded"});
+        addForms(m, "scared", {"worried", "anxious", "panic", "panics", "panicked"});
+        addForms(m, "confused", {"unsure", "bewildered", "baffled"});
         addForms(m, "neutral", {"calm", "calmly"});
         return m;
     }();
@@ -134,17 +185,21 @@ const QSet<QString>& notNames()
     return s;
 }
 
+bool isSinhalaDictionaryWord(const QString& word);
+
 bool isDictionaryWord(const QString& lower)
 {
     return motionWords().contains(lower) || feelingWords().contains(lower) || sayWords().contains(lower) ||
-           linkingWords().contains(lower) || notNames().contains(lower);
+           linkingWords().contains(lower) || notNames().contains(lower) || isSinhalaDictionaryWord(lower);
 }
 
 bool isAdverb(const QString& lower) { return lower.size() > 4 && lower.endsWith(QLatin1String("ly")); }
 
 const QRegularExpression& wordRe()
 {
-    static const QRegularExpression re(QStringLiteral("[\\p{L}][\\p{L}'’\\-]*"));
+    // Marks (Sinhala vowel signs, virama) and the zero-width joiner are part
+    // of a word.
+    static const QRegularExpression re(QStringLiteral("[\\p{L}][\\p{L}\\p{M}\\x{200C}\\x{200D}'’\\-]*"));
     return re;
 }
 
@@ -164,6 +219,183 @@ QList<Word> words(const QString& text)
         out << Word{m.captured(), m.captured().toLower(), m.capturedStart(), m.capturedEnd()};
     }
     return out;
+}
+
+// ---- Sinhala (fixable limits, step 2) ----------------------------------
+//
+// Sinhala has no capital letters and puts the verb last; words take endings
+// ("මියාට" = to Mia, "ඇවිද්දා" = walked). Words are matched by their stem
+// (the start of the word), names are known from a "චරිත:" line, dialogue
+// lines or the library, and a name with a case ending or a following
+// "ළඟට" (to), "එක්ක" (with) … is not the subject.
+
+bool isSinhala(QChar c) { return c.unicode() >= 0x0D80 && c.unicode() <= 0x0DFF; }
+bool hasSinhala(const QString& text) { return std::any_of(text.begin(), text.end(), isSinhala); }
+bool sinhalaWord(const QString& word) { return !word.isEmpty() && isSinhala(word.at(0)); }
+
+/// A letter a name can start with: a capital, or a letter of a script
+/// without capitals (Sinhala).
+bool nameStart(QChar c) { return c.isUpper() || c.category() == QChar::Letter_Other; }
+
+struct Stem {
+    QString stem;
+    QString value;
+};
+
+/// Longest stems first, so "නැගිට" (stand up) wins over shorter ones.
+QList<Stem> makeStems(std::initializer_list<std::pair<const char*, std::initializer_list<const char*>>> groups)
+{
+    QList<Stem> out;
+    for (const auto& [value, list] : groups)
+        for (const char* st : list)
+            out << Stem{QString::fromUtf8(st), QString::fromUtf8(value)};
+    std::sort(out.begin(), out.end(), [](const Stem& a, const Stem& b) { return a.stem.size() > b.stem.size(); });
+    return out;
+}
+
+QString stemValue(const QList<Stem>& stems, const QString& word)
+{
+    for (const Stem& st : stems) {
+        if (word.startsWith(st.stem))
+            return st.value;
+    }
+    return {};
+}
+
+QSet<QString> utf8Set(std::initializer_list<const char*> list)
+{
+    QSet<QString> out;
+    for (const char* w : list)
+        out.insert(QString::fromUtf8(w));
+    return out;
+}
+
+const QList<Stem>& sinhalaMotionStems()
+{
+    static const QList<Stem> stems = makeStems({
+        {"walk", {"ඇවිද", "යනවා", "යයි", "ගියා", "ගියේ", "එනවා", "එයි", "ආවා", "ආවේ", "පැමිණ", "ගමන්", "යමින්"}},
+        {"run", {"දුව", "දිව්", "දිවුව"}},
+        {"jump", {"පනි", "පනින", "පැන්න", "පැනල", "පැනී", "පැන්"}},
+        {"sit", {"වාඩි", "ඉඳගත්", "ඉඳගන්", "ඉඳගෙන", "හිඳ"}},
+        {"stand", {"නැගිට", "නැඟිට", "නැගී සිට"}},
+        {"fall", {"වැටෙ", "වැටුණ", "වැටුන", "වැටී", "ලිස්සා", "ලිස්සල"}},
+        {"dance", {"නට", "නැටු", "නර්තන"}},
+        {"cry", {"අඬ", "ඇඬු", "හඬ", "හැඬු"}},
+        {"laugh", {"හිනා", "සිනා", "හිනැහු", "සිනාසු"}},
+        {"idle", {"බලාගෙන", "රැඳී", "රැඳුණ", "ඉවසා"}},
+        {"turn", {"හැරෙ", "හැරුණ", "හැරුන", "හැරිල", "හැරී"}},
+        {"look", {"වටපිට"}},
+        {"clap", {"අත්පුඩි"}},
+        {"point", {"පෙන්නුව", "පෙන්වනවා", "පෙන්වයි", "ඇඟිල්ල"}},
+        {"bow", {"නැමුණ", "නැමෙ", "වැන්ද", "වඳිනවා", "ආචාර"}},
+        {"hug", {"බදා", "වැළඳ", "තුරුල්"}},
+        {"cheer", {"ජයඝෝෂා", "සැමරු", "සමරනවා", "ඔල්වරසන්", "හුරේ"}},
+        {"think", {"හිතන", "හිතුව", "හිතයි", "කල්පනා", "සිතන", "සිතුව"}},
+        {"shrug", {"උරහිස්"}},
+        {"kick", {"පයින්"}},
+        {"climb", {"නගිනවා", "නගින", "නඟින", "නැග්ග", "නැගල", "නැඟල", "නැග්"}},
+        {"sneak", {"හොරෙන්", "ඇඟිලි තුඩු", "සෙමින් සෙමින්"}},
+        {"shiver", {"වෙව්ල", "ගැහෙනවා", "ගැහුණ"}},
+        {"lie", {"හාන්සි", "වැතිර", "දිගා වෙ", "දිගා වු"}},
+        {"eat", {"කනවා", "කෑවා", "කයි", "කෑම කන", "බොනවා", "බිව්වා", "බීවා", "බොයි"}},
+        {"throw", {"විසි", "වීසි", "දමා ගැහ"}},
+    });
+    return stems;
+}
+
+const QList<Stem>& sinhalaFeelingStems()
+{
+    static const QList<Stem> stems = makeStems({
+        {"happy", {"සතුට", "සතුටු", "ප්‍රීති", "සන්තෝස", "හිනාවෙන්"}},
+        {"sad", {"දුක", "දුකි", "කනගාටු", "කනස්සල්ල", "ශෝක"}},
+        {"angry", {"තරහ", "කේන්ති", "කෝප"}},
+        {"surprised", {"පුදුම", "විස්මය", "මවිත"}},
+        {"scared", {"බය", "භය", "බිය", "බියෙන්"}},
+        {"confused", {"ව්‍යාකූල", "පැටලි", "අවුල්"}},
+        {"sleeping", {"නිදා", "නින්ද", "නිදිමත", "නිදි", "නිදන"}},
+    });
+    return stems;
+}
+
+const QList<Stem>& sinhalaSayStems()
+{
+    static const QList<Stem> stems = makeStems({
+        {"say", {"කිව්ව", "කියනවා", "කියයි", "කීව", "කීය", "ඇහුව", "අහනවා", "ඇසුව", "පිළිතුරු", "උත්තර", "කෑගැහුව",
+                 "කෑ ගැහුව", "මිමිණු", "කොඳුරු"}},
+    });
+    return stems;
+}
+
+/// Sinhala words that are never character names (pronouns, common nouns
+/// and words that start sentences).
+const QSet<QString>& sinhalaNotNames()
+{
+    static const QSet<QString> set = utf8Set(
+        {"ඔහු", "ඇය", "එයා", "ඌ", "ඈ", "ඔවුන්", "ඔවුහු", "එයාලා", "අපි", "මම", "ඔබ", "ඔයා", "මේ", "ඒ", "අර",
+         "එක", "එකක්", "දවසක්", "දවසක", "එදා", "අද", "හෙට", "ඊයේ", "පස්සේ", "පසුව", "ඊට", "ඉතින්", "හදිසියේම",
+         "ඉර", "හිරු", "සඳ", "රෑ", "උදේ", "හවස", "දවල්", "ලයිට්", "ලයිට", "ලාම්පුව", "විදුලිය", "කථකයා", "සහ", "හා",
+         "ඔව්", "නැහැ", "නෑ", "කෝ", "ඇයි", "කවුද", "මොකද", "කොහෙද", "කොහොමද", "හරි", "ආයුබෝවන්", "හලෝ", "අනේ",
+         "චරිත", "දර්ශනය", "පසුබිම", "ස්ථානය", "ලමයි", "ළමයි", "අම්මා", "තාත්තා"});
+    return set;
+}
+
+const QSet<QString>& sinhalaPronouns(bool plural)
+{
+    static const QSet<QString> one = utf8Set({"ඔහු", "ඇය", "එයා", "ඌ", "ඈ"});
+    static const QSet<QString> many = utf8Set({"ඔවුන්", "ඔවුහු", "එයාලා"});
+    return plural ? many : one;
+}
+
+/// Words after a name that make it the object, not the subject:
+/// "ලියෝ ළඟට" (to Leo), "ලියෝ එක්ක" (with Leo).
+const QSet<QString>& sinhalaPostpositions()
+{
+    static const QSet<QString> set = utf8Set({"ළඟට", "ළඟ", "ළඟින්", "ගාවට", "ගාව", "වෙත", "වෙතට", "දිහාට", "දිහා",
+                                              "එක්ක", "සමඟ", "සමග", "පස්සෙන්", "පිටුපසින්", "ඉස්සරහට", "ඉදිරියට"});
+    return set;
+}
+
+/// Case endings a Sinhala name can carry ("මියාට", "මියාගේ", "මියාත්").
+const QString& sinhalaNameEndings()
+{
+    static const QString re = QString::fromUtf8("(?:ටත්|ගෙන්|ගේ|ගෙ|ට|ත්|ව|ය|යි|ද|ලා)?");
+    return re;
+}
+
+/// The name at h is followed by a case ending or a postposition.
+bool sinhalaObject(const QString& text, qsizetype nameEnd)
+{
+    static const QStringList endings = {QString::fromUtf8("ටත්"), QString::fromUtf8("ගෙන්"), QString::fromUtf8("ගේ"),
+                                        QString::fromUtf8("ගෙ"), QString::fromUtf8("ට"), QString::fromUtf8("ව")};
+    const QString rest = text.mid(nameEnd);
+    for (const QString& e : endings) {
+        if (rest.startsWith(e))
+            return true;
+    }
+    static const QRegularExpression next(QStringLiteral("^\\s+([\\p{L}\\p{M}\\x{200D}]+)"));
+    const auto m = next.match(rest);
+    return m.hasMatch() && sinhalaPostpositions().contains(m.captured(1));
+}
+
+/// Motion of a Sinhala word, looking at the words around it for phrases:
+/// "අත වනනවා" (waves), "ඔළුව වනනවා" (nods), "ඔළුව දෙපැත්තට …" (shakes the
+/// head), "කතා කරනවා" (talks).
+QString sinhalaMotion(const QString& word, const QString& previous)
+{
+    static const QSet<QString> hand = utf8Set({"අත", "අතක්", "අත්", "අතින්"});
+    static const QSet<QString> head = utf8Set({"ඔළුව", "හිස"});
+    static const QStringList moveHead = {QString::fromUtf8("වන"), QString::fromUtf8("වැනු"), QString::fromUtf8("සල"),
+                                         QString::fromUtf8("සැලු"), QString::fromUtf8("සොලව")};
+    const bool moves = std::any_of(moveHead.begin(), moveHead.end(), [&](const QString& st) { return word.startsWith(st); });
+    if (hand.contains(previous) && moves)
+        return QStringLiteral("wave");
+    if (head.contains(previous) && word.startsWith(QString::fromUtf8("දෙපැත්ත")))
+        return QStringLiteral("shake");
+    if (head.contains(previous) && moves)
+        return QStringLiteral("nod");
+    if (word == QString::fromUtf8("කතා"))
+        return QStringLiteral("talk");
+    return stemValue(sinhalaMotionStems(), word);
 }
 
 /// "MIA" → "Mia", "INT. KITCHEN" → "Int. Kitchen".
@@ -188,9 +420,18 @@ QString tidyCaps(const QString& text)
     return out;
 }
 
+bool isSinhalaDictionaryWord(const QString& word)
+{
+    if (!sinhalaWord(word))
+        return false;
+    return sinhalaNotNames().contains(word) || sinhalaPostpositions().contains(word) ||
+           !stemValue(sinhalaMotionStems(), word).isEmpty() || !stemValue(sinhalaFeelingStems(), word).isEmpty() ||
+           !stemValue(sinhalaSayStems(), word).isEmpty();
+}
+
 bool looksLikeName(const QString& word)
 {
-    if (word.size() < 2 || word.size() > 30 || !word.at(0).isUpper())
+    if (word.size() < 2 || word.size() > 30 || !nameStart(word.at(0)))
         return false;
     return !isDictionaryWord(word.toLower());
 }
@@ -211,7 +452,8 @@ bool looksLikeFullName(const QString& name)
 bool isNarratorName(const QString& name)
 {
     const QString n = name.toLower();
-    return n == QLatin1String("narrator") || n == QLatin1String("narration");
+    static const QSet<QString> sinhala = utf8Set({"කථකයා", "කථක", "කතන්දරකරු", "විස්තරය", "කථනය"});
+    return n == QLatin1String("narrator") || n == QLatin1String("narration") || sinhala.contains(n);
 }
 
 // ---- Line forms -------------------------------------------------------
@@ -230,6 +472,11 @@ Heading matchHeading(const QString& line)
     static const QRegularExpression slug(QStringLiteral("^(?:INT|EXT|INT\\.?/EXT|I/E)[.\\s]\\s*(.+)$"));
     if (auto m = scene.match(line); m.hasMatch())
         return {true, (m.captured(1) + m.captured(2)).trimmed()};
+    // Sinhala: "දර්ශනය 1: උද්‍යානයේ", "පරිච්ඡේදය 2", "කොටස 3".
+    static const QRegularExpression sinhala(QString::fromUtf8(
+        "^(?:දර්ශනය|දසුන|පරිච්ඡේදය|කොටස)\\s*(?:\\d+\\s*[:.)\\-–—]?\\s*(.*)|[:.\\-–—]\\s*(.*))?$"));
+    if (auto m = sinhala.match(line); m.hasMatch())
+        return {true, (m.captured(1) + m.captured(2)).trimmed()};
     if (auto m = hash.match(line); m.hasMatch())
         return {true, m.captured(1).trimmed()};
     if (auto m = slug.match(line); m.hasMatch())
@@ -247,7 +494,8 @@ struct DialogueLine {
 DialogueLine matchDialogueLine(const QString& line)
 {
     static const QRegularExpression re(
-        QStringLiteral("^(\\p{Lu}[\\p{L}'’\\-]*(?:\\s+\\p{Lu}[\\p{L}'’\\-]*){0,2})\\s*(?:\\(([^)]{1,60})\\))?\\s*:\\s*(.+)$"));
+        QStringLiteral("^([\\p{Lu}\\p{Lo}][\\p{L}\\p{M}\\x{200D}'’\\-]*(?:\\s+[\\p{Lu}\\p{Lo}][\\p{L}\\p{M}\\x{200D}'’\\-]*){0,2})"
+                       "\\s*(?:\\(([^)]{1,60})\\))?\\s*:\\s*(.+)$"));
     const auto m = re.match(line);
     if (!m.hasMatch())
         return {};
@@ -280,12 +528,19 @@ struct MetaLine {
 MetaLine matchMetaLine(const QString& line)
 {
     static const QRegularExpression re(
-        QStringLiteral("^(title|characters|cast|setting|place|location)\\s*:\\s*(.*)$"),
+        QString::fromUtf8("^(title|characters|cast|setting|place|location|මාතෘකාව|චරිත|චරිතය|චරිත්‍ර|පසුබිම|ස්ථානය)"
+                          "\\s*:\\s*(.*)$"),
         QRegularExpression::CaseInsensitiveOption);
     const auto m = re.match(line);
     if (!m.hasMatch())
         return {};
     QString k = m.captured(1).toLower();
+    if (k == QString::fromUtf8("මාතෘකාව"))
+        k = QStringLiteral("title");
+    else if (k.startsWith(QString::fromUtf8("චරිත")))
+        k = QStringLiteral("characters");
+    else if (k == QString::fromUtf8("පසුබිම") || k == QString::fromUtf8("ස්ථානය"))
+        k = QStringLiteral("setting");
     if (k == QLatin1String("cast"))
         k = QStringLiteral("characters");
     else if (k == QLatin1String("place") || k == QLatin1String("location"))
@@ -296,7 +551,7 @@ MetaLine matchMetaLine(const QString& line)
 QStringList splitCastList(const QString& value)
 {
     static const QRegularExpression paren(QStringLiteral("\\([^)]*\\)"));
-    static const QRegularExpression sep(QStringLiteral("\\s*(?:,|;|&|\\band\\b)\\s*"));
+    static const QRegularExpression sep(QString::fromUtf8("\\s*(?:,|;|&|\\band\\b|\\sසහ\\s|\\sහා\\s)\\s*"));
     QString v = value;
     v.remove(paren);
     QStringList out;
@@ -386,7 +641,10 @@ QList<NamePattern> namePatterns(const QStringList& cast)
     std::sort(byLength.begin(), byLength.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
     QList<NamePattern> out;
     for (const QString& name : byLength) {
-        QRegularExpression re(QStringLiteral("(?<![\\p{L}'’])%1(?![\\p{L}])").arg(QRegularExpression::escape(name)),
+        // A Sinhala name may carry a case ending ("මියාට").
+        const QString after = hasSinhala(name) ? sinhalaNameEndings() + QStringLiteral("(?![\\p{L}\\p{M}])")
+                                               : QStringLiteral("(?![\\p{L}])");
+        QRegularExpression re(QStringLiteral("(?<![\\p{L}\\p{M}'’])%1(?=%2)").arg(QRegularExpression::escape(name), after),
                               QRegularExpression::CaseInsensitiveOption);
         re.optimize();
         out << NamePattern{name, re};
@@ -403,7 +661,7 @@ QList<NameHit> findNames(const QString& text, const QList<NamePattern>& patterns
         auto it = p.re.globalMatch(text);
         while (it.hasNext()) {
             const auto m = it.next();
-            if (!text.at(m.capturedStart()).isUpper())
+            if (!nameStart(text.at(m.capturedStart())))
                 continue;
             const bool overlaps = std::any_of(hits.begin(), hits.end(), [&](const NameHit& h) {
                 return m.capturedStart() < h.end && h.pos < m.capturedEnd();
@@ -540,6 +798,28 @@ QStringList collectNames(const QString& text, const QList<CastMember>& library)
         if (j < w.size() && (isVerbOrFeeling(w.at(j).lower) || verbLike)) {
             for (int s : subjects)
                 c.addSubject(w.at(s).text, w.at(s).pos);
+        }
+    }
+    // Sinhala: the first word of a sentence that has a known Sinhala verb,
+    // feeling or "said" ("ලියෝ දුවනවා."), and "මියා සහ ලියෝ නටනවා.".
+    if (hasSinhala(text)) {
+        for (const QString& line : lines) {
+            for (const QString& sentence : splitSentences(line.trimmed())) {
+                const QList<Word> sw = words(sentence);
+                if (sw.size() < 2 || !sinhalaWord(sw.first().text))
+                    continue;
+                const bool hasVerb = std::any_of(sw.begin() + 1, sw.end(), [](const Word& x) {
+                    return !stemValue(sinhalaMotionStems(), x.text).isEmpty() ||
+                           !stemValue(sinhalaFeelingStems(), x.text).isEmpty() ||
+                           !stemValue(sinhalaSayStems(), x.text).isEmpty() || x.text == QString::fromUtf8("කතා");
+                });
+                if (!hasVerb)
+                    continue;
+                const qsizetype base = text.indexOf(sentence);
+                c.addSubject(sw.at(0).text, base + sw.at(0).pos);
+                if (sw.size() > 3 && (sw.at(1).text == QString::fromUtf8("සහ") || sw.at(1).text == QString::fromUtf8("හා")))
+                    c.addSubject(sw.at(2).text, base + sw.at(2).pos);
+            }
         }
     }
     // Inverted attribution: "said Tom".
@@ -792,6 +1072,24 @@ private:
                 continue;
             const QString next = i + 1 < w.size() ? w.at(i + 1).lower : QString();
             const QString next2 = i + 2 < w.size() ? w.at(i + 2).lower : QString();
+            if (sinhalaWord(word.text)) {
+                const QString previous = i > 0 ? w.at(i - 1).text : QString();
+                if (const QString m = sinhalaMotion(word.text, previous); !m.isEmpty()) {
+                    mark(word);
+                    if (v.motions.isEmpty() || v.motions.last() != m)
+                        v.motions << m;
+                }
+                if (const QString f = stemValue(sinhalaFeelingStems(), word.text); !f.isEmpty()) {
+                    mark(word);
+                    if (v.feeling.isEmpty())
+                        v.feeling = f;
+                }
+                if (!stemValue(sinhalaSayStems(), word.text).isEmpty()) {
+                    mark(word);
+                    v.say = true;
+                }
+                continue;
+            }
             // Phrases first.
             if ((word.lower == QLatin1String("get") || word.lower == QLatin1String("gets") ||
                  word.lower == QLatin1String("got")) &&
@@ -814,6 +1112,29 @@ private:
                 if (v.feeling.isEmpty())
                     v.feeling = QStringLiteral("sleeping");
                 i += 2;
+                continue;
+            }
+            // "shakes his head" (no) is not shivering.
+            if (motionWords().value(word.lower) == QLatin1String("shiver") && word.lower.startsWith(QLatin1String("sh")) &&
+                (next == QLatin1String("head") || next2 == QLatin1String("head"))) {
+                mark(word);
+                v.motions << QStringLiteral("shake");
+                i += next == QLatin1String("head") ? 1 : 2;
+                continue;
+            }
+            static const QSet<QString> lieForms = wordSet({"lie", "lies", "lay", "lying", "lays"});
+            if (lieForms.contains(word.lower) && next == QLatin1String("down")) {
+                mark(word);
+                v.motions << QStringLiteral("lie");
+                ++i;
+                continue;
+            }
+            static const QSet<QString> lookForms = wordSet({"look", "looks", "looked", "looking"});
+            if (lookForms.contains(word.lower) &&
+                (next == QLatin1String("around") || next == QLatin1String("round") || next == QLatin1String("about"))) {
+                mark(word);
+                v.motions << QStringLiteral("look");
+                ++i;
                 continue;
             }
             if (const auto m = motionWords().constFind(word.lower); m != motionWords().cend()) {
@@ -841,6 +1162,17 @@ private:
     /// First word after the subject that may be an (unknown) verb.
     static QString candidateVerb(const QString& text, const QList<NameHit>& names, qsizetype after)
     {
+        if (hasSinhala(text)) {
+            // The verb comes last in Sinhala.
+            const QList<Word> sw = words(text);
+            for (auto it = sw.rbegin(); it != sw.rend(); ++it) {
+                if (it->pos < after)
+                    break;
+                if (!std::any_of(names.begin(), names.end(), [&](const NameHit& h) { return it->pos >= h.pos && it->pos < h.end; }))
+                    return it->text;
+            }
+            return {};
+        }
         for (const Word& w : words(text)) {
             if (w.pos < after)
                 continue;
@@ -916,12 +1248,25 @@ private:
 
         QStringList subjects;
         qsizetype subjectEnd = 0;
+        const bool sinhala = hasSinhala(q.outside);
         for (const NameHit& h : names) {
+            // Sinhala puts the verb last: a name with "to"/"with" after it
+            // is not the one doing it ("මියා ලියෝ ළඟට දුවනවා").
+            if (sinhala && sinhalaObject(q.outside, h.end))
+                continue;
             if (v.firstVerbPos < 0 || h.pos < v.firstVerbPos) {
                 if (!subjects.contains(h.name))
                     subjects << h.name;
                 subjectEnd = std::max(subjectEnd, h.end);
             }
+        }
+        if (subjects.isEmpty() && sinhala && !s.lastSubjects.isEmpty()) {
+            // "ඔහු", "ඇය", "එයා" = he / she; "ඔවුන්", "එයාලා" = they.
+            const QList<Word> sw = words(q.outside);
+            if (!sw.isEmpty() && sinhalaPronouns(false).contains(sw.first().text))
+                subjects = {s.lastSubjects.first()};
+            else if (!sw.isEmpty() && sinhalaPronouns(true).contains(sw.first().text))
+                subjects = s.lastSubjects;
         }
         if (subjects.isEmpty()) {
             static const QRegularExpression pronoun(QStringLiteral("\\b(he|she|they)\\b"),
@@ -1098,8 +1443,24 @@ QString settingForText(const QString& text)
     static const QSet<QString> park = wordSet(
         {"park", "garden", "forest", "woods", "field", "meadow", "outside", "outdoors", "playground", "jungle", "tree",
          "trees", "village", "farm", "hill", "hills", "street", "road", "path", "yard", "lake", "river", "grass"});
+    static const QList<Stem> sinhala = makeStems({
+        {"room", {"කාමර", "ගෙදර", "නිවස", "නිවෙස", "කුස්සි", "මුළුතැන්ගෙ", "පන්ති", "පාසල", "ඉස්කෝල", "කඩේ", "කඩය",
+                  "සාප්පු", "ශාලා", "ඇතුළ"}},
+        {"night", {"රෑ", "රාත්‍රි", "සඳ", "තරු", "අඳුර"}},
+        {"beach", {"වෙරළ", "මුහුද", "මුහුදු", "වැල්ල", "දූපත"}},
+        {"park", {"පාර්ක", "උද්‍යාන", "වත්ත", "කැලේ", "කැලය", "වනය", "වනයේ", "වනාන්තර", "කෙත", "පිට්ටනි", "ගම",
+                  "ගොවිපල", "කන්ද", "කඳු", "පාර", "මාවත", "ගඟ", "වැව", "තණකොළ", "එළිමහන"}},
+    });
     bool hasRoom = false, hasNight = false, hasBeach = false, hasPark = false;
     for (const Word& w : words(text)) {
+        if (sinhalaWord(w.text)) {
+            const QString place = stemValue(sinhala, w.text);
+            hasRoom = hasRoom || place == QLatin1String("room");
+            hasNight = hasNight || place == QLatin1String("night");
+            hasBeach = hasBeach || place == QLatin1String("beach");
+            hasPark = hasPark || place == QLatin1String("park");
+            continue;
+        }
         hasRoom = hasRoom || room.contains(w.lower);
         hasNight = hasNight || night.contains(w.lower);
         hasBeach = hasBeach || beach.contains(w.lower);
@@ -1122,8 +1483,19 @@ QString lightForText(const QString& text)
     static const QSet<QString> day = wordSet({"noon", "midday", "afternoon", "daytime", "sunny", "lunchtime"});
     static const QSet<QString> evening = wordSet({"evening", "sunset", "dusk", "twilight", "sundown"});
     static const QSet<QString> night = wordSet({"night", "midnight", "nighttime", "tonight", "moonlight", "moonlit"});
+    static const QList<Stem> sinhala = makeStems({
+        {"morning", {"උදේ", "උදෑසන", "පාන්දර", "අලුයම"}},
+        {"day", {"දවල්", "මධ්‍යහ්න"}},
+        {"evening", {"හවස", "සවස", "සන්ධ්‍යා"}},
+        {"night", {"රෑ", "රාත්‍රි"}},
+    });
     // The first time word wins: "In the morning … until night" is a morning.
     for (const Word& w : words(text)) {
+        if (sinhalaWord(w.text)) {
+            if (const QString t = stemValue(sinhala, w.text); !t.isEmpty())
+                return t;
+            continue;
+        }
         if (morning.contains(w.lower))
             return QStringLiteral("morning");
         if (day.contains(w.lower))
@@ -1174,6 +1546,21 @@ QString lightChangeForText(const QString& text)
          QStringLiteral("light-day")},
     };
     for (const auto& [re, change] : rules) {
+        if (re.match(text).hasMatch())
+            return change;
+    }
+    if (!hasSinhala(text))
+        return {};
+    static const QList<std::pair<RE, QString>> sinhala = {
+        {RE(QString::fromUtf8("(?:ලයිට්|ලයිට|ලාම්පු|පහන|විදුලි)[^.!?]*(?:නිව|ඕෆ්|ගියා|නැති වුණා)")), QStringLiteral("light-off")},
+        {RE(QString::fromUtf8("(?:ලයිට්|ලයිට|ලාම්පු|පහන)[^.!?]*(?:දැම්ම|දානවා|දමනවා|දැල්ව|පත්තු|ඔන්)")), QStringLiteral("light-on")},
+        {RE(QString::fromUtf8("(?:ඉර|හිරු|සූර්යයා)[^.!?]*(?:බැස|බහින|බැහැ)|(?:හවස්|සවස්)\\s*(?:වුණා|වෙනවා|විය|වෙයි)")),
+         QStringLiteral("light-sunset")},
+        {RE(QString::fromUtf8("(?:රෑ|අඳුරු|කළුවර|අඳුර)\\s*(?:වුණා|වෙනවා|විය|වෙයි|වැටුණා|වැටෙනවා)")), QStringLiteral("light-night")},
+        {RE(QString::fromUtf8("(?:ඉර|හිරු)[^.!?]*(?:පායන|පෑව|පායා|උදා)|එළි\\s*(?:වුණා|වෙනවා|විය)|උදේ\\s*(?:වුණා|විය)")),
+         QStringLiteral("light-sunrise")},
+    };
+    for (const auto& [re, change] : sinhala) {
         if (re.match(text).hasMatch())
             return change;
     }

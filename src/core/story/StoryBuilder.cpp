@@ -207,15 +207,29 @@ bool mentions(const QString& text, const QString& objectName)
     const QString name = objectName.trimmed().toLower();
     if (name.isEmpty())
         return false;
-    static const QRegularExpression nonWord(QStringLiteral("[^\\p{L}\\p{N}]+"));
+    // Sinhala vowel signs are marks (\\p{M}) and need the zero-width joiner.
+    static const QRegularExpression nonWord(QStringLiteral("[^\\p{L}\\p{M}\\p{N}\\x{200D}]+"));
     const QStringList words = text.toLower().split(nonWord, Qt::SkipEmptyParts);
     const QStringList nameWords = name.split(nonWord, Qt::SkipEmptyParts);
     if (nameWords.isEmpty())
         return false;
     // "Tree top 2" is mentioned by "tree"; "Bench" by "bench" or "benches".
     const QString head = nameWords.first();
+    // Sinhala names for common props, matched by their start so endings
+    // ("බංකුවට" = to the bench) still count.
+    static const QList<std::pair<QString, QString>> sinhala = {
+        {QString::fromUtf8("බංකුව"), QStringLiteral("bench")}, {QString::fromUtf8("බංකු"), QStringLiteral("bench")},
+        {QString::fromUtf8("ගස"), QStringLiteral("tree")},     {QString::fromUtf8("ගහ"), QStringLiteral("tree")},
+        {QString::fromUtf8("මේස"), QStringLiteral("table")},   {QString::fromUtf8("පුටුව"), QStringLiteral("chair")},
+        {QString::fromUtf8("පුටු"), QStringLiteral("chair")},  {QString::fromUtf8("සෝෆා"), QStringLiteral("sofa")},
+        {QString::fromUtf8("ඇඳ"), QStringLiteral("bed")},      {QString::fromUtf8("දොර"), QStringLiteral("door")},
+        {QString::fromUtf8("ඔන්චිල්ල"), QStringLiteral("swing")}, {QString::fromUtf8("ලාම්පු"), QStringLiteral("lamp")},
+    };
     return std::any_of(words.begin(), words.end(), [&](const QString& w) {
-        return w == head || w == head + QLatin1Char('s') || w == head + QStringLiteral("es");
+        if (w == head || w == head + QLatin1Char('s') || w == head + QStringLiteral("es"))
+            return true;
+        return std::any_of(sinhala.begin(), sinhala.end(),
+                           [&](const auto& p) { return p.second == head && w.startsWith(p.first); });
     });
 }
 

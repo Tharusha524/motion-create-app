@@ -356,14 +356,15 @@ characters that you then change in the other studios.
 | `Mia: Hello!` or `Mia (happy): Hello!` on its own line | Mia says the line (talking, with that face) |
 | `MIA` on one line, the words on the next (screenplay style) | Mia says the line |
 | `"Hello," said Mia.` | Mia says the line |
-| `Leo walks to the bench.` | Leo walks. Known motions: walk, run, jump, sit, stand up / get up, fall, wave, dance, talk, cry, laugh, wait (and similar words: strolls, hurries, hops, trips, giggles…) |
-| `Mia smiles.` / `Mia is sad.` / `Leo falls asleep.` | A change of face: happy, sad, angry, surprised, scared, confused, sleeping |
+| `Leo walks to the bench.` | Leo walks. Known motions: walk, run, jump, sit, stand up / get up, fall, wave, dance, talk, cry, laugh, wait, turn, look around, clap, point, nod, shake the head, bow, hug, cheer, think, shrug, kick, climb, sneak / tiptoe, shiver, lie down, eat / drink, throw (and similar words: strolls, jogs, hops, kneels, trips, giggles, glances, applauds, embraces, celebrates, wonders, trembles, sips, tosses…) |
+| `Mia smiles.` / `Mia is sad.` / `Leo falls asleep.` | A change of face: happy, sad, angry, surprised, scared, confused, sleeping (also worried, grumpy, startled, puzzled, yawns…) |
+| Sinhala: `චරිත: මියා, ලියෝ`, `දර්ශනය 1: උද්‍යානයේ`, `මියා දුවනවා.`, `ලියෝ අත වනනවා.`, `මියා: ආයුබෝවන්!` | The same in Sinhala: cast, scenes, motions, faces and lines. Names may take endings (`මියාට`); in `මියා ලියෝ ළඟට දුවනවා` Mia runs to Leo; `ඔහු` / `ඇය` / `ඔවුන්` mean the last character(s). `කථකයා:` is the narrator. Words like `වෙරළ`, `ගෙදර`, `රෑ`, `හවස` choose the background and light |
 | `Mia sits down and cries.` | Two moments, one after the other |
 | `Mia and Leo dance.` | Both dance at the same time |
 | `Suddenly he jumps.` | he / she / they mean the last character(s) mentioned |
 | `Narrator: Long ago…`, or any sentence without a character | Told by the narrator |
 
-A sentence with a verb the app does not know (*Mia climbs the tree*) keeps
+A sentence with a verb the app does not know (*Mia polishes the lamp*) keeps
 the character still and shows a warning; pick a motion for it in the
 storyboard.
 

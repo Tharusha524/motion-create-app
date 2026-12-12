@@ -1,5 +1,24 @@
 # Test Report
 
+## Run: 2026-12-12 — more story words and Sinhala stories, version 0.8.9
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **282 / 282 passed** (3 skipped: need real voice, speech and AI models) |
+| Release UI | `cf_ui_tests` | **80 / 80 passed** |
+
+New and changed tests:
+
+| Test | Covers |
+|---|---|
+| StoryParser.MoreActionWords | 20 sentences with the new words: clap, nod, "shakes her head", "lies down", "looks around", tiptoe, hug, climb, shrug, kick, bow, cheer, think, shiver, eat, throw, point, jog; new face words (yawns, worried) |
+| StoryParser.EveryMotionHasAnAnimation | Every motion the parser makes, English and Sinhala, has an animation preset |
+| StoryParser.SinhalaStory | Sinhala cast, scene headings, settings, dialogue, narrator, "to Leo" is not the subject, "she" = last character, "Mia and Leo dance" together, feelings |
+| StoryParser.SinhalaNamesFoundWithoutCastLine | Names from dialogue and sentences with a known verb; a name with a case ending is the same character |
+| StoryParser.SinhalaLightAndSettings | Sinhala place and time words choose the background and light; sunset, lights off and night fall change the light |
+| StoryParser.UnknownVerbsAreNotedNotGuessed | Now uses "polishes" ("climbs" is known) |
+| AnimationPresets.EveryPresetProducesValidKeys | 31 presets |
+
 ## Run: 2026-12-12 — light changes during a scene, version 0.8.8
 
 | Run | Command | Result |

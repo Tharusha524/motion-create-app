@@ -2,6 +2,7 @@
 #include "core/audio/AudioMixer.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
+#include "core/scene/AnimationPresets.h"
 #include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneLibrary.h"
 #include "core/story/StoryBuilder.h"
@@ -139,15 +140,118 @@ TEST(StoryParser, ProseDialogueAndPronouns)
 
 TEST(StoryParser, UnknownVerbsAreNotedNotGuessed)
 {
-    const ParseResult r = parseStory(s("Mia climbs the old tree. Mia is a painter."));
+    const ParseResult r = parseStory(s("Mia polishes the old lamp. Mia is a painter."));
     ASSERT_EQ(r.board.scenes.size(), 1);
     const StoryScene& sc = r.board.scenes.first();
     ASSERT_EQ(sc.beats.size(), 2);
     EXPECT_TRUE(sc.beats.at(0).motion.isEmpty());
-    EXPECT_TRUE(sc.beats.at(0).note.contains(s("climbs"))) << str(sc.beats.at(0).note);
+    EXPECT_TRUE(sc.beats.at(0).note.contains(s("polishes"))) << str(sc.beats.at(0).note);
     EXPECT_TRUE(sc.beats.at(1).note.contains(s("Nothing to animate"))) << str(sc.beats.at(1).note);
     const QStringList warnings = storyWarnings(r.board, {});
-    EXPECT_TRUE(warnings.join(QLatin1Char('\n')).contains(s("climbs")));
+    EXPECT_TRUE(warnings.join(QLatin1Char('\n')).contains(s("polishes")));
+}
+
+TEST(StoryParser, MoreActionWords)
+{
+    const ParseResult r = parseStory(
+        s("Characters: Mia, Leo\nMia claps. Leo nods. Mia shakes her head. Leo lies down. Mia looks around. "
+          "Leo tiptoes. Mia hugs Leo. Leo climbs. Mia shrugs. Leo kicks. Mia bows. Leo cheers. Mia thinks. "
+          "Leo shivers. Mia eats. Leo throws. Mia points. Leo jogs. Mia yawns. Leo is worried."));
+    ASSERT_EQ(r.board.scenes.size(), 1);
+    const StoryScene& sc = r.board.scenes.first();
+    printScene(sc);
+    EXPECT_EQ(describe(sc),
+              (QStringList{s("action Mia clap"), s("action Leo nod"), s("action Mia shake"), s("action Leo lie"),
+                           s("action Mia look"), s("action Leo sneak"), s("action Mia hug"), s("action Leo climb"),
+                           s("action Mia shrug"), s("action Leo kick"), s("action Mia bow"), s("action Leo cheer"),
+                           s("action Mia think"), s("action Leo shiver :scared"), s("action Mia eat"), s("action Leo throw"),
+                           s("action Mia point"), s("action Leo run"), s("action Mia :sleeping"),
+                           s("action Leo :scared")}));
+}
+
+TEST(StoryParser, EveryMotionHasAnAnimation)
+{
+    QSet<QString> presets;
+    for (const scene::AnimationPreset& p : scene::animationPresets())
+        presets.insert(p.id);
+    const ParseResult r = parseStory(
+        s("Characters: Mia, Leo\nMia walks. Mia runs. Mia jumps. Mia sits. Mia stands up. Mia falls. Mia waves. "
+          "Mia dances. Mia cries. Mia laughs. Mia waits. Mia turns around. Mia claps. Mia nods. Mia shakes her head. "
+          "Mia lies down. Mia looks around. Mia sneaks. Mia hugs Leo. Mia climbs. Mia shrugs. Mia kicks. Mia bows. "
+          "Mia cheers. Mia thinks. Mia shivers. Mia eats. Mia throws. Mia points. Mia: Hello.\n"
+          "මියා දුවනවා. මියා ලියෝ ළඟට ඇවිදිනවා. මියා නටනවා. මියා හිනා වෙනවා. මියා අත වනනවා. මියා ඔළුව වනනවා."));
+    int motions = 0;
+    for (const StoryBeat& b : r.board.scenes.first().beats) {
+        if (b.motion.isEmpty())
+            continue;
+        ++motions;
+        EXPECT_TRUE(presets.contains(b.motion)) << str(b.motion);
+    }
+    EXPECT_GE(motions, 35);
+}
+
+TEST(StoryParser, SinhalaStory)
+{
+    const ParseResult r = parseStory(
+        s("මාතෘකාව: නැතිවූ සරුංගලය\n"
+          "චරිත: මියා, ලියෝ\n\n"
+          "දර්ශනය 1: උද්‍යානයේ\n"
+          "මියා දුවනවා.\n"
+          "ලියෝ අත වනනවා.\n"
+          "මියා: ඔයා මගේ සරුංගලය දැක්කද?\n"
+          "ලියෝ (sad): නැහැ.\n"
+          "මියා ලියෝ ළඟට ඇවිදිනවා.\n"
+          "ඇය අඬනවා.\n"
+          "මියා සහ ලියෝ නටනවා.\n\n"
+          "දර්ශනය 2: වෙරළ\n"
+          "ලියෝ පනිනවා. මියා සතුටින් හිනා වෙනවා.\n"
+          "කථකයා: සරුංගලය ගසක හිරවෙලා තිබුණා.\n"));
+    EXPECT_TRUE(r.warnings.isEmpty()) << str(r.warnings.join(QLatin1Char('\n')));
+    ASSERT_EQ(r.board.cast.size(), 2);
+    EXPECT_EQ(r.board.cast.at(0).name, s("මියා"));
+    EXPECT_EQ(r.board.cast.at(1).name, s("ලියෝ"));
+    ASSERT_EQ(r.board.scenes.size(), 2);
+
+    const StoryScene& park = r.board.scenes.at(0);
+    EXPECT_EQ(park.title, s("උද්‍යානයේ"));
+    EXPECT_EQ(park.setting, s("park"));
+    printScene(park);
+    // "ලියෝ ළඟට" (to Leo): Mia walks, not Leo. "ඇය" (she) is Mia.
+    EXPECT_EQ(describe(park), (QStringList{s("action මියා run"), s("action ලියෝ wave"), s("dialogue මියා talk"),
+                                           s("dialogue ලියෝ talk :sad"), s("action මියා walk"),
+                                           s("action මියා cry"), s("action මියා dance"),
+                                           s("action ලියෝ dance +")}));
+
+    const StoryScene& beach = r.board.scenes.at(1);
+    EXPECT_EQ(beach.setting, s("beach"));
+    printScene(beach);
+    EXPECT_EQ(describe(beach), (QStringList{s("action ලියෝ jump"), s("action මියා laugh :happy"), s("narration")}));
+}
+
+TEST(StoryParser, SinhalaNamesFoundWithoutCastLine)
+{
+    // No "චරිත:" line: names come from the dialogue and from sentences
+    // with a known verb; a case ending ("මියාට") is still the same name.
+    const ParseResult r = parseStory(s("මියා: ආයුබෝවන්!\nලියෝ දුවනවා. ලියෝ මියාට අත වනනවා.\n"));
+    QStringList names;
+    for (const CastMember& c : r.board.cast)
+        names << c.name;
+    EXPECT_EQ(names, (QStringList{s("මියා"), s("ලියෝ")}));
+    ASSERT_EQ(r.board.scenes.size(), 1);
+    printScene(r.board.scenes.first());
+    EXPECT_EQ(describe(r.board.scenes.first()),
+              (QStringList{s("dialogue මියා talk"), s("action ලියෝ run"), s("action ලියෝ wave")}));
+}
+
+TEST(StoryParser, SinhalaLightAndSettings)
+{
+    EXPECT_EQ(settingForText(s("මුහුදු වෙරළ")), s("beach"));
+    EXPECT_EQ(settingForText(s("ගෙදර කාමරය")), s("room"));
+    EXPECT_EQ(settingForText(s("කැලේ")), s("park"));
+    EXPECT_EQ(lightForText(s("හවස උද්‍යානයේ")), s("evening"));
+    EXPECT_EQ(lightChangeForText(s("ඉර බැස ගියා.")), s("light-sunset"));
+    EXPECT_EQ(lightChangeForText(s("මියා ලයිට් එක නිවුවා.")), s("light-off"));
+    EXPECT_EQ(lightChangeForText(s("රෑ වුණා.")), s("light-night"));
 }
 
 TEST(StoryParser, NamesNarrationAndSettings)

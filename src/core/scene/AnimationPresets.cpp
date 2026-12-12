@@ -6,6 +6,7 @@
 #include <QMap>
 
 #include <cmath>
+#include <tuple>
 
 namespace cf::scene {
 
@@ -379,6 +380,277 @@ void writeLaugh(Writer& w, double fps)
     w.at(1, Property::BodyY, 0);
 }
 
+
+// ---- More motions (story words, fixable limits step 2) ----------------
+
+/// Holds `p` at `value` from tIn to tOut, easing from and back to the start.
+void hold(Writer& w, Property p, double value, double tIn = 0.2, double tOut = 0.8)
+{
+    w.at(0, p, 0);
+    w.at(tIn, p, value);
+    w.at(tOut, p, value);
+    w.at(1, p, 0);
+}
+
+void writeClap(Writer& w, double fps)
+{
+    hold(w, Property::LeftShoulder, 35, 0.12, 0.88);
+    hold(w, Property::RightShoulder, 35, 0.12, 0.88);
+    const int claps = std::max(2, int(std::lround(w.frames() / std::max(1.0, fps) * 3.0)));
+    w.at(0, Property::LeftElbow, 0);
+    w.at(0, Property::RightElbow, 0);
+    for (int i = 0; i <= claps; ++i) {
+        const double t = 0.12 + 0.76 * i / claps;
+        const double e = i % 2 ? 128 : 100; // together, apart
+        w.at(t, Property::LeftElbow, e);
+        w.at(t, Property::RightElbow, e);
+    }
+    w.at(1, Property::LeftElbow, 0);
+    w.at(1, Property::RightElbow, 0);
+    w.expression(0, QStringLiteral("happy"));
+}
+
+void writePoint(Writer& w)
+{
+    hold(w, Property::RightShoulder, 88, 0.2, 0.85);
+    hold(w, Property::RightElbow, -5, 0.2, 0.85);
+    hold(w, Property::HeadTilt, -4, 0.2, 0.85);
+    w.absolute(0, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+    w.absolute(0.2, Property::LookX, 0.9, Interpolation::Linear);
+    w.absolute(0.85, Property::LookX, 0.9, Interpolation::Linear);
+    w.absolute(1, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+}
+
+void writeNod(Writer& w)
+{
+    // Seen from the front a nod is the eyes and head dipping twice.
+    const double ly = propertyValue(w.current(), Property::LookY);
+    for (const auto& [t, y, body] : {std::tuple{0.0, 0.0, 0.0}, {0.2, 0.8, 4.0}, {0.4, 0.0, 0.0},
+                                     {0.6, 0.8, 4.0}, {0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}}) {
+        w.absolute(t, Property::LookY, ly + y);
+        w.at(t, Property::BodyY, body);
+    }
+}
+
+void writeShake(Writer& w, double fps)
+{
+    const int shakes = std::max(3, int(std::lround(w.frames() / std::max(1.0, fps) * 4.0)));
+    w.at(0, Property::HeadTilt, 0);
+    w.absolute(0, Property::LookX, 0.0);
+    for (int i = 1; i < shakes; ++i) {
+        const double t = 0.1 + 0.8 * i / shakes;
+        const double side = i % 2 ? 1.0 : -1.0;
+        w.at(t, Property::HeadTilt, side * 9);
+        w.absolute(t, Property::LookX, side * 0.8);
+    }
+    w.at(1, Property::HeadTilt, 0);
+    w.absolute(1, Property::LookX, 0.0);
+}
+
+void writeBow(Writer& w)
+{
+    const double direction = w.current().flipped ? -1 : 1;
+    hold(w, Property::Rotation, direction * 14, 0.3, 0.7);
+    hold(w, Property::BodyY, 8, 0.3, 0.7);
+    hold(w, Property::HeadTilt, direction * 6, 0.3, 0.7);
+    hold(w, Property::LeftShoulder, 8, 0.3, 0.7);
+    hold(w, Property::RightShoulder, 8, 0.3, 0.7);
+    w.absolute(0, Property::LookY, propertyValue(w.current(), Property::LookY));
+    w.absolute(0.3, Property::LookY, 1.0);
+    w.absolute(0.7, Property::LookY, 1.0);
+    w.absolute(1, Property::LookY, propertyValue(w.current(), Property::LookY));
+}
+
+void writeHug(Writer& w)
+{
+    hold(w, Property::LeftShoulder, 62, 0.25, 0.85);
+    hold(w, Property::RightShoulder, 62, 0.25, 0.85);
+    hold(w, Property::LeftElbow, 105, 0.25, 0.85);
+    hold(w, Property::RightElbow, 105, 0.25, 0.85);
+    hold(w, Property::HeadTilt, 6, 0.25, 0.85);
+    w.expression(0, QStringLiteral("happy"));
+}
+
+void writeCheer(Writer& w, double fps, const character::Character* c)
+{
+    hold(w, Property::LeftShoulder, 165, 0.15, 0.85);
+    hold(w, Property::RightShoulder, 165, 0.15, 0.85);
+    hold(w, Property::LeftElbow, -10, 0.15, 0.85);
+    hold(w, Property::RightElbow, -10, 0.15, 0.85);
+    const int hops = std::max(1, int(std::lround(w.frames() / std::max(1.0, fps) / 0.6)));
+    const double rise = -heightOf(w.current()) * 0.12;
+    w.at(0, Property::PositionY, 0);
+    for (int i = 0; i < hops; ++i) {
+        const double t0 = 0.15 + 0.7 * i / hops, step = 0.7 / hops;
+        w.at(t0, Property::PositionY, 0, Interpolation::EaseOut);
+        w.at(t0 + step * 0.5, Property::PositionY, rise, Interpolation::EaseIn);
+        w.at(t0 + step, Property::PositionY, 0);
+    }
+    w.at(1, Property::PositionY, 0);
+    (void)c;
+    w.expression(0, QStringLiteral("laughing"));
+}
+
+void writeThink(Writer& w)
+{
+    hold(w, Property::RightShoulder, 30, 0.2, 0.85);
+    hold(w, Property::RightElbow, 145, 0.2, 0.85);
+    hold(w, Property::HeadTilt, 7, 0.2, 0.85);
+    const double lx = propertyValue(w.current(), Property::LookX);
+    const double ly = propertyValue(w.current(), Property::LookY);
+    for (const auto& [t, x, y] : {std::tuple{0.0, lx, ly}, {0.2, 0.5, -0.8}, {0.85, 0.5, -0.8}, {1.0, lx, ly}}) {
+        w.absolute(t, Property::LookX, x);
+        w.absolute(t, Property::LookY, y);
+    }
+}
+
+void writeShrug(Writer& w)
+{
+    for (Property p : {Property::LeftShoulder, Property::RightShoulder})
+        hold(w, p, 28, 0.25, 0.7);
+    for (Property p : {Property::LeftElbow, Property::RightElbow})
+        hold(w, p, -85, 0.25, 0.7);
+    hold(w, Property::BodyY, -5, 0.25, 0.7);
+    hold(w, Property::HeadTilt, 9, 0.25, 0.7);
+    w.expression(0, QStringLiteral("confused"));
+}
+
+void writeKick(Writer& w)
+{
+    w.at(0, Property::RightHip, 0);
+    w.at(0.25, Property::RightHip, -12);
+    w.at(0.25, Property::RightKnee, -35);
+    w.at(0.45, Property::RightHip, 60, Interpolation::EaseOut);
+    w.at(0.45, Property::RightKnee, 0);
+    w.at(0.7, Property::RightHip, 55);
+    w.at(1, Property::RightHip, 0);
+    w.at(0, Property::RightKnee, 0);
+    w.at(1, Property::RightKnee, 0);
+    hold(w, Property::LeftShoulder, 30, 0.3, 0.75);
+    hold(w, Property::RightShoulder, 20, 0.3, 0.75);
+    hold(w, Property::BodyX, w.current().flipped ? 6 : -6, 0.3, 0.75);
+}
+
+void writeClimb(Writer& w, double fps)
+{
+    const int n = cyclesFor(w, fps, 0.8);
+    for (int c = 0; c < n; ++c) {
+        const double t0 = double(c) / n, h = 0.5 / n;
+        for (int half = 0; half < 2; ++half) {
+            const double t = t0 + half * h;
+            const bool left = half == 0;
+            w.at(t, Property::LeftShoulder, left ? 165 : 120);
+            w.at(t, Property::RightShoulder, left ? 120 : 165);
+            w.at(t, Property::LeftElbow, left ? -15 : 45);
+            w.at(t, Property::RightElbow, left ? 45 : -15);
+            w.at(t, Property::LeftHip, left ? 0 : 40);
+            w.at(t, Property::RightHip, left ? 40 : 0);
+            w.at(t, Property::LeftKnee, left ? 0 : -55);
+            w.at(t, Property::RightKnee, left ? -55 : 0);
+        }
+    }
+    for (Property p : {Property::LeftShoulder, Property::RightShoulder, Property::LeftElbow, Property::RightElbow,
+                       Property::LeftHip, Property::RightHip, Property::LeftKnee, Property::RightKnee})
+        w.at(1, p, 0);
+    // Up a third of the body height per second, and stays up there.
+    const double seconds = w.frames() / std::max(1.0, fps);
+    w.at(0, Property::PositionY, 0, Interpolation::Linear);
+    w.at(0.95, Property::PositionY, -heightOf(w.current()) * std::min(1.2, 0.33 * seconds), Interpolation::Linear);
+    w.at(1, Property::PositionY, -heightOf(w.current()) * std::min(1.2, 0.33 * seconds));
+}
+
+void writeSneak(Writer& w, double fps)
+{
+    const int n = cyclesFor(w, fps, 1.4);
+    for (int c = 0; c < n; ++c) {
+        const double t0 = double(c) / n, q = 0.25 / n;
+        for (int phase = 0; phase < 4; ++phase) {
+            const double t = t0 + phase * q;
+            const double l = phase == 1 ? 1 : 0, r = phase == 3 ? 1 : 0;
+            w.at(t, Property::LeftHip, l * 12);
+            w.at(t, Property::LeftKnee, -12 - l * 22);
+            w.at(t, Property::RightHip, r * 12);
+            w.at(t, Property::RightKnee, -12 - r * 22);
+            w.at(t, Property::BodyY, 9 + ((phase % 2) ? -2 : 0));
+        }
+    }
+    for (Property p : {Property::LeftHip, Property::LeftKnee, Property::RightHip, Property::RightKnee, Property::BodyY})
+        w.at(1, p, 0);
+    for (Property p : {Property::LeftShoulder, Property::RightShoulder})
+        hold(w, p, 30, 0.1, 0.9);
+    for (Property p : {Property::LeftElbow, Property::RightElbow})
+        hold(w, p, 70, 0.1, 0.9);
+    const double seconds = w.frames() / std::max(1.0, fps);
+    const double direction = w.current().flipped ? -1 : 1;
+    w.at(0, Property::PositionX, 0, Interpolation::Linear);
+    w.at(1, Property::PositionX, direction * heightOf(w.current()) * 0.4 * seconds, Interpolation::Linear);
+}
+
+void writeShiver(Writer& w, double fps)
+{
+    hold(w, Property::LeftShoulder, 18, 0.1, 0.9);
+    hold(w, Property::RightShoulder, 18, 0.1, 0.9);
+    hold(w, Property::LeftElbow, 110, 0.1, 0.9);
+    hold(w, Property::RightElbow, 110, 0.1, 0.9);
+    const int step = std::max(1, int(std::lround(fps / 12.0)));
+    const int frames = w.frames();
+    w.at(0, Property::BodyX, 0, Interpolation::Linear);
+    int i = 0;
+    for (int f = step; f < frames; f += step, ++i)
+        w.at(double(f) / frames, Property::BodyX, i % 2 ? -2.5 : 2.5, Interpolation::Linear);
+    w.at(1, Property::BodyX, 0, Interpolation::Linear);
+    w.expression(0, QStringLiteral("scared"));
+}
+
+void writeLie(Writer& w)
+{
+    const double direction = w.current().flipped ? -1 : 1;
+    w.at(0, Property::Rotation, 0);
+    w.at(0.7, Property::Rotation, direction * -90);
+    w.at(1, Property::Rotation, direction * -90);
+    for (Property p : {Property::LeftShoulder, Property::RightShoulder}) {
+        w.at(0, p, 0);
+        w.at(0.7, p, 15);
+        w.at(1, p, 15);
+    }
+}
+
+void writeEat(Writer& w, double fps)
+{
+    hold(w, Property::RightShoulder, 25, 0.1, 0.9);
+    const int bites = std::max(1, int(std::lround(w.frames() / std::max(1.0, fps) / 0.9)));
+    w.at(0, Property::RightElbow, 0);
+    w.absolute(0, Property::MouthOpen, 0.0, Interpolation::Step);
+    for (int i = 0; i < bites; ++i) {
+        const double t0 = 0.1 + 0.8 * i / bites, step = 0.8 / bites;
+        w.at(t0, Property::RightElbow, 85);
+        w.at(t0 + step * 0.4, Property::RightElbow, 140);
+        w.absolute(t0 + step * 0.35, Property::MouthOpen, 1.0, Interpolation::Step);
+        w.absolute(t0 + step * 0.55, Property::MouthOpen, 0.0, Interpolation::Step);
+        w.at(t0 + step, Property::RightElbow, 85);
+    }
+    w.at(1, Property::RightElbow, 0);
+    w.absolute(1, Property::MouthOpen, 0.0, Interpolation::Step);
+}
+
+void writeThrow(Writer& w)
+{
+    const double lean = w.current().flipped ? 6 : -6;
+    w.at(0, Property::RightShoulder, 0);
+    w.at(0.4, Property::RightShoulder, 160);
+    w.at(0.55, Property::RightShoulder, 60, Interpolation::EaseIn);
+    w.at(0.75, Property::RightShoulder, 50);
+    w.at(1, Property::RightShoulder, 0);
+    w.at(0, Property::RightElbow, 0);
+    w.at(0.4, Property::RightElbow, -60);
+    w.at(0.55, Property::RightElbow, 0);
+    w.at(1, Property::RightElbow, 0);
+    w.at(0, Property::BodyX, 0);
+    w.at(0.4, Property::BodyX, lean);
+    w.at(0.55, Property::BodyX, -lean);
+    w.at(1, Property::BodyX, 0);
+}
+
 } // namespace
 
 QList<AnimationPreset> animationPresets()
@@ -400,6 +672,22 @@ QList<AnimationPreset> animationPresets()
         {QStringLiteral("turn"), QStringLiteral("Turn around"), QStringLiteral("Faces the other way."), 0.4},
         {QStringLiteral("look"), QStringLiteral("Look around"),
          QStringLiteral("Glances to one side, then the other, then back."), 2.0},
+        {QStringLiteral("clap"), QStringLiteral("Clap"), QStringLiteral("Claps the hands, smiling."), 2.0},
+        {QStringLiteral("point"), QStringLiteral("Point"), QStringLiteral("Points ahead with the right arm."), 1.5},
+        {QStringLiteral("nod"), QStringLiteral("Nod"), QStringLiteral("Nods twice: yes."), 1.0},
+        {QStringLiteral("shake"), QStringLiteral("Shake head"), QStringLiteral("Shakes the head: no."), 1.0},
+        {QStringLiteral("bow"), QStringLiteral("Bow"), QStringLiteral("Bows forward and comes back up."), 1.5},
+        {QStringLiteral("hug"), QStringLiteral("Hug"), QStringLiteral("Arms around someone, happy."), 2.0},
+        {QStringLiteral("cheer"), QStringLiteral("Cheer"), QStringLiteral("Arms up, little hops of joy."), 2.0},
+        {QStringLiteral("think"), QStringLiteral("Think"), QStringLiteral("Hand to the chin, looking up."), 2.0},
+        {QStringLiteral("shrug"), QStringLiteral("Shrug"), QStringLiteral("Shoulders up, palms out: who knows?"), 1.2},
+        {QStringLiteral("kick"), QStringLiteral("Kick"), QStringLiteral("Kicks with the right leg."), 1.0},
+        {QStringLiteral("climb"), QStringLiteral("Climb"), QStringLiteral("Climbs up, hand over hand, and stays up."), 3.0},
+        {QStringLiteral("sneak"), QStringLiteral("Sneak"), QStringLiteral("Tiptoes forward, crouched and quiet."), 3.0},
+        {QStringLiteral("shiver"), QStringLiteral("Shiver"), QStringLiteral("Trembles with fear or cold."), 2.0},
+        {QStringLiteral("lie"), QStringLiteral("Lie down"), QStringLiteral("Lies down and stays down."), 1.5},
+        {QStringLiteral("eat"), QStringLiteral("Eat / drink"), QStringLiteral("Hand to the mouth a few times."), 2.5},
+        {QStringLiteral("throw"), QStringLiteral("Throw"), QStringLiteral("Winds up and throws with the right arm."), 1.0},
     };
 }
 
@@ -433,6 +721,22 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
     else if (presetId == QLatin1String("blink")) writeBlink(w, fps);
     else if (presetId == QLatin1String("look")) writeLook(w, fps);
     else if (presetId == QLatin1String("turn")) writeTurn(w);
+    else if (presetId == QLatin1String("clap")) writeClap(w, fps);
+    else if (presetId == QLatin1String("point")) writePoint(w);
+    else if (presetId == QLatin1String("nod")) writeNod(w);
+    else if (presetId == QLatin1String("shake")) writeShake(w, fps);
+    else if (presetId == QLatin1String("bow")) writeBow(w);
+    else if (presetId == QLatin1String("hug")) writeHug(w);
+    else if (presetId == QLatin1String("cheer")) writeCheer(w, fps, character);
+    else if (presetId == QLatin1String("think")) writeThink(w);
+    else if (presetId == QLatin1String("shrug")) writeShrug(w);
+    else if (presetId == QLatin1String("kick")) writeKick(w);
+    else if (presetId == QLatin1String("climb")) writeClimb(w, fps);
+    else if (presetId == QLatin1String("sneak")) writeSneak(w, fps);
+    else if (presetId == QLatin1String("shiver")) writeShiver(w, fps);
+    else if (presetId == QLatin1String("lie")) writeLie(w);
+    else if (presetId == QLatin1String("eat")) writeEat(w, fps);
+    else if (presetId == QLatin1String("throw")) writeThrow(w);
     else return Status::failure(QStringLiteral("Unknown motion preset \"%1\".").arg(presetId));
 
     Scene out = scene;
