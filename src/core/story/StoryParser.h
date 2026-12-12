@@ -40,6 +40,9 @@ double speakingSeconds(const QString& line);
 QString settingForText(const QString& text);
 /// Lighting preset for time words ("sunset" → "evening"), or "".
 QString lightForText(const QString& text);
+/// A light change the sentence describes (TD-035): "The sun sets." →
+/// "light-sunset", "Mia turns off the light." → "light-off"; "" if none.
+QString lightChangeForText(const QString& text);
 
 /// Default length of a motion preset in seconds (2 s if unknown).
 double motionSeconds(const QString& presetId);

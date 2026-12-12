@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.7. This version covers projects, the Character Studio, the
+_Version 0.8.8. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -168,6 +168,8 @@ Select nothing (click an empty part of the canvas) to see the scene's
   left, positive = to the right — put it on the side away from the sun or
   lamp), **Shadow length** (long for morning and evening) and **Shadow
   darkness**.
+- If the light changes during the scene (see *Light changes* in the
+  Animation Studio), a note says so and these are the values at the start.
 
 For each object: **Casts a shadow** (on for characters; turn it on for
 things standing on the ground, like a bench or a ball) and **Glow** (makes
@@ -239,6 +241,13 @@ pan or a zoom-in.
 right*, *Zoom in*, *Zoom out* and *Slow drift*. They need no selection and
 start from where the camera is at the playhead.
 
+**Light changes** (after the camera moves): *Sunrise*, *Full daylight*,
+*Sunset*, *Night falls*, *Lights off*, *Lights on* and *Back to plain*. They
+need no selection: the scene's light fades from how it is at the playhead
+to the new light over the length you choose (*Lights off* / *on* switch at
+once). The keys appear on the **Light** row of the timeline, where you can
+move or delete them like any key.
+
 **Parallax (depth):** when the camera moves, things far away should move
 less than things close by. In the **Scene Studio**, give an object a
 **Depth**: 1 = normal, 0 = stays put in the picture (sky), 0.2–0.8 = far
@@ -304,7 +313,7 @@ characters that you then change in the other studios.
    takes.
 3. **Check and change** the storyboard. Select a scene to change its title
    or background; select a moment to change who it is, the text, the
-   motion, the face, the length, or to make it start together with the
+   motion, the face, a **Light** change, the length, or to make it start together with the
    moment before. **Remove** takes out what you do not want. Moments with a
    ⚠ could not be turned into animation; the note says why.
    A scene also has a **Light** (time of day; *Automatic* uses the
@@ -342,6 +351,8 @@ characters that you then change in the other studios.
 | `The park at sunset`, `In the morning…`, `INT. KITCHEN - NIGHT` | The scene's light: morning, day, evening or night |
 | `Leo walks to the bench.` / `Mia runs to Leo.` | Walks to it (turning round first if it is behind) and stops there; then faces the others again |
 | `Leo turns around.` / `Leo turns to Mia.` | Leo turns round / faces Mia |
+| `The sun sets.`, `Night falls.`, `It gets dark.`, `The sun rises.`, `The sun comes out.` | The light changes during the scene (the sun sinks at sunset and is gone at night) |
+| `Mia turns off the light.` / `Leo turns on the lamp.`, `The lights go out.` | The light switches off / on |
 | `Mia: Hello!` or `Mia (happy): Hello!` on its own line | Mia says the line (talking, with that face) |
 | `MIA` on one line, the words on the next (screenplay style) | Mia says the line |
 | `"Hello," said Mia.` | Mia says the line |

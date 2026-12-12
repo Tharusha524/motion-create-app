@@ -2,6 +2,7 @@
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/project/ProjectManager.h"
+#include "core/scene/Lighting.h"
 #include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneLibrary.h"
 #include "core/settings/AppSettings.h"
@@ -441,6 +442,52 @@ TEST(AnimationStudio, CameraMovesAndParallax)
     emit f.studio->canvas()->objectEdited(same, QStringLiteral("Rotate"), 0);
     EXPECT_EQ(f.track(f.shapeObjectId, Property::PositionX), nullptr);
     EXPECT_DOUBLE_EQ(f.scene().object(f.shapeObjectId)->position.x(), real.x());
+}
+
+TEST(AnimationStudio, LightChangesDuringTheScene)
+{
+    AnimFixture f;
+    f.studio->selectObject(QString()); // a light change needs no selection
+    auto* list = f.child<QListWidget>(QStringLiteral("PresetList"));
+    QListWidgetItem* sunset = nullptr;
+    int lightItems = 0;
+    for (int i = 0; i < list->count(); ++i) {
+        const QString id = list->item(i)->data(Qt::UserRole + 1).toString();
+        lightItems += id.startsWith(QStringLiteral("light-")) ? 1 : 0;
+        if (id == QStringLiteral("light-sunset"))
+            sunset = list->item(i);
+    }
+    EXPECT_EQ(lightItems, 7);
+    ASSERT_NE(sunset, nullptr);
+    list->setCurrentItem(sunset);
+    EXPECT_TRUE(f.child<QPushButton>(QStringLiteral("ApplyPresetButton"))->isEnabled());
+
+    f.studio->setCurrentFrame(12);
+    ASSERT_TRUE(f.studio->applyPreset(QStringLiteral("light-sunset"), 2.0));
+    ASSERT_NE(f.track(anim::kLightTarget, Property::LightAmount), nullptr);
+    EXPECT_GE(f.studio->timeline()->rowIndexOf(anim::kLightTarget, std::nullopt), 0) << "a Light row";
+    f.studio->setCurrentFrame(12 + 48);
+    EXPECT_EQ(matchingLightingPreset(f.studio->canvas()->scene()->lighting), QStringLiteral("evening"));
+    f.studio->setCurrentFrame(0);
+    EXPECT_NE(matchingLightingPreset(f.studio->canvas()->scene()->lighting), QStringLiteral("evening"));
+    f.studio->setCurrentFrame(36);
+    f.screenshot(QStringLiteral("light-change-animation-studio"));
+
+    // Deleting every light key keeps the last light, so nothing jumps.
+    QList<KeyRef> keys;
+    for (const anim::Track* t : f.scene().animation.tracksFor(anim::kLightTarget))
+        for (const anim::Keyframe& k : t->keys)
+            keys << KeyRef{anim::kLightTarget, t->property, k.frame};
+    ASSERT_TRUE(f.studio->deleteKeys(keys));
+    EXPECT_TRUE(f.scene().animation.tracksFor(anim::kLightTarget).isEmpty());
+    EXPECT_EQ(matchingLightingPreset(f.scene().lighting), QStringLiteral("evening"));
+
+    // One undo step each.
+    f.undo().undo();
+    EXPECT_FALSE(f.scene().animation.tracksFor(anim::kLightTarget).isEmpty());
+    f.undo().undo();
+    EXPECT_TRUE(f.scene().animation.tracksFor(anim::kLightTarget).isEmpty());
+    EXPECT_NE(matchingLightingPreset(f.scene().lighting), QStringLiteral("evening"));
 }
 
 TEST(AnimationStudio, PresetWritesKeysForCharacters)

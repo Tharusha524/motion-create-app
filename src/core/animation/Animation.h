@@ -62,15 +62,27 @@ enum class Property {
     CameraX,
     CameraY,
     CameraZoom,
+    // The scene's light (target kLightTarget, TD-035). The light colour is
+    // keyed as three channels so it can fade from one colour to another.
+    LightRed,        ///< 0 … 255
+    LightGreen,      ///< 0 … 255
+    LightBlue,       ///< 0 … 255
+    LightAmount,     ///< 0 … 1: how strongly the light colours the picture
+    LightBrightness, ///< kMinBrightness … kMaxBrightness
+    ShadowAngle,     ///< degrees
+    ShadowLength,    ///< compared with the object's height
+    ShadowOpacity,   ///< 0 … 1; 0 = no shadows
 };
 
 inline const QString kCameraTarget = QStringLiteral("camera");
+inline const QString kLightTarget = QStringLiteral("light");
 
 QString toString(Property property);
 QString displayName(Property property);
 std::optional<Property> propertyFromString(const QString& id);
 QList<Property> allProperties();
 bool isCameraProperty(Property property);
+bool isLightProperty(Property property); ///< LightRed … ShadowOpacity (target kLightTarget)
 bool isPoseProperty(Property property); ///< Joints, body offset, mouth, eyes
 bool isTextProperty(Property property); ///< Expression, MouthShape, ModelClip
 bool isModelProperty(Property property); ///< ModelYaw, ModelPitch, ModelClip (3D models only)

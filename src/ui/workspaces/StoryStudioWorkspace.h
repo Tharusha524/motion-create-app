@@ -139,6 +139,7 @@ private:
     QLineEdit* m_beatText = nullptr;
     QComboBox* m_beatMotion = nullptr;
     QComboBox* m_beatFace = nullptr;
+    QComboBox* m_beatLight = nullptr;
     QDoubleSpinBox* m_beatSeconds = nullptr;
     QCheckBox* m_beatTogether = nullptr;
     QLabel* m_beatNote = nullptr;

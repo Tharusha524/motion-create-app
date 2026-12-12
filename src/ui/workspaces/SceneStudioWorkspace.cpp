@@ -486,13 +486,23 @@ QWidget* SceneStudioWorkspace::buildSceneProperties(QWidget* parent)
     auto* lightTitle = new QLabel(tr("Lighting"), page);
     lightTitle->setObjectName(QStringLiteral("SectionTitle"));
     form->addRow(lightTitle);
+    m_lightAnimated = new QLabel(tr("The light changes during this scene (see the Light row in the Animation "
+                                    "Studio). These are its values at the start."),
+                                 page);
+    m_lightAnimated->setObjectName(QStringLiteral("LightIsAnimated"));
+    m_lightAnimated->setWordWrap(true);
+    m_lightAnimated->hide();
+    form->addRow(m_lightAnimated);
+    // Edits the light as it is at the start (frame 0, what this studio
+    // shows): keyed values get a key there, the rest change the scene's light.
     auto editLight = [this](const std::function<void(Lighting&)>& change, const QString& text, int mergeKey = -1) {
         if (m_updating || !current())
             return;
-        Scene after = *current();
-        change(after.lighting);
-        if (after.lighting != current()->lighting)
-            applyScene(after, text, mergeKey);
+        Lighting light = shownScene()->lighting;
+        change(light);
+        if (light == shownScene()->lighting)
+            return;
+        applyScene(applyLightingEdit(*current(), light, 0, false), text, mergeKey);
     };
     m_lightPreset = new QComboBox(page);
     m_lightPreset->setObjectName(QStringLiteral("LightingPreset"));
@@ -1197,7 +1207,8 @@ void SceneStudioWorkspace::refreshProperties()
         if (!m_sceneName->hasFocus())
             m_sceneName->setText(s->name);
         setSwatch(m_sceneBackground, s->background);
-        const Lighting& light = s->lighting;
+        const Lighting& light = shownScene()->lighting;
+        m_lightAnimated->setVisible(!s->animation.tracksFor(anim::kLightTarget).isEmpty());
         const QString preset = matchingLightingPreset(light);
         m_lightPreset->setCurrentIndex(std::max(0, m_lightPreset->findData(preset)));
         setSwatch(m_lightTint, light.tint.isValid() ? light.tint : QColor(Qt::white));

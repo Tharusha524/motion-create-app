@@ -32,6 +32,18 @@ bool isCameraMove(const QString& id);
 Result<Scene> applyCameraMove(const Scene& scene, const QString& moveId, int startFrame, int frames,
                               const QSizeF& videoSize);
 
+/// Ready-made light changes (TD-035): ids start with "light-". Sunrise,
+/// full daylight, sunset, night falls, lights off, lights on, back to plain.
+QList<AnimationPreset> lightChanges();
+bool isLightChange(const QString& id);
+/// The light a light change ends with.
+Lighting lightChangeTarget(const QString& changeId);
+/// Writes light keys from startFrame for `frames` frames: from the light at
+/// startFrame to the change's light (smoothly; `frames` = 1 switches at
+/// once). The shadow direction is kept. Light keys in that range are
+/// replaced; before startFrame the light does not change.
+Result<Scene> applyLightChange(const Scene& scene, const QString& changeId, int startFrame, int frames);
+
 /// Natural blinks for a character from `from` to `to` (TD-028): one every
 /// 2.5–5 s (varied by seed), each closing the eyes for about 0.15 s.
 /// Blink keys already in that time are replaced.

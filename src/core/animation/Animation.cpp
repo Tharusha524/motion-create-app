@@ -58,6 +58,14 @@ constexpr PropertyInfo kProperties[] = {
     {Property::CameraX, "cameraX", "Camera X"},
     {Property::CameraY, "cameraY", "Camera Y"},
     {Property::CameraZoom, "cameraZoom", "Camera zoom"},
+    {Property::LightRed, "lightRed", "Light colour: red"},
+    {Property::LightGreen, "lightGreen", "Light colour: green"},
+    {Property::LightBlue, "lightBlue", "Light colour: blue"},
+    {Property::LightAmount, "lightAmount", "Light colour strength"},
+    {Property::LightBrightness, "lightBrightness", "Brightness"},
+    {Property::ShadowAngle, "shadowAngle", "Shadow direction"},
+    {Property::ShadowLength, "shadowLength", "Shadow length"},
+    {Property::ShadowOpacity, "shadowOpacity", "Shadow darkness"},
 };
 
 double finiteOr(const QJsonValue& v, double fallback)
@@ -157,6 +165,8 @@ bool isCameraProperty(Property p)
 {
     return p == Property::CameraX || p == Property::CameraY || p == Property::CameraZoom;
 }
+
+bool isLightProperty(Property p) { return p >= Property::LightRed && p <= Property::ShadowOpacity; }
 
 bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Property::LookY; }
 
@@ -418,7 +428,8 @@ Status validateAnimation(const Animation& a)
     for (const Track& t : a.tracks) {
         if (t.targetId.isEmpty())
             return Status::failure(QStringLiteral("An animation track has no target."));
-        if (isCameraProperty(t.property) != (t.targetId == kCameraTarget))
+        if (isCameraProperty(t.property) != (t.targetId == kCameraTarget) ||
+            isLightProperty(t.property) != (t.targetId == kLightTarget))
             return Status::failure(QStringLiteral("An animation track has the wrong target for \"%1\".")
                                        .arg(displayName(t.property)));
         const QString key = t.targetId + QLatin1Char('|') + toString(t.property);

@@ -177,6 +177,7 @@ private:
     QLineEdit* m_sceneName = nullptr;
     QPushButton* m_sceneBackground = nullptr;
     QComboBox* m_lightPreset = nullptr;
+    QLabel* m_lightAnimated = nullptr;
     QPushButton* m_lightTint = nullptr;
     QDoubleSpinBox* m_lightAmount = nullptr;
     QDoubleSpinBox* m_lightBrightness = nullptr;

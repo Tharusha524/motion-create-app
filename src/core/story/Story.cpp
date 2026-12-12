@@ -1,5 +1,6 @@
 #include "core/story/Story.h"
 
+#include "core/scene/AnimationPresets.h"
 #include "core/scene/Lighting.h"
 
 #include "core/scene/SceneTemplates.h"
@@ -28,6 +29,7 @@ const QString kind = QStringLiteral("kind");
 const QString character = QStringLiteral("character");
 const QString motion = QStringLiteral("motion");
 const QString expression = QStringLiteral("expression");
+const QString lightChange = QStringLiteral("lightChange");
 const QString seconds = QStringLiteral("seconds");
 const QString withPrevious = QStringLiteral("withPrevious");
 const QString note = QStringLiteral("note");
@@ -122,6 +124,8 @@ QJsonObject StoryDocument::toJson() const
                 o[key::motion] = b.motion;
             if (!b.expression.isEmpty())
                 o[key::expression] = b.expression;
+            if (!b.light.isEmpty())
+                o[key::lightChange] = b.light;
             if (b.withPrevious)
                 o[key::withPrevious] = true;
             if (!b.note.isEmpty())
@@ -183,6 +187,7 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
             b.text = bo.value(key::text).toString();
             b.motion = bo.value(key::motion).toString();
             b.expression = bo.value(key::expression).toString();
+            b.light = bo.value(key::lightChange).toString();
             b.seconds = bo.value(key::seconds).toDouble(2.0);
             b.withPrevious = bo.value(key::withPrevious).toBool();
             b.note = bo.value(key::note).toString();
@@ -220,6 +225,14 @@ QStringList storyLights()
             ids << p.id;
     }
     return ids;
+}
+
+QStringList storyLightChanges()
+{
+    QStringList out;
+    for (const scene::AnimationPreset& p : scene::lightChanges())
+        out << p.id;
+    return out;
 }
 
 Status validateStory(const StoryDocument& story)
@@ -270,6 +283,8 @@ Status validateStory(const StoryDocument& story)
                         .arg(kMaxBeatSeconds));
             if (beat.text.size() > kMaxBeatTextLength)
                 return Status::failure(QStringLiteral("A moment in \"%1\" has too much text.").arg(s.title));
+            if (!beat.light.isEmpty() && !storyLightChanges().contains(beat.light))
+                return Status::failure(QStringLiteral("A moment in \"%1\" has an unknown light change.").arg(s.title));
             if (beat.kind != BeatKind::Narration && beat.character.trimmed().isEmpty())
                 return Status::failure(QStringLiteral("A moment in \"%1\" has no character.").arg(s.title));
         }

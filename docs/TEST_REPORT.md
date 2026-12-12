@@ -1,5 +1,24 @@
 # Test Report
 
+## Run: 2026-12-12 — light changes during a scene, version 0.8.8
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (voice and recognition models) | **279 / 279 passed** |
+| Release UI | `cf_ui_tests` | **80 / 80 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.8, close via window | Responding, exit code 0, private memory 71.0 MB |
+
+New tests (6):
+
+| Test | Covers |
+|---|---|
+| LightChange.LightValuesAreAnimatable | Eight light values on the light target only; white when there is no light colour; darkness 0 = no shadows; clamping; objects cannot take light values |
+| LightChange.SunsetNightAndLightsOff | Sunset fades day → evening and keeps the sun's side; night after sunset; pictures get darker; lights off / on switch in one frame; back to plain is neutral; bad input |
+| LightChange.SavedWithTheScene | Light keys round trip; scene stays format 4; unknown future values are skipped |
+| LightChange.EditingTheLightAtAFrame | Edits without keys change the scene light (presets still match, "no colour" stays); with keys they key the frame; auto-key; deleting the last key keeps its value |
+| LightChange.StorySentencesChangeTheLight | 16 sentences recognised (or not: "turns around", "sets the table"); light moments in the storyboard; "Night falls" does not pick the night background; saved and validated; built scene goes day → night, the sun sinks and fades, the room goes dark; picture `light-change-sunset-night` |
+| AnimationStudio.LightChangesDuringTheScene | Seven light changes in the Motions list, no selection needed; Light row; canvas shows evening after the sunset; deleting all light keys keeps the light; undo |
+
 ## Run: 2026-12-12 — Phase 9 full test pass, version 0.8.7
 
 Machine: Intel i5-1135G7, plugged in, Balanced power plan. Today it ran

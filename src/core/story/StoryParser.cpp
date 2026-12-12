@@ -898,9 +898,13 @@ private:
     {
         if (m_ignoring)
             return;
-        current().body += paragraph + QLatin1Char(' ');
-        for (const QString& sentence : splitSentences(paragraph))
+        for (const QString& sentence : splitSentences(paragraph)) {
+            // "Night falls." changes the light during the scene: it does not
+            // choose the scene's background or starting light.
+            if (lightChangeForText(sentence).isEmpty())
+                current().body += sentence + QLatin1Char(' ');
             this->sentence(sentence);
+        }
     }
 
     void sentence(const QString& text)
@@ -940,6 +944,26 @@ private:
         }
         for (const NameHit& h : names)
             mention(h.name);
+
+        // The light changes (TD-035): told by the narrator, or done by a
+        // character ("Mia turns off the light.") without a motion.
+        if (const QString change = lightChangeForText(q.outside); !change.isEmpty() && q.speech.isEmpty()) {
+            const bool quick = change == QLatin1String("light-off") || change == QLatin1String("light-on");
+            StoryBeat b;
+            b.text = text;
+            b.light = change;
+            if (subjects.isEmpty()) {
+                b.kind = BeatKind::Narration;
+                b.seconds = std::max(speakingSeconds(text), quick ? 1.5 : 3.0);
+            } else {
+                b.character = subjects.first();
+                b.expression = v.feeling;
+                b.seconds = 1.0;
+                s.lastSubjects = {subjects.first()};
+            }
+            addBeat(b);
+            return;
+        }
 
         if (!q.speech.isEmpty()) {
             QString speaker = subjects.isEmpty() ? QString() : subjects.first();
@@ -1108,6 +1132,50 @@ QString lightForText(const QString& text)
             return QStringLiteral("evening");
         if (night.contains(w.lower))
             return QStringLiteral("night");
+    }
+    return {};
+}
+
+QString lightChangeForText(const QString& text)
+{
+    using RE = QRegularExpression;
+    static const auto i = RE::CaseInsensitiveOption;
+    static const QString light = QStringLiteral("(?:the\\s+|her\\s+|his\\s+|their\\s+|a\\s+)?(?:lights?|lamps?|torch)");
+    static const QList<std::pair<RE, QString>> rules = {
+        // Switches first: "turns off the light", "turns the lights off".
+        {RE(QStringLiteral("\\b(?:turn|turns|turned|turning|switch|switches|switched|switching)\\s+off\\s+") + light +
+                QStringLiteral("\\b|\\b(?:turn|turns|turned|switch|switches|switched)\\s+") + light +
+                QStringLiteral("\\s+off\\b|\\blights?\\s+(?:go|goes|went|are|is)\\s+(?:out|off)\\b|"
+                               "\\bblows?\\s+out\\s+the\\s+candles?\\b|\\bblew\\s+out\\s+the\\s+candles?\\b|"
+                               "\\bpower\\s+(?:goes|went)\\s+out\\b"),
+            i),
+         QStringLiteral("light-off")},
+        {RE(QStringLiteral("\\b(?:turn|turns|turned|turning|switch|switches|switched|switching)\\s+on\\s+") + light +
+                QStringLiteral("\\b|\\b(?:turn|turns|turned|switch|switches|switched)\\s+") + light +
+                QStringLiteral("\\s+on\\b|\\blights?\\s+(?:come|comes|came)\\s+(?:on|back)\\b|"
+                               "\\blights?\\s+(?:the\\s+)?(?:lamp|candle)s?\\b|\\blit\\s+(?:the\\s+)?(?:lamp|candle)s?\\b"),
+            i),
+         QStringLiteral("light-on")},
+        {RE(QStringLiteral("\\bsun\\s+(?:sets|set|is\\s+setting|goes\\s+down|went\\s+down|sinks|sank)\\b|"
+                           "\\b(?:evening|dusk|twilight)\\s+(?:comes|came|falls|fell|arrives|arrived)\\b"),
+            i),
+         QStringLiteral("light-sunset")},
+        {RE(QStringLiteral("\\bnight\\s+(?:falls|fell|comes|came|arrives|arrived)\\b|"
+                           "\\b(?:it|the\\s+sky)\\s+(?:gets|got|grows|grew|is\\s+getting|turns|turned)\\s+dark\\b|"
+                           "\\bdarkness\\s+(?:falls|fell|comes|came)\\b"),
+            i),
+         QStringLiteral("light-night")},
+        {RE(QStringLiteral("\\bsun\\s+(?:rises|rose|is\\s+rising|comes\\s+up|came\\s+up)\\b|"
+                           "\\b(?:dawn|day)\\s+(?:breaks|broke)\\b|\\bmorning\\s+(?:comes|came|arrives|arrived)\\b|"
+                           "\\bit\\s+(?:gets|got|grows|grew)\\s+light\\b"),
+            i),
+         QStringLiteral("light-sunrise")},
+        {RE(QStringLiteral("\\bsun\\s+(?:comes|came)\\s+out\\b|\\bclouds\\s+(?:clear|cleared|part|parted)\\b"), i),
+         QStringLiteral("light-day")},
+    };
+    for (const auto& [re, change] : rules) {
+        if (re.match(text).hasMatch())
+            return change;
     }
     return {};
 }

@@ -15,6 +15,17 @@ QString propertyText(const SceneObject& object, anim::Property property);
 void setPropertyText(SceneObject& object, anim::Property property, const QString& text);
 double cameraValue(const Camera& camera, anim::Property property);
 void setCameraValue(Camera& camera, anim::Property property, double value);
+/// The scene light's animatable values (TD-035). With no light colour the
+/// colour reads as white; setting a channel then starts from white.
+double lightingValue(const Lighting& lighting, anim::Property property);
+void setLightingValue(Lighting& lighting, anim::Property property, double value);
+/// LightRed … ShadowOpacity, in order.
+QList<anim::Property> lightingProperties();
+/// Camera or light: targets that are not scene objects.
+bool isSceneTarget(const QString& targetId);
+/// Sets the base (un-animated) value of any target from a key; used when
+/// the last key of a track is deleted, so nothing jumps.
+void setBaseValue(Scene& scene, const QString& targetId, anim::Property property, const anim::Keyframe& key);
 
 /// Properties that make sense for this object (pose only for characters).
 QList<anim::Property> animatableProperties(const SceneObject& object);
@@ -47,6 +58,10 @@ Scene sceneToDraw(const Scene& base, double frame);
 /// colour, lock, …) always change the base object.
 Scene applyObjectEdit(const Scene& base, const SceneObject& editedAtFrame, int frame, bool autoKey);
 Scene applyCameraEdit(const Scene& base, const Camera& editedAtFrame, int frame, bool autoKey);
+/// The light as changed while looking at `frame`. Values that have a track
+/// are keyed at `frame` (with autoKey a track is made); the rest change the
+/// base light. Shadows on/off is never animated (the darkness is).
+Scene applyLightingEdit(const Scene& base, const Lighting& editedAtFrame, int frame, bool autoKey);
 
 /// Removes an object and its tracks.
 Scene removeObjectAndTracks(const Scene& scene, const QString& objectId);

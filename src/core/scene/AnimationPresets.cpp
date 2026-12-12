@@ -580,6 +580,109 @@ QList<AnimationPreset> cameraMoves()
 
 bool isCameraMove(const QString& id) { return id.startsWith(QLatin1String("camera-")); }
 
+QList<AnimationPreset> lightChanges()
+{
+    return {
+        {QStringLiteral("light-sunrise"), QStringLiteral("Light: sunrise"),
+         QStringLiteral("The light turns soft and golden, as in the morning."), 4.0},
+        {QStringLiteral("light-day"), QStringLiteral("Light: full daylight"),
+         QStringLiteral("Warm sunshine with clear shadows."), 3.0},
+        {QStringLiteral("light-sunset"), QStringLiteral("Light: sunset"),
+         QStringLiteral("The light turns orange and the shadows grow long."), 4.0},
+        {QStringLiteral("light-night"), QStringLiteral("Light: night falls"),
+         QStringLiteral("It gets dark and blue; lamps glow."), 4.0},
+        {QStringLiteral("light-off"), QStringLiteral("Light: lights off"),
+         QStringLiteral("The room goes dark at once."), 0.2},
+        {QStringLiteral("light-on"), QStringLiteral("Light: lights on"),
+         QStringLiteral("Warm lamp light comes on at once."), 0.2},
+        {QStringLiteral("light-plain"), QStringLiteral("Light: back to plain"),
+         QStringLiteral("Plain colours, no light colour and no shadows."), 1.0},
+    };
+}
+
+bool isLightChange(const QString& id) { return id.startsWith(QLatin1String("light-")); }
+
+Lighting lightChangeTarget(const QString& id)
+{
+    if (id == QLatin1String("light-sunrise"))
+        return lightingPreset(QStringLiteral("morning"));
+    if (id == QLatin1String("light-day"))
+        return lightingPreset(QStringLiteral("day"));
+    if (id == QLatin1String("light-sunset"))
+        return lightingPreset(QStringLiteral("evening"));
+    if (id == QLatin1String("light-night"))
+        return lightingPreset(QStringLiteral("night"));
+    if (id == QLatin1String("light-on"))
+        return lightingPreset(QStringLiteral("indoor"));
+    if (id == QLatin1String("light-off")) {
+        Lighting l;
+        l.tint = QColor(55, 65, 125);
+        l.tintAmount = 0.5;
+        l.brightness = 0.45;
+        l.shadows = true;
+        l.shadowLength = 0.9;
+        l.shadowOpacity = 0.12;
+        return l;
+    }
+    return {}; // light-plain
+}
+
+Result<Scene> applyLightChange(const Scene& scene, const QString& changeId, int startFrame, int frames)
+{
+    bool known = false;
+    for (const AnimationPreset& p : lightChanges())
+        known = known || p.id == changeId;
+    if (!known)
+        return Status::failure(QStringLiteral("Unknown light change \"%1\".").arg(changeId));
+    if (frames < 1)
+        return Status::failure(QStringLiteral("The light change needs at least one frame."));
+    if (startFrame < 0 || startFrame + frames > anim::kMaxDurationFrames)
+        return Status::failure(QStringLiteral("The light change does not fit in the timeline."));
+    const Lighting from = sceneAtFrame(scene, startFrame).lighting;
+    Lighting to = lightChangeTarget(changeId);
+    to.shadowAngle = from.shadowAngle;
+    if (!to.tint.isValid()) {
+        // No light colour: fade the strength out and keep the colour.
+        to.tint = from.tint.isValid() ? from.tint : QColor(Qt::white);
+        to.tintAmount = 0.0;
+    }
+    if (!to.shadows)
+        to.shadowOpacity = 0.0;
+    // A quick change (lights off / on) jumps; a slow one eases.
+    const Interpolation curve = frames <= 2 ? Interpolation::Step : Interpolation::EaseInOut;
+
+    Scene out = scene;
+    const int endFrame = startFrame + frames;
+    for (Property p : lightingProperties()) {
+        const double a = lightingValue(from, p);
+        const double b = lightingValue(to, p);
+        const bool isNew = out.animation.track(anim::kLightTarget, p) == nullptr;
+        if (isNew && std::abs(a - b) < 1e-9)
+            continue; // this value does not change
+        anim::Track& track = out.animation.ensureTrack(anim::kLightTarget, p);
+        if (isNew && startFrame > 0) {
+            anim::Keyframe hold;
+            hold.frame = 0;
+            hold.value = a;
+            hold.interpolation = Interpolation::Step;
+            track.setKey(hold);
+        }
+        track.keys.removeIf([&](const anim::Keyframe& k) { return k.frame >= startFrame && k.frame <= endFrame; });
+        anim::Keyframe k;
+        k.frame = startFrame;
+        k.value = a;
+        k.interpolation = curve;
+        track.setKey(k);
+        k.frame = endFrame;
+        k.value = b;
+        track.setKey(k);
+    }
+    out.animation.durationFrames = std::max(out.animation.durationFrames, endFrame + 1);
+    if (auto st = validateScene(out); !st.ok())
+        return st;
+    return out;
+}
+
 Result<Scene> applyCameraMove(const Scene& scene, const QString& moveId, int startFrame, int frames,
                               const QSizeF& videoSize)
 {

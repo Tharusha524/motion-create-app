@@ -1,12 +1,14 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.7_
+_Last updated: 2026-12-12 — version 0.8.8_
 
 ## Current phase: Phase 9 — Finalization (started)
 
 | Item | Status | Notes |
 |---|---|---|
 | Full test pass | ✅ Done | Release (random order ×3), Debug and AddressSanitizer builds: core 274, UI 79 pass; no memory errors; Debug build fixed; steadier speed test; real AI writer passes (slow: 0.5 tokens/s today) |
+| Light changes during a scene (0.8.8) | ✅ Done | The scene light is animatable (colour, strength, brightness, shadows: a **Light** row on the timeline); 7 light changes in the Motions list; story sentences "The sun sets.", "Night falls.", "Mia turns off the light." change the light, and the sun sinks / fades (TD-035) |
+| Fixing the fixable limits | In progress | 1 light changes ✅ · 2 more story verbs + Sinhala stories · 3 rigging for picture characters · 4 mouth shapes from the voice · 5 FFmpeg in the installer |
 | Speed tuning | Next | AI writer speed first |
 
 ## Phase 8 — Advanced ✅

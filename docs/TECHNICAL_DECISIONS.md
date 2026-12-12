@@ -712,3 +712,38 @@ where each part lives in the app.
 **Consequences:** the tour takes about 15–25 s per scene at 1×, plus about
 10 s per new character. Keyboard
 shortcuts other than Esc are not blocked while it runs (KI-061).
+
+## TD-035 — The light can change during a scene (2026-12-12)
+
+**Decision:** the scene's light is animated like the camera: tracks on a
+new target `"light"` with eight values — the light colour as three channels
+(`lightRed`, `lightGreen`, `lightBlue`, 0–255, so a colour can fade into
+another), `lightAmount`, `lightBrightness`, `shadowAngle`, `shadowLength`
+and `shadowOpacity`. A darkness of 0 means no shadows, so shadows can fade
+in and out; on/off itself is not animated. With no light colour the colour
+reads as white.
+
+- `sceneAtFrame` applies the light tracks, so the canvas, playback and
+  export show the change without other changes.
+- **Light changes** (`lightChanges()`, ids `light-…`): sunrise, full
+  daylight, sunset, night falls, lights off, lights on, back to plain. Each
+  fades from the light at the playhead to a lighting preset (lights off is
+  its own dark blue light) and keeps the shadow direction; a change of one
+  or two frames switches at once.
+- **Editing:** the Scene Studio edits the light at frame 0
+  (`applyLightingEdit`): values with keys get a key there, the rest change
+  the scene's light. A note says when the light changes during the scene.
+- **Story:** a sentence like "The sun sets.", "Night falls.", "It gets
+  dark.", "The sun rises." or "Mia turns off the light." gives the moment a
+  light change (`StoryBeat::light`, saved as `lightChange`; editable in the
+  storyboard). Such sentences do not choose the scene's background or
+  starting light. When built, the sky changes over the moment, light
+  switches happen in its middle, and the background's sun sinks at sunset
+  and fades out at night.
+
+**Why:** the user asked to remove the limits that can be fixed; KI-056 (no
+sunset during a scene) was the smallest. Keying the light like the camera
+reuses the timeline, undo, copy/paste and export.
+
+**Consequences:** scenes stay format 4. Older versions ignore the light
+keys (unknown values are skipped by design) and show the starting light.

@@ -122,6 +122,8 @@ WriterRequest writerRequest(WriterMode mode, const QString& text, const QStringL
                    "- The cartoon can animate these verbs: walks, runs, jumps, sits, stands up, falls, waves, "
                    "dances, talks, cries, laughs, waits. Use them for actions when they fit.\n"
                    "- Feelings: happy, sad, angry, surprised, scared, confused, sleeping.\n"
+                   "- The light can change during a scene: \"The sun rises.\", \"The sun sets.\", \"Night falls.\", "
+                   "\"<Name> turns off the light.\", \"<Name> turns on the light.\"\n"
                    "- Begin every action with the character's name, never with he, she or they.\n"
                    "- One sentence per line. Keep spoken lines short (under 20 words).\n"
                    "- Write headings and actions in English. Spoken lines stay in the language of the story.\n"

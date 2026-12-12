@@ -84,6 +84,7 @@ public:
     bool deleteKeysForSelected();  ///< Removes the selected object's keys at the playhead
     bool applyPreset(const QString& presetId, double seconds);
     bool applyCameraPreset(const QString& moveId, double seconds);
+    bool applyLightPreset(const QString& changeId, double seconds);
 
     // Keyframes
     bool moveKeys(const QList<KeyRef>& keys, int frameDelta);

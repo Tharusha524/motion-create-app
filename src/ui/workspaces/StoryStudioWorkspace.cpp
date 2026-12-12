@@ -410,6 +410,13 @@ QWidget* StoryStudioWorkspace::buildDetails(QWidget* parent)
         for (const character::Expression& e : character::builtInExpressions())
             m_beatFace->addItem(e.name, e.id);
         f->addRow(tr("Face"), m_beatFace);
+        m_beatLight = new QComboBox(beatBox);
+        m_beatLight->setObjectName(QStringLiteral("StoryBeatLight"));
+        m_beatLight->addItem(tr("No change"), QString());
+        for (const scene::AnimationPreset& p : scene::lightChanges())
+            m_beatLight->addItem(p.name.section(QStringLiteral(": "), 1), p.id);
+        m_beatLight->setToolTip(tr("The light changes during this moment: sunset, night falls, lights off …"));
+        f->addRow(tr("Light"), m_beatLight);
         m_beatSeconds = new QDoubleSpinBox(beatBox);
         m_beatSeconds->setObjectName(QStringLiteral("StoryBeatSeconds"));
         m_beatSeconds->setRange(story::kMinBeatSeconds, story::kMaxBeatSeconds);
@@ -432,6 +439,7 @@ QWidget* StoryStudioWorkspace::buildDetails(QWidget* parent)
         connect(m_beatText, &QLineEdit::editingFinished, this, [this] { beatEdited(); });
         connect(m_beatMotion, &QComboBox::currentIndexChanged, this, [this] { beatEdited(); });
         connect(m_beatFace, &QComboBox::currentIndexChanged, this, [this] { beatEdited(); });
+        connect(m_beatLight, &QComboBox::currentIndexChanged, this, [this] { beatEdited(); });
         connect(m_beatSeconds, &QDoubleSpinBox::valueChanged, this, [this] {
             const auto [s, b] = selection();
             beatEdited(1000 + s * 1000 + b); // spin-box steps of one moment merge
@@ -744,7 +752,14 @@ void StoryStudioWorkspace::refreshBoard()
                 auto* item = new QTreeWidgetItem(sceneItem);
                 item->setText(0, beatLabel(beat));
                 item->setText(1, beat.kind == BeatKind::Narration ? tr("Narrator") : beat.character);
-                item->setText(2, motionName(beat.motion));
+                QString motion = motionName(beat.motion);
+                if (!beat.light.isEmpty()) {
+                    for (const scene::AnimationPreset& p : scene::lightChanges()) {
+                        if (p.id == beat.light)
+                            motion = beat.motion.isEmpty() ? p.name : motion + QStringLiteral(" · ") + p.name;
+                    }
+                }
+                item->setText(2, motion);
                 item->setText(3, faceName(beat.expression));
                 item->setText(4, (beat.withPrevious ? QStringLiteral("‖ ") : QString()) +
                                      tr("%1 s").arg(beat.seconds, 0, 'f', 1));
@@ -813,6 +828,7 @@ void StoryStudioWorkspace::refreshDetails()
         m_beatFace->setEnabled(character);
         selectData(m_beatMotion, beat.motion);
         selectData(m_beatFace, beat.expression);
+        selectData(m_beatLight, beat.light);
         m_beatSeconds->setValue(beat.seconds);
         m_beatTogether->setChecked(beat.withPrevious);
         m_beatTogether->setEnabled(b > 0);
@@ -841,6 +857,7 @@ void StoryStudioWorkspace::beatEdited(int mergeKey)
         beat.note.clear(); // the user chose a motion: the note no longer applies
     beat.motion = motion;
     beat.expression = m_beatFace->currentData().toString();
+    beat.light = m_beatLight->currentData().toString();
     beat.seconds = m_beatSeconds->value();
     beat.withPrevious = b > 0 && m_beatTogether->isChecked();
     updateBeat(s, b, beat, mergeKey);

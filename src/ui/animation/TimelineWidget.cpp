@@ -204,6 +204,7 @@ void TimelineWidget::rebuildRows()
             m_rows << Row{id, p, anim::displayName(p)};
     };
     addTarget(anim::kCameraTarget, tr("Camera"));
+    addTarget(anim::kLightTarget, tr("Light"));
     for (int i = m_scene->objects.size() - 1; i >= 0; --i) // top layer first, like the layer list
         addTarget(m_scene->objects.at(i).id, m_scene->objects.at(i).name);
 }

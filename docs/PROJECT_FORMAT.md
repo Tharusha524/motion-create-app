@@ -83,7 +83,10 @@ Rules:
   `fps`: 1–120. Animation time is counted in whole frames at this rate.
 - `story` (TD-022): `kind` is `action`, `dialogue` or `narration`;
   `motion` is a motion preset id, `expression` an expression id; `seconds`
-  0.25–60; `withPrevious` = starts together with the moment before. Limits:
+  0.25–60; `withPrevious` = starts together with the moment before;
+  `lightChange` (since 0.8.8, TD-035) = a light change id (`light-sunrise`,
+  `light-day`, `light-sunset`, `light-night`, `light-off`, `light-on`,
+  `light-plain`), absent = none. Limits:
   200 scenes, 500 moments per scene, 100 cast names (unique, ignoring case),
   2000 characters of text per moment, each built scene used once. Changing
   the story is an undoable step. A `story` this build cannot read is kept
@@ -225,7 +228,8 @@ unique name.
                   { "f": 48, "v": 700, "i": "bezier", "b": [0.25, 0.1, 0.25, 1.0] } ] },
       { "target": "<object id>", "property": "expression",
         "keys": [ { "f": 0, "t": "happy" }, { "f": 30, "t": "sad" } ] },
-      { "target": "camera", "property": "cameraZoom", "keys": [ … ] }
+      { "target": "camera", "property": "cameraZoom", "keys": [ … ] },
+      { "target": "light", "property": "lightBrightness", "keys": [ … ] }   // since 0.8.8 (TD-035)
     ]
   },
   "audio": [                         // optional (format 3); absent = silent scene

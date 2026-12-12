@@ -129,6 +129,57 @@ QStringList sceneCharacters(const StoryScene& scene)
     return names;
 }
 
+/// A light change during the scene (TD-035). Lights off / on switch in the
+/// middle of the moment; the sky changes over the whole moment, and the sun
+/// sinks at sunset and sets (fades out) when night falls.
+void changeStoryLight(scene::Scene& s, const QString& change, int start, int frames, const QRectF& cam,
+                      QStringList& warnings, const QString& sceneName)
+{
+    const bool quick = change == QLatin1String("light-off") || change == QLatin1String("light-on");
+    const int at = quick ? start + frames / 2 : start;
+    const int length = quick ? 1 : frames;
+    auto lit = scene::applyLightChange(s, change, at, length);
+    if (!lit.ok()) {
+        warnings << QObject::tr("Scene \"%1\": the light could not change (%2).").arg(sceneName, lit.error());
+        return;
+    }
+    s = std::move(lit).value();
+    const bool sunset = change == QLatin1String("light-sunset");
+    const bool night = change == QLatin1String("light-night");
+    if (!sunset && !night)
+        return;
+    for (scene::SceneObject& o : s.objects) {
+        if (o.name != QLatin1String("Sun") || !o.visible)
+            continue;
+        const scene::Scene now = scene::sceneAtFrame(s, at);
+        const scene::SceneObject* sun = now.object(o.id);
+        if (!sun)
+            continue;
+        auto key = [&](anim::Property p, double from, double to) {
+            anim::Track& t = s.animation.ensureTrack(o.id, p);
+            if (t.keys.isEmpty() && at > 0) {
+                anim::Keyframe hold;
+                hold.frame = 0;
+                hold.value = from;
+                hold.interpolation = anim::Interpolation::Step;
+                t.setKey(hold);
+            }
+            anim::Keyframe k;
+            k.frame = at;
+            k.value = from;
+            k.interpolation = anim::Interpolation::EaseInOut;
+            t.setKey(k);
+            k.frame = at + length;
+            k.value = to;
+            t.setKey(k);
+        };
+        const double low = cam.top() + cam.height() * (night ? 0.62 : 0.42);
+        key(anim::Property::PositionY, sun->position.y(), std::max(sun->position.y(), low));
+        if (night)
+            key(anim::Property::Opacity, sun->opacity, 0.0);
+    }
+}
+
 /// The scene's light (TD-031): a story light replaces the background's,
 /// keeping its shadow direction. The sun sets lower in the morning and
 /// evening and is hidden at night.
@@ -521,6 +572,8 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
                                     .arg(name, b.character, b.expression);
             }
         }
+        if (!b.light.isEmpty())
+            changeStoryLight(s, b.light, start, frames, cam, warnings, name);
         if (b.kind != BeatKind::Action && !b.text.trimmed().isEmpty()) {
             // A placeholder shows where the line goes; record it in the
             // Audio Studio.

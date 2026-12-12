@@ -75,7 +75,15 @@ double propertyValue(const SceneObject& o, Property p)
     case Property::ModelClip:
     case Property::CameraX:
     case Property::CameraY:
-    case Property::CameraZoom: return 0.0;
+    case Property::CameraZoom:
+    case Property::LightRed:
+    case Property::LightGreen:
+    case Property::LightBlue:
+    case Property::LightAmount:
+    case Property::LightBrightness:
+    case Property::ShadowAngle:
+    case Property::ShadowLength:
+    case Property::ShadowOpacity: return 0.0;
     }
     return 0.0;
 }
@@ -116,7 +124,15 @@ void setPropertyValue(SceneObject& o, Property p, double v)
     case Property::ModelClip:
     case Property::CameraX:
     case Property::CameraY:
-    case Property::CameraZoom: break;
+    case Property::CameraZoom:
+    case Property::LightRed:
+    case Property::LightGreen:
+    case Property::LightBlue:
+    case Property::LightAmount:
+    case Property::LightBrightness:
+    case Property::ShadowAngle:
+    case Property::ShadowLength:
+    case Property::ShadowOpacity: break;
     }
 }
 
@@ -161,11 +177,76 @@ void setCameraValue(Camera& c, Property p, double v)
     }
 }
 
+double lightingValue(const Lighting& l, Property p)
+{
+    const QColor tint = l.tint.isValid() ? l.tint : QColor(Qt::white);
+    switch (p) {
+    case Property::LightRed: return tint.red();
+    case Property::LightGreen: return tint.green();
+    case Property::LightBlue: return tint.blue();
+    case Property::LightAmount: return l.tintAmount;
+    case Property::LightBrightness: return l.brightness;
+    case Property::ShadowAngle: return l.shadowAngle;
+    case Property::ShadowLength: return l.shadowLength;
+    case Property::ShadowOpacity: return l.shadows ? l.shadowOpacity : 0.0;
+    default: return 0.0;
+    }
+}
+
+void setLightingValue(Lighting& l, Property p, double v)
+{
+    auto channel = [&](auto set) {
+        if (!l.tint.isValid())
+            l.tint = QColor(Qt::white);
+        (l.tint.*set)(int(std::lround(std::clamp(v, 0.0, 255.0))));
+    };
+    switch (p) {
+    case Property::LightRed: channel(&QColor::setRed); break;
+    case Property::LightGreen: channel(&QColor::setGreen); break;
+    case Property::LightBlue: channel(&QColor::setBlue); break;
+    case Property::LightAmount: l.tintAmount = std::clamp(v, 0.0, 1.0); break;
+    case Property::LightBrightness: l.brightness = std::clamp(v, kMinBrightness, kMaxBrightness); break;
+    case Property::ShadowAngle: l.shadowAngle = std::clamp(v, -kMaxShadowAngle, kMaxShadowAngle); break;
+    case Property::ShadowLength: l.shadowLength = std::clamp(v, kMinShadowLength, kMaxShadowLength); break;
+    case Property::ShadowOpacity:
+        l.shadowOpacity = std::clamp(v, 0.0, 1.0);
+        l.shadows = l.shadowOpacity > 0.001;
+        break;
+    default: break;
+    }
+}
+
+QList<Property> lightingProperties()
+{
+    QList<Property> out;
+    for (Property p : anim::allProperties()) {
+        if (anim::isLightProperty(p))
+            out << p;
+    }
+    return out;
+}
+
+bool isSceneTarget(const QString& id) { return id == anim::kCameraTarget || id == anim::kLightTarget; }
+
+void setBaseValue(Scene& s, const QString& id, Property p, const anim::Keyframe& key)
+{
+    if (id == anim::kCameraTarget)
+        setCameraValue(s.camera, p, key.value);
+    else if (id == anim::kLightTarget)
+        setLightingValue(s.lighting, p, key.value);
+    else if (SceneObject* o = s.object(id)) {
+        if (anim::isTextProperty(p))
+            setPropertyText(*o, p, key.text);
+        else
+            setPropertyValue(*o, p, key.value);
+    }
+}
+
 QList<Property> animatableProperties(const SceneObject& o)
 {
     QList<Property> out;
     for (Property p : anim::allProperties()) {
-        if (anim::isCameraProperty(p))
+        if (anim::isCameraProperty(p) || anim::isLightProperty(p))
             continue;
         if (anim::isModelProperty(p)) {
             if (o.kind != SceneObjectKind::Model)
@@ -221,6 +302,10 @@ Scene sceneAtFrame(const Scene& scene, double frame)
             continue;
         if (t.targetId == anim::kCameraTarget) {
             setCameraValue(s.camera, t.property, t.valueAt(frame));
+            continue;
+        }
+        if (t.targetId == anim::kLightTarget) {
+            setLightingValue(s.lighting, t.property, t.valueAt(frame));
             continue;
         }
         SceneObject* o = s.object(t.targetId);
@@ -355,6 +440,37 @@ Scene applyCameraEdit(const Scene& base, const Camera& edited, int frame, bool a
         if (keyValue(out.animation, anim::kCameraTarget, p, frame, oldValue, newValue, {}, {}, autoKey))
             setCameraValue(out.camera, p, newValue);
     }
+    return out;
+}
+
+Scene applyLightingEdit(const Scene& base, const Lighting& edited, int frame, bool autoKey)
+{
+    Scene out = base;
+    const Lighting before = sceneAtFrame(base, frame).lighting;
+    // Shadows switched on or off by hand: the darkness value says so.
+    Lighting wanted = edited;
+    if (!wanted.shadows)
+        wanted.shadowOpacity = 0.0;
+    else if (wanted.shadowOpacity <= 0.001)
+        wanted.shadowOpacity = 0.3;
+    for (Property p : lightingProperties()) {
+        if (p == Property::ShadowOpacity && !autoKey && !out.animation.track(anim::kLightTarget, p)) {
+            // Not animated: on/off and darkness stay separate values.
+            out.lighting.shadows = edited.shadows;
+            out.lighting.shadowOpacity = edited.shadowOpacity;
+            continue;
+        }
+        const double oldValue = lightingValue(before, p);
+        const double newValue = lightingValue(wanted, p);
+        if (!differs(oldValue, newValue))
+            continue;
+        if (keyValue(out.animation, anim::kLightTarget, p, frame, oldValue, newValue, {}, {}, autoKey))
+            setLightingValue(out.lighting, p, newValue);
+    }
+    if (!edited.tint.isValid() && !out.animation.track(anim::kLightTarget, Property::LightRed) &&
+        !out.animation.track(anim::kLightTarget, Property::LightGreen) &&
+        !out.animation.track(anim::kLightTarget, Property::LightBlue))
+        out.lighting.tint = QColor(); // "no colour" stays no colour
     return out;
 }
 

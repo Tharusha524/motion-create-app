@@ -47,6 +47,9 @@ struct StoryBeat {
     double seconds = 2.0;
     bool withPrevious = false; ///< Starts at the same time as the beat before
     QString note;              ///< What could not be turned into animation
+    /// The light changes with this moment: a light change id
+    /// (scene::lightChanges(), e.g. "light-sunset"); empty = no change (TD-035).
+    QString light;
 
     friend bool operator==(const StoryBeat&, const StoryBeat&) = default;
 };
@@ -112,6 +115,8 @@ struct StoryDocument {
 QStringList storySettings();
 /// Lights a story scene can ask for (lighting preset ids, without "none").
 QStringList storyLights();
+/// Light changes a moment can have (scene::lightChanges ids).
+QStringList storyLightChanges();
 
 Status validateStory(const StoryDocument& story);
 

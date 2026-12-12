@@ -232,8 +232,8 @@ AnimationStudioWorkspace::AnimationStudioWorkspace(QWidget* parent)
     // Timeline
     connect(m_timeline, &TimelineWidget::currentFrameChanged, this, [this](int f) { setCurrentFrame(f); });
     connect(m_timeline, &TimelineWidget::objectClicked, this, [this](const QString& id) {
-        m_canvas->selectObject(id == anim::kCameraTarget ? QString() : id);
-        if (id == anim::kCameraTarget)
+        m_canvas->selectObject(isSceneTarget(id) ? QString() : id);
+        if (isSceneTarget(id))
             m_timeline->setSelectedObject(id);
     });
     connect(m_timeline, &TimelineWidget::selectionChanged, this, [this] { refreshKeyPanel(); });
@@ -506,11 +506,13 @@ QWidget* AnimationStudioWorkspace::buildPresetPage(QWidget* parent)
         item->setToolTip(p.description);
         item->setData(Qt::UserRole + 2, p.defaultSeconds);
     }
-    for (const AnimationPreset& p : cameraMoves()) {
-        auto* item = new QListWidgetItem(p.name, m_presetList);
-        item->setData(kPresetIdRole, p.id);
-        item->setToolTip(p.description);
-        item->setData(Qt::UserRole + 2, p.defaultSeconds);
+    for (const QList<AnimationPreset>& group : {cameraMoves(), lightChanges()}) {
+        for (const AnimationPreset& p : group) {
+            auto* item = new QListWidgetItem(p.name, m_presetList);
+            item->setData(kPresetIdRole, p.id);
+            item->setToolTip(p.description);
+            item->setData(Qt::UserRole + 2, p.defaultSeconds);
+        }
     }
     connect(m_presetList, &QListWidget::currentItemChanged, this, [this](QListWidgetItem* item) {
         if (item) {
@@ -537,7 +539,7 @@ QWidget* AnimationStudioWorkspace::buildPresetPage(QWidget* parent)
     m_applyPreset = new QPushButton(tr("Apply at Playhead"), page);
     m_applyPreset->setObjectName(QStringLiteral("ApplyPresetButton"));
     m_applyPreset->setToolTip(tr("Adds the motion's keyframes to the selected character (camera moves: to the "
-                                 "camera), starting at the playhead"));
+                                 "camera; light changes: to the scene's light), starting at the playhead"));
     connect(m_applyPreset, &QPushButton::clicked, this, [this] {
         if (QListWidgetItem* item = m_presetList->currentItem())
             applyPreset(item->data(kPresetIdRole).toString(), m_presetSeconds->value());
@@ -803,7 +805,8 @@ void AnimationStudioWorkspace::refreshObjectPanel()
     }
     const bool character = o && o->kind == SceneObjectKind::Character && !o->locked;
     const QListWidgetItem* chosen = m_presetList->currentItem();
-    const bool camera = chosen && isCameraMove(chosen->data(kPresetIdRole).toString());
+    const bool camera = chosen && (isCameraMove(chosen->data(kPresetIdRole).toString()) ||
+                                   isLightChange(chosen->data(kPresetIdRole).toString()));
     m_applyPreset->setEnabled(chosen && (camera ? current() != nullptr : character));
     m_presetHint->setVisible(true);
     if (!character && !camera && chosen)
@@ -1081,6 +1084,8 @@ bool AnimationStudioWorkspace::applyPreset(const QString& presetId, double secon
     const Scene* s = current();
     if (s && isCameraMove(presetId))
         return applyCameraPreset(presetId, seconds);
+    if (s && isLightChange(presetId))
+        return applyLightPreset(presetId, seconds);
     const SceneObject* o = s ? s->object(selectedObjectId()) : nullptr;
     if (!o || o->kind != SceneObjectKind::Character) {
         emit statusMessage(tr("Select a character first."));
@@ -1127,6 +1132,29 @@ bool AnimationStudioWorkspace::applyCameraPreset(const QString& moveId, double s
     }
     if (!applyScene(r.value(), name))
         return false;
+    emit statusMessage(tr("Added \"%1\" from frame %2 to %3.").arg(name).arg(m_frame).arg(m_frame + frames));
+    return true;
+}
+
+bool AnimationStudioWorkspace::applyLightPreset(const QString& changeId, double seconds)
+{
+    const Scene* s = current();
+    if (!s)
+        return false;
+    const int frames = std::max(1, int(std::lround(seconds * fps())));
+    auto r = applyLightChange(*s, changeId, m_frame, frames);
+    if (!r.ok()) {
+        QMessageBox::warning(this, tr("Animation Studio"), r.error());
+        return false;
+    }
+    QString name = changeId;
+    for (const AnimationPreset& p : lightChanges()) {
+        if (p.id == changeId)
+            name = p.name;
+    }
+    if (!applyScene(r.value(), name))
+        return false;
+    m_timeline->setSelectedObject(anim::kLightTarget);
     emit statusMessage(tr("Added \"%1\" from frame %2 to %3.").arg(name).arg(m_frame).arg(m_frame + frames));
     return true;
 }
@@ -1185,14 +1213,7 @@ bool AnimationStudioWorkspace::deleteKeys(const QList<KeyRef>& keys)
         if (t->keys.isEmpty()) {
             // Without keys the base value is used again: keep the last keyed
             // value so the object does not jump.
-            if (k.targetId == anim::kCameraTarget)
-                setCameraValue(after.camera, k.property, last.value);
-            else if (SceneObject* o = after.object(k.targetId)) {
-                if (anim::isTextProperty(k.property))
-                    setPropertyText(*o, k.property, last.text);
-                else
-                    setPropertyValue(*o, k.property, last.value);
-            }
+            setBaseValue(after, k.targetId, k.property, last);
         }
     }
     if (removed == 0)
@@ -1230,14 +1251,14 @@ bool AnimationStudioWorkspace::pasteKeys(int frame)
         sources.insert(c.targetId);
     const QString selected = selectedObjectId();
     const SceneObject* target = s->object(selected);
-    const bool retarget = sources.size() == 1 && target && !sources.contains(anim::kCameraTarget);
+    const bool retarget = sources.size() == 1 && target && !isSceneTarget(*sources.begin());
 
     Scene after = *s;
     QList<KeyRef> pasted;
     int last = 0;
     for (const ClipKey& c : m_clipboard) {
         const QString id = retarget ? selected : c.targetId;
-        if (id != anim::kCameraTarget) {
+        if (!isSceneTarget(id)) {
             const SceneObject* o = after.object(id);
             if (!o || !animatableProperties(*o).contains(c.property))
                 continue;
