@@ -1477,6 +1477,78 @@ QString settingForText(const QString& text)
     return {};
 }
 
+QString placeForText(const QString& text)
+{
+    // English words that name a place keep their own word (plurals become
+    // singular); a few are named more clearly for a drawing.
+    static const QHash<QString, QString> english = [] {
+        QHash<QString, QString> h;
+        for (const char* w : {"office", "kitchen", "bedroom", "bathroom", "classroom", "school", "hospital", "shop",
+                              "store", "cafe", "restaurant", "market", "library", "garden", "forest", "park", "beach",
+                              "street", "road", "village", "farm", "city", "town", "station", "airport", "river",
+                              "lake", "mountain", "desert", "playground", "jungle", "field", "temple", "church",
+                              "factory", "bakery", "bank", "zoo", "hall", "apartment", "house", "home", "room",
+                              "yard", "bridge", "harbour", "harbor", "island", "sea", "ocean", "meadow", "hill",
+                              "supermarket", "taxi", "bus", "train", "car", "boat", "ship", "plane", "rooftop",
+                              "balcony", "stage", "studio", "gym", "pool", "castle", "palace", "cave", "space"})
+            h.insert(QString::fromLatin1(w), QString::fromLatin1(w));
+        h.insert(QStringLiteral("café"), QStringLiteral("cafe"));
+        h.insert(QStringLiteral("woods"), QStringLiteral("forest"));
+        h.insert(QStringLiteral("seaside"), QStringLiteral("beach"));
+        h.insert(QStringLiteral("shore"), QStringLiteral("beach"));
+        h.insert(QStringLiteral("living"), QStringLiteral("living room"));
+        h.insert(QStringLiteral("lounge"), QStringLiteral("living room"));
+        h.insert(QStringLiteral("hallway"), QStringLiteral("hall"));
+        h.insert(QStringLiteral("mall"), QStringLiteral("shopping mall"));
+        h.insert(QStringLiteral("hills"), QStringLiteral("hill"));
+        h.insert(QStringLiteral("mountains"), QStringLiteral("mountain"));
+        h.insert(QStringLiteral("streets"), QStringLiteral("street"));
+        h.insert(QStringLiteral("roads"), QStringLiteral("road"));
+        h.insert(QStringLiteral("shops"), QStringLiteral("shop"));
+        h.insert(QStringLiteral("fields"), QStringLiteral("field"));
+        return h;
+    }();
+    static const QList<Stem> sinhala = makeStems({
+        {"office", {"කාර්යාල", "ඔෆිස්", "ඔෆීස්"}},
+        {"kitchen", {"කුස්සි", "මුළුතැන්ගෙ"}},
+        {"room", {"කාමර"}},
+        {"house", {"ගෙදර", "නිවස", "නිවෙස"}},
+        {"classroom", {"පන්ති"}},
+        {"school", {"පාසල", "ඉස්කෝල"}},
+        {"hospital", {"රෝහල", "ඉස්පිරිතාල"}},
+        {"shop", {"කඩේ", "කඩය", "සාප්පු"}},
+        {"market", {"පොළ", "වෙළඳපොළ"}},
+        {"temple", {"පන්සල", "විහාර"}},
+        {"park", {"පාර්ක", "උද්‍යාන"}},
+        {"garden", {"වත්ත", "මිදුල"}},
+        {"forest", {"කැලේ", "කැලය", "වනය", "වනයේ", "වනාන්තර"}},
+        {"field", {"කෙත", "කුඹුර", "පිට්ටනි"}},
+        {"village", {"ගම"}},
+        {"farm", {"ගොවිපල"}},
+        {"mountain", {"කන්ද", "කඳු"}},
+        {"street", {"පාර", "මාවත", "වීදි"}},
+        {"river", {"ගඟ"}},
+        {"lake", {"වැව"}},
+        {"beach", {"වෙරළ", "වැල්ල"}},
+        {"sea", {"මුහුද", "මුහුදු"}},
+        {"island", {"දූපත"}},
+        {"city", {"නගර"}},
+        {"bus", {"බස්"}},
+        {"train", {"කෝච්චි", "දුම්රිය"}},
+        {"taxi", {"ටැක්සි"}},
+    });
+    for (const Word& w : words(text)) {
+        if (sinhalaWord(w.text)) {
+            if (const QString place = stemValue(sinhala, w.text); !place.isEmpty())
+                return place;
+            continue;
+        }
+        if (const auto it = english.constFind(w.lower); it != english.constEnd())
+            return *it;
+    }
+    return {};
+}
+
 QString lightForText(const QString& text)
 {
     static const QSet<QString> morning = wordSet({"morning", "dawn", "sunrise", "daybreak", "breakfast"});

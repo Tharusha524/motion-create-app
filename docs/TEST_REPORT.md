@@ -1,5 +1,32 @@
 # Test Report
 
+## Run: 2026-12-13 — AI-drawn backgrounds, version 0.8.11
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **299 / 299 passed** (4 skipped: need real voice, speech and AI writer models, or `CF_TEST_STYLE_VIDEO`) |
+| Release core, real drawing | `cf_core_tests --gtest_filter=Drawing.RealModel` with `CF_TEST_DRAW_DIR=D:\CartoonForge\Drawing` (sd-cli master-1236 CPU, SD-Turbo Q8, TAESD) | Passed: an empty cartoon office, 704 × 384, in 34 s on an i5-1135G7; no people or text |
+| Release UI | `cf_ui_tests` | **83 / 83 passed** |
+
+Speed of one 704 × 384 picture (2 steps) on the i5-1135G7 laptop: CPU build
+74 s (48 s of it decoding), CPU build with TAESD 25–35 s, Vulkan build on
+Intel Iris Xe 200 s (first load included).
+
+New and changed tests:
+
+| Test | Covers |
+|---|---|
+| Drawing.FindsModelsAndTheProgram | Image models in sub-folders, model.json values, turbo defaults, fast decoder found; language models, small files and decoders left out; the program in `engine` |
+| Drawing.SizesArgumentsAndProgress | Picture size from the video shape (multiples of 64, 256–1024); program arguments (negative words only when followed, sampler, decoder); progress lines |
+| Drawing.PlacesAndPrompts | Place words in English and Sinhala; colour names; prompt from place, light and style; same place = same seed; places from the scene template |
+| Drawing.PicturesTakeTheStyleColours | A drawn picture becomes calmer with a muted style; no style = unchanged |
+| Drawing.JobDrawsAPicture | The stand-in program: progress, the picture, its size, the arguments |
+| Drawing.JobReportsFailuresAndStops | Program errors, crash, no picture, missing program, Stop |
+| Drawing.ScenesUseTheDrawnPicture | A built scene has the picture behind its characters, covering the frame, no shapes, the template's light; a missing picture gives the simple background and a warning; saved with the story |
+| Drawing.RealModel | Optional: draws one real picture |
+| VideoStyle.ColoursMoveTowardTheStyle | Now also: far hues stay (orange with a blue video), near hues move part of the way |
+| StoryStudio.DrawsBackgroundsWithAI | Draw Backgrounds button; no program found; drawing two scenes with the stand-in, prompts, Use Backgrounds is one undo step, built scene uses the picture, back to the simple background, undo |
+
 ## Run: 2026-12-12 — style from a video, version 0.8.10
 
 | Run | Command | Result |

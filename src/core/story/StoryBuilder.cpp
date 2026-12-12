@@ -1,5 +1,6 @@
 #include "core/story/StoryBuilder.h"
 
+#include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/scene/AnimationPresets.h"
@@ -8,6 +9,7 @@
 #include "core/scene/SceneTemplates.h"
 
 #include <QHash>
+#include <QImageReader>
 #include <QObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -478,6 +480,20 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
     applyStoryLight(s, story.light.isEmpty() && !ctx.style.isEmpty() ? ctx.style.light : story.light, ctx.videoSize);
     style::styleScene(s, ctx.style);
 
+    // A background drawn by AI (TD-037) takes the place of the template's
+    // shapes; the scene keeps the template's light. It covers the frame
+    // with room to spare for the camera's small moves.
+    const QSize pixels = (!story.picture.isEmpty() && ctx.pictureSize) ? ctx.pictureSize(story.picture) : QSize();
+    if (!pixels.isEmpty()) {
+        scene::SceneObject bg =
+            scene::makeImageObject(story.picture, QObject::tr("Background"), pixels, cam.center(), ctx.videoSize);
+        bg.size = QSizeF(pixels).scaled(cam.size() * 1.12, Qt::KeepAspectRatioByExpanding);
+        bg.locked = true;
+        s.objects = {bg};
+    } else if (!story.picture.isEmpty()) {
+        warnings << QObject::tr("Scene \"%1\": the drawn background is missing, so the simple one is used.").arg(name);
+    }
+
     // Place the characters side by side on the ground, facing the middle.
     // A conversation without walking brings them closer together.
     QHash<QString, QString> objectIds; // lower-case story name → object id
@@ -629,6 +645,13 @@ BuildContext buildContext(const Project& project)
     const scene::SceneLibrary* scenes = &project.scenes();
     ctx.findCharacter = [characters](const QString& id) { return characters->find(id); };
     ctx.findScene = [scenes](const QString& id) { return scenes->find(id); };
+    const AssetManager* assets = &project.assets();
+    ctx.pictureSize = [assets](const QString& id) {
+        const auto record = assets->find(id);
+        if (!record.ok() || !record.value() || assets->isMissing(*record.value()))
+            return QSize();
+        return QImageReader(assets->absolutePath(*record.value())).size();
+    };
     for (const scene::Scene& s : scenes->scenes())
         ctx.sceneNames << s.name;
     return ctx;

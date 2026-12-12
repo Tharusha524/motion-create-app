@@ -404,6 +404,22 @@ drawings stay in the app's own style. The style line under the buttons
 shows the style in use; **Remove Style** goes back to the app's own
 colours. Build Scenes again to see a change.
 
+**Draw Backgrounds.** After making the storyboard, click **Draw
+Backgrounds…** to let an AI drawing model on this computer draw a new
+background picture for each ticked scene: the place the scene is in
+(office, street, school… found from the scene's words, English or
+Sinhala), as an empty cartoon background in the light and colours of your
+video style. Hover over a scene to see what the model is asked to draw.
+Click **Draw** and wait (seconds to minutes a picture; **Stop** at any
+time), then **Use Backgrounds** and **Build Scenes**: the drawn picture
+takes the place of the simple background, behind your characters. **Use
+Simple Backgrounds** puts the ticked scenes back to the app's own
+background. It needs the free drawing program (stable-diffusion.cpp's
+`sd-cli.exe`, in `D:\CartoonForge\Drawing\engine`) and an image model
+such as SD-Turbo in a sub-folder of `D:\CartoonForge\Drawing`; check the
+model's licence before you sell videos. Nothing is sent online, and only
+words are given to the model: nothing of the video you chose is copied.
+
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
 adding new ones. It asks first, because changes you made to those scenes in

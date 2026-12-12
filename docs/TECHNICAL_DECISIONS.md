@@ -787,3 +787,59 @@ optional step.
 **Consequences:** only colours, light, pace, camera and shape are taken:
 the drawings stay the app's simple style (KI-062). Old versions keep the
 style as an unknown field and ignore it.
+
+## TD-037 — AI-drawn backgrounds (2026-12-13)
+
+**Decision:** Story Studio → **Draw Backgrounds…** draws one background
+picture per storyboard scene with a local image model, as step 2 of the
+style from a video (TD-036). Optional: without it the app works as before.
+
+- **Program:** stable-diffusion.cpp's `sd-cli` (MIT), run as a separate
+  process like FFmpeg (TD-019): it can be stopped at any time, a crash does
+  not take the app down, and its CPU or Vulkan build can be swapped without
+  rebuilding the app. It is looked for in the drawing folder
+  (`D:\CartoonForge\Drawing`, Settings key `drawing/dir`), its `engine`
+  sub-folder first. Progress is read from its "3/4 - 2.1s/it" lines.
+- **Models:** `*.gguf`, `*.safetensors` and `*.ckpt` files of the drawing
+  folder and its sub-folders; GGUF files that name a
+  `general.architecture` are language models and are left out. A
+  `model.json` can give name, licence, steps, cfg, sampler and size;
+  "turbo" or "lcm" models default to 2 steps at cfg 1. A `taesd*` file
+  beside the model (or named in model.json) is passed as `--taesd`: the
+  tiny decoder (MIT) turns the drawing into pixels in 4 s instead of 48 s.
+  Tested with SD-Turbo (Q8 GGUF, Stability AI Community License) on an
+  i5-1135G7 laptop: 704 × 384 in about 25–35 s with the CPU build; the
+  Vulkan build on its Intel Iris Xe was slower (3 min 20 s), so the CPU
+  build is the one in `engine`.
+- **What is drawn:** words only — the scene's place (`placeForText`:
+  English and Sinhala place words in the title, then the moments; else the
+  scene template), "empty background for a 2D cartoon, flat colours…",
+  the light, and the style's colourfulness, brightness and three palette
+  colour names. Nothing of the video's pictures goes to the model, so its
+  characters, logo and backgrounds cannot be copied. The size keeps the
+  video's shape at about the model's size (multiples of 64); the seed comes
+  from the place, so the same place draws the same picture.
+- **Using it:** the picture's colours are moved toward the style
+  (`fitToStyle`, as `harmonize`), it is added to the project's assets, and
+  `StoryScene::picture` (saved as `picture`) points to it — one undo step.
+  Building a scene with a picture puts it, locked, behind the characters in
+  place of the template's shapes, covering the frame with 12 % to spare for
+  the camera's moves; the template's light stays. A missing picture gives
+  the simple background and a warning. Pictures drawn but not used are
+  removed from the assets again.
+
+**Why:** the user wants their story to look more like the cartoons they
+like; the app's shape backgrounds cannot. A local model keeps it offline
+and private; words instead of the video's frames keep it to style only.
+
+Testing real pictures showed that `harmonize` (TD-036) moved every hue
+toward the nearest palette hue however far it was, so with a blue video an
+orange table turned green; now a hue moves only toward a palette hue
+within 60°, less the farther it is. This also changes step 1's shapes.
+
+**Consequences:** drawing takes about half a minute a picture on a laptop
+without a graphics card and the pictures are drawn small
+and scaled up, so they are softer than the shapes; characters are still
+the app's own (drawn characters need rigging first: fixable limit 3). The
+program and models are not shipped (KI-063). Old versions keep `picture`
+as an unknown field of the scene and draw the template.

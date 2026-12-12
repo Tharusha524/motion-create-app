@@ -3,6 +3,8 @@
 #include "core/story/Story.h"
 #include "ui/workspaces/Workspace.h"
 
+#include <QHash>
+
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -16,6 +18,10 @@ class QTableWidget;
 class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
+
+namespace cf {
+class AppSettings;
+}
 
 namespace cf::ui {
 
@@ -73,6 +79,14 @@ public:
     /// take its pace). With useShape the project's video gets its shape too.
     bool setVideoStyle(const style::VideoStyle& videoStyle, bool useShape = false);
     bool removeVideoStyle();
+    /// AI drawing (TD-037): where the drawing folder and model are kept
+    /// (null = the built-in folder, nothing remembered).
+    void setSettings(AppSettings* settings) { m_settings = settings; }
+    /// Opens the window that draws scene backgrounds with a local AI model.
+    void openDrawBackgrounds();
+    /// Storyboard scene index → background picture (asset id; "" = the
+    /// simple background). One undo step; Build Scenes then uses them.
+    bool setScenePictures(const QHash<int, QString>& pictures);
     /// Puts a script in place of the story text (one undo step) and, with
     /// makeBoard, makes the storyboard from it.
     bool useScript(const QString& script, bool makeBoard);
@@ -154,6 +168,8 @@ private:
     QTableWidget* m_cast = nullptr;
     QListWidget* m_warnings = nullptr;
     QPushButton* m_build = nullptr;
+    QPushButton* m_drawButton = nullptr;
+    AppSettings* m_settings = nullptr;
     class QCheckBox* m_showBuild = nullptr;
     QPushButton* m_makeVoices = nullptr;
     QComboBox* m_narratorVoice = nullptr;

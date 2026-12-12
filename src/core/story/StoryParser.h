@@ -38,6 +38,10 @@ double speakingSeconds(const QString& line);
 /// Background (scene template id) suggested by words such as "beach",
 /// "kitchen" or "night"; empty when nothing matches.
 QString settingForText(const QString& text);
+/// The place a text is about, in plain English for a drawing prompt
+/// ("They work at the office." → "office", Sinhala "කාර්යාලයේ" → "office");
+/// "" when no place word is found.
+QString placeForText(const QString& text);
 /// Lighting preset for time words ("sunset" → "evening"), or "".
 QString lightForText(const QString& text);
 /// A light change the sentence describes (TD-035): "The sun sets." →

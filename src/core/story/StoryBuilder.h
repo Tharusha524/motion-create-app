@@ -24,6 +24,9 @@ struct BuildContext {
     /// Style from a video (TD-036): colours of new characters and scenes,
     /// the light of scenes that do not ask for one, and a still camera.
     style::VideoStyle style;
+    /// Pixel size of a project picture (asset id); empty when it is missing.
+    /// Scenes with an AI-drawn background use it (TD-037).
+    std::function<QSize(const QString& assetId)> pictureSize;
 };
 
 BuildContext buildContext(const Project& project);

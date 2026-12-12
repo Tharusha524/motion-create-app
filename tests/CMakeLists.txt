@@ -33,6 +33,9 @@ file(MAKE_DIRECTORY "${CF_TEST_TMP_DIR}")
 # A stand-in for the cf_llm helper (AI story writer tests).
 add_executable(cf_fake_llm support/FakeLlm.cpp)
 set_target_properties(cf_fake_llm PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+# A stand-in for the drawing program (AI drawing tests).
+add_executable(cf_fake_draw support/FakeDraw.cpp)
+set_target_properties(cf_fake_draw PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # ---- Core tests (no widgets) ----------------------------------------------
 add_executable(cf_core_tests
@@ -67,6 +70,7 @@ add_executable(cf_core_tests
     core/LightChangeTests.cpp
     core/StagingTests.cpp
     core/StyleTests.cpp
+    core/DrawingTests.cpp
     core/SpeechTests.cpp
     core/SubtitleTests.cpp
     core/StoryWriterTests.cpp
@@ -74,8 +78,9 @@ add_executable(cf_core_tests
 )
 target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}"
-                                                 CF_FAKE_LLM="$<TARGET_FILE:cf_fake_llm>")
-add_dependencies(cf_core_tests cf_fake_llm)
+                                                 CF_FAKE_LLM="$<TARGET_FILE:cf_fake_llm>"
+                                                 CF_FAKE_DRAW="$<TARGET_FILE:cf_fake_draw>")
+add_dependencies(cf_core_tests cf_fake_llm cf_fake_draw)
 target_link_libraries(cf_core_tests PRIVATE cf_core Qt6::Test GTest::gtest)
 set_target_properties(cf_core_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 cf_deploy_qt(cf_core_tests)
@@ -98,8 +103,9 @@ add_executable(cf_ui_tests
 )
 target_include_directories(cf_ui_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_ui_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}"
-                                               CF_FAKE_LLM="$<TARGET_FILE:cf_fake_llm>")
-add_dependencies(cf_ui_tests cf_fake_llm)
+                                               CF_FAKE_LLM="$<TARGET_FILE:cf_fake_llm>"
+                                               CF_FAKE_DRAW="$<TARGET_FILE:cf_fake_draw>")
+add_dependencies(cf_ui_tests cf_fake_llm cf_fake_draw)
 target_link_libraries(cf_ui_tests PRIVATE cf_ui Qt6::Test GTest::gtest)
 set_target_properties(cf_ui_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 cf_deploy_qt(cf_ui_tests)

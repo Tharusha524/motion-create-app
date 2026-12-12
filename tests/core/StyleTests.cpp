@@ -214,6 +214,18 @@ TEST(VideoStyle, ColoursMoveTowardTheStyle)
     EXPECT_EQ(harmonize(seeThrough, muted).alpha(), 100);
     EXPECT_EQ(harmonize(red, VideoStyle{}), red);
     EXPECT_FALSE(harmonize(QColor(), muted).isValid());
+
+    // Hues move only toward a near palette hue: with a blue video an
+    // orange table stays orange, a sky-blue sky moves a little.
+    VideoStyle blue;
+    blue.shots << Shot{};
+    blue.palette = {QColor(0x4C, 0x5E, 0x6E)}; // blue-grey, hue 208°
+    const QColor orange(0xC8, 0x80, 0x40);
+    EXPECT_NEAR(harmonize(orange, blue).hslHue(), orange.hslHue(), 1);
+    const QColor sky(0x40, 0xB0, 0xE0); // hue 198°
+    const int moved = harmonize(sky, blue).hslHue();
+    EXPECT_GT(moved, sky.hslHue());
+    EXPECT_LE(moved, 208);
 }
 
 TEST(VideoStyle, ScenesAndPace)

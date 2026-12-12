@@ -1,5 +1,6 @@
 #include "ui/workspaces/StoryStudioWorkspace.h"
 
+#include "core/assets/AssetManager.h"
 #include "core/audio/AudioCache.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
@@ -10,11 +11,15 @@
 #include "core/story/StoryParser.h"
 #include "ui/Icons.h"
 #include "ui/audio/VoiceService.h"
+#include "core/settings/AppSettings.h"
+#include "ui/dialogs/DrawBackgroundsDialog.h"
 #include "ui/dialogs/StoryWriterDialog.h"
 #include "ui/dialogs/VideoStyleDialog.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -334,6 +339,12 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
             emit buildTourRequested(builtSceneIds(), m_newCharacterIds);
     });
     buildRow->addWidget(m_build);
+    m_drawButton = new QPushButton(tr("Draw Backgrounds…"), panel);
+    m_drawButton->setObjectName(QStringLiteral("DrawBackgroundsButton"));
+    m_drawButton->setToolTip(tr("Let an AI drawing model on this computer draw a background picture for each scene, "
+                                "in your video style"));
+    connect(m_drawButton, &QPushButton::clicked, this, &StoryStudioWorkspace::openDrawBackgrounds);
+    buildRow->addWidget(m_drawButton);
     m_showBuild = new QCheckBox(tr("Show me how it's built"), panel);
     m_showBuild->setObjectName(QStringLiteral("ShowBuildTour"));
     m_showBuild->setChecked(true);
@@ -667,6 +678,72 @@ bool StoryStudioWorkspace::removeVideoStyle()
     return true;
 }
 
+void StoryStudioWorkspace::openDrawBackgrounds()
+{
+    if (!m_project || m_project->story().board.scenes.isEmpty())
+        return;
+    commitText();
+    const VideoSettings& v = m_project->manifest().video;
+    const QString work = QDir(m_project->rootPath()).filePath(QStringLiteral(".drawing"));
+    Project* project = m_project;
+    auto import = [project](const QString& file) -> Result<QString> {
+        auto r = project->assets().importFile(file);
+        if (!r.ok())
+            return r.status();
+        return r.value().record.id;
+    };
+    DrawBackgroundsDialog dialog(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory(),
+                                 m_settings ? m_settings->drawingModel() : QString(),
+                                 m_project->story().board.scenes, m_project->story().style, QSizeF(v.width, v.height),
+                                 work, import, this);
+    const bool accepted = dialog.exec() == QDialog::Accepted;
+    QDir(work).removeRecursively();
+    if (m_settings) {
+        m_settings->setDrawingDirectory(dialog.folder());
+        if (!dialog.modelId().isEmpty())
+            m_settings->setDrawingModel(dialog.modelId());
+    }
+    if (m_project != project)
+        return;
+    if (accepted && !dialog.changes().isEmpty()) {
+        setScenePictures(dialog.changes());
+        return;
+    }
+    // Not used: pictures drawn now that nothing else uses leave the project.
+    QSet<QString> used;
+    for (const story::StoryScene& s : m_project->story().board.scenes)
+        used.insert(s.picture);
+    for (const scene::Scene& s : m_project->scenes().scenes()) {
+        for (const scene::SceneObject& o : s.objects)
+            used.insert(o.refId);
+    }
+    for (const QString& id : dialog.changes()) {
+        if (!id.isEmpty() && !used.contains(id))
+            (void)m_project->assets().remove(id);
+    }
+}
+
+bool StoryStudioWorkspace::setScenePictures(const QHash<int, QString>& pictures)
+{
+    if (!m_project || pictures.isEmpty())
+        return false;
+    commitText();
+    StoryDocument doc = m_project->story();
+    int drawn = 0, simple = 0;
+    for (auto it = pictures.cbegin(); it != pictures.cend(); ++it) {
+        if (it.key() < 0 || it.key() >= doc.board.scenes.size())
+            continue;
+        doc.board.scenes[it.key()].picture = it.value();
+        (it.value().isEmpty() ? simple : drawn) += 1;
+    }
+    if (doc == m_project->story() || !applyStory(doc, tr("Draw backgrounds")))
+        return false;
+    emit statusMessage(drawn > 0 ? tr("%n drawn background(s) added. Click Build Scenes to see them.", nullptr, drawn)
+                                 : tr("%n scene(s) use the simple background again. Click Build Scenes.", nullptr,
+                                      simple));
+    return true;
+}
+
 void StoryStudioWorkspace::refreshStyle()
 {
     const style::VideoStyle* st = m_project && !m_project->story().style.isEmpty() ? &m_project->story().style : nullptr;
@@ -759,8 +836,10 @@ bool StoryStudioWorkspace::makeStoryboard(bool confirm)
     story::ParseResult parsed = story::parseStory(current.text, libraryCast());
     style::applyPace(parsed.board, current.style); // moments as long as the video's shots
     // Keep what the user chose before: built scenes (by position) and casting.
-    for (int i = 0; i < parsed.board.scenes.size() && i < current.board.scenes.size(); ++i)
+    for (int i = 0; i < parsed.board.scenes.size() && i < current.board.scenes.size(); ++i) {
         parsed.board.scenes[i].sceneId = current.board.scenes.at(i).sceneId;
+        parsed.board.scenes[i].picture = current.board.scenes.at(i).picture;
+    }
     for (story::CastMember& m : parsed.board.cast) {
         if (const story::CastMember* old = current.board.castMember(m.name)) {
             if (!old->characterId.isEmpty())
@@ -872,6 +951,7 @@ void StoryStudioWorkspace::refreshBoard()
     if (!selectItem(selScene, selBeat) && !selectItem(selScene))
         m_tree->setCurrentItem(nullptr);
     m_build->setEnabled(board && !board->scenes.isEmpty());
+    m_drawButton->setEnabled(board && !board->scenes.isEmpty());
     m_open->setVisible(!sceneIdForOpening().isEmpty());
     refreshDetails();
 }

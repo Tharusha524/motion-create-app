@@ -1,0 +1,85 @@
+// A stand-in for the drawing program (sd-cli) in tests: same arguments, no
+// model. It prints progress lines like the real one and writes a small
+// picture (a PPM file, whatever the output name) of the asked size / 8.
+// What it does depends on words in the prompt:
+//   FAIL  -> "[ERROR] failed to load model" and exit code 1
+//   CRASH -> ends at once as a crash
+//   SLOW  -> 100 steps, 50 ms apart (to test Stop)
+//   NOPIC -> succeeds without writing a picture
+// The arguments are echoed, one per line, after "args".
+#ifdef _MSC_VER
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+
+#ifdef _WIN32
+#include <intrin.h>
+#endif
+
+int main(int argc, char** argv)
+{
+    std::string prompt, output;
+    int width = 512, height = 512, steps = 2;
+    std::printf("args\n");
+    for (int i = 1; i < argc; ++i) {
+        std::printf("%s\n", argv[i]);
+        if (i + 1 >= argc)
+            continue;
+        if (std::strcmp(argv[i], "--prompt") == 0)
+            prompt = argv[i + 1];
+        else if (std::strcmp(argv[i], "--output") == 0)
+            output = argv[i + 1];
+        else if (std::strcmp(argv[i], "--width") == 0)
+            width = std::atoi(argv[i + 1]);
+        else if (std::strcmp(argv[i], "--height") == 0)
+            height = std::atoi(argv[i + 1]);
+        else if (std::strcmp(argv[i], "--steps") == 0)
+            steps = std::atoi(argv[i + 1]);
+    }
+    std::printf("[INFO ] loading model\n");
+    std::fflush(stdout);
+    if (prompt.find("FAIL") != std::string::npos) {
+        std::printf("[ERROR] failed to load model\n");
+        return 1;
+    }
+    if (prompt.find("CRASH") != std::string::npos)
+#ifdef _WIN32
+        __fastfail(7);
+#else
+        std::abort();
+#endif
+    const bool slow = prompt.find("SLOW") != std::string::npos;
+    if (slow)
+        steps = 100;
+    for (int s = 1; s <= steps; ++s) {
+        std::printf("  |==========| %d/%d - 0.05s/it\r", s, steps);
+        std::fflush(stdout);
+        if (slow)
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    std::printf("\n[INFO ] sampling completed\n");
+    if (prompt.find("NOPIC") != std::string::npos || output.empty())
+        return 0;
+    const int w = width / 8 > 0 ? width / 8 : 1, h = height / 8 > 0 ? height / 8 : 1;
+    FILE* f = std::fopen(output.c_str(), "wb");
+    if (!f)
+        return 3;
+    std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            // Sky blue above, grass green below.
+            const unsigned char px[3] = {static_cast<unsigned char>(y < h / 2 ? 120 : 90),
+                                         static_cast<unsigned char>(y < h / 2 ? 190 : 180),
+                                         static_cast<unsigned char>(y < h / 2 ? 240 : 70)};
+            std::fwrite(px, 1, 3, f);
+        }
+    }
+    std::fclose(f);
+    std::printf("save result image to '%s'\n", output.c_str());
+    return 0;
+}

@@ -34,6 +34,8 @@ const QString recognitionModel = QStringLiteral("recognition/model");
 const QString recognitionLanguage = QStringLiteral("recognition/language");
 const QString storyModels = QStringLiteral("storyWriter/modelsDir");
 const QString storyModel = QStringLiteral("storyWriter/model");
+const QString drawingDir = QStringLiteral("drawing/dir");
+const QString drawingModel = QStringLiteral("drawing/model");
 const QString exportPrefs = QStringLiteral("export/preferences");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
@@ -270,6 +272,31 @@ void AppSettings::setStoryModel(const QString& modelId)
     m_settings->setValue(key::storyModel, modelId);
     emit storyWriterSettingsChanged();
 }
+
+QString AppSettings::builtInDrawingDirectory()
+{
+    const QStorageInfo d(QStringLiteral("D:/"));
+    if (d.isValid() && d.isReady() && !d.isReadOnly())
+        return QStringLiteral("D:/CartoonForge/Drawing");
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath(QStringLiteral("Drawing"));
+}
+
+QString AppSettings::drawingDirectory() const
+{
+    const QString stored = m_settings->value(key::drawingDir).toString();
+    return stored.isEmpty() ? builtInDrawingDirectory() : stored;
+}
+
+void AppSettings::setDrawingDirectory(const QString& path)
+{
+    const QString cleaned = path.trimmed().isEmpty() ? QString() : normalizePath(path.trimmed());
+    m_settings->setValue(key::drawingDir, cleaned);
+}
+
+QString AppSettings::drawingModel() const { return m_settings->value(key::drawingModel).toString(); }
+
+void AppSettings::setDrawingModel(const QString& modelId) { m_settings->setValue(key::drawingModel, modelId); }
 
 QString AppSettings::ffmpegPath() const { return m_settings->value(key::ffmpeg).toString(); }
 

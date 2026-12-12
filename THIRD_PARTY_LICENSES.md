@@ -76,6 +76,20 @@ No language models are shipped. Models a user adds are listed in Settings
 development tests (optional, `CF_TEST_STORY_MODEL`): Qwen3.5-4B
 Q4_K_M GGUF (Apache-2.0).
 
+## Drawing program and image models (not included)
+
+Neither is shipped. The user adds stable-diffusion.cpp's `sd-cli`
+(MIT; its release builds also contain ggml (MIT) and libwebp (BSD-3-Clause))
+to the drawing folder; the app only runs it as a separate program
+(TD-037). Image models a user adds are listed in **Draw Backgrounds** with
+the licence from their `model.json` or LICENSE file ("Not stated — check
+before sharing" when there is none). Used in development tests (optional,
+`CF_TEST_DRAW_DIR`): stable-diffusion.cpp master-1236 (CPU and Vulkan
+builds), the TAESD decoder (madebyollin/taesd, MIT) and SD-Turbo Q8 GGUF
+(Stability AI Community License: free use,
+also commercial, for individuals and organisations under US$1M yearly
+revenue; read it before selling videos).
+
 ## Rules for adding anything
 
 1. Check the licence of the code **and**, separately, of any models,

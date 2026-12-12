@@ -745,7 +745,9 @@ QColor harmonize(const QColor& color, const VideoStyle& style)
     s = clamp01(s * (1.0 + (satRatio - 1.0) * 0.7));
     const double lightRatio = std::clamp(style.brightness / 0.5, 0.6, 1.3);
     l = clamp01(l * (1.0 + (lightRatio - 1.0) * 0.3));
-    // Hue moves part of the way to the nearest colourful palette hue.
+    // Hue moves part of the way to the nearest colourful palette hue, the
+    // less the farther it is: a hue more than 60° away stays (an orange
+    // table must not turn green because the video is blue).
     if (h >= 0 && s > 0.08) {
         double best = 1e9, target = h;
         for (const QColor& p : style.palette) {
@@ -758,13 +760,14 @@ QColor harmonize(const QColor& color, const VideoStyle& style)
                 target = p.hslHueF();
             }
         }
-        if (best < 1e9) {
+        constexpr double kReach = 60.0 / 360.0;
+        if (best < kReach) {
             double diff = target - h;
             if (diff > 0.5)
                 diff -= 1.0;
             if (diff < -0.5)
                 diff += 1.0;
-            h = h + diff * 0.35;
+            h = h + diff * 0.35 * (1.0 - best / kReach);
             if (h < 0)
                 h += 1.0;
             if (h >= 1)

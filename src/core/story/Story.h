@@ -65,6 +65,9 @@ struct StoryScene {
     QString light;
     /// The camera stays still; otherwise it moves with the story (TD-031).
     bool stillCamera = false;
+    /// Background picture drawn by AI (asset id, TD-037); empty = the
+    /// scene template's shapes.
+    QString picture;
     QString sceneId; ///< Scene built from this one (empty = not built yet)
 
     /// Length of the scene's beats (without the lead-in and the end pause).

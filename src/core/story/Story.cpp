@@ -37,6 +37,7 @@ const QString name = QStringLiteral("name");
 const QString voice = QStringLiteral("voice");
 const QString narratorVoice = QStringLiteral("narratorVoice");
 const QString style = QStringLiteral("style");
+const QString picture = QStringLiteral("picture");
 } // namespace key
 
 QString toString(BeatKind kind)
@@ -143,6 +144,8 @@ QJsonObject StoryDocument::toJson() const
             o[key::light] = s.light;
         if (s.stillCamera)
             o[key::camera] = QStringLiteral("still");
+        if (!s.picture.isEmpty())
+            o[key::picture] = s.picture;
         scenes.append(o);
     }
     QJsonArray cast;
@@ -181,6 +184,7 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
             s.characters << c.toString();
         s.characters.removeAll(QString());
         s.sceneId = so.value(key::scene).toString();
+        s.picture = so.value(key::picture).toString();
         for (const QJsonValue& bv : so.value(key::beats).toArray()) {
             const QJsonObject bo = bv.toObject();
             StoryBeat b;
@@ -275,6 +279,8 @@ Status validateStory(const StoryDocument& story)
         if (s.beats.size() > kMaxBeatsPerScene)
             return Status::failure(
                 QStringLiteral("Storyboard scene \"%1\" has more than %2 moments.").arg(s.title).arg(kMaxBeatsPerScene));
+        if (s.picture.size() > 64)
+            return Status::failure(QStringLiteral("Storyboard scene \"%1\" has an invalid picture.").arg(s.title));
         if (!s.sceneId.isEmpty()) {
             if (sceneIds.contains(s.sceneId))
                 return Status::failure(QStringLiteral("Two storyboard scenes point to the same scene."));

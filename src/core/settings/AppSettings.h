@@ -102,6 +102,14 @@ public:
     QString storyModel() const;
     void setStoryModel(const QString& modelId);
 
+    /// AI drawing (TD-037): folder with the drawing program and image
+    /// models (prefers D:\CartoonForge\Drawing) and the chosen model id.
+    QString drawingDirectory() const;
+    void setDrawingDirectory(const QString& path);
+    static QString builtInDrawingDirectory();
+    QString drawingModel() const;
+    void setDrawingModel(const QString& modelId);
+
     /// Last export choices of the Production Studio (opaque to settings).
     QVariantMap exportPreferences() const;
     void setExportPreferences(const QVariantMap& preferences);

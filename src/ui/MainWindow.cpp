@@ -134,6 +134,7 @@ void MainWindow::buildWorkspaces()
     m_story = new StoryStudioWorkspace(m_stack);
     m_story->setVoices(m_voices.get());
     m_story->setStoryWriter(m_writer.get());
+    m_story->setSettings(&m_settings);
     connect(m_story, &StoryStudioWorkspace::statusMessage, this, [this](const QString& text) { showStatus(text); });
     connect(m_story, &StoryStudioWorkspace::openSceneRequested, this, [this](const QString& sceneId) {
         m_animation->selectScene(sceneId);

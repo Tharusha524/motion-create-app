@@ -12,6 +12,8 @@
 #include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/StoryStudioWorkspace.h"
 #include "ui/dialogs/VideoStyleDialog.h"
+#include "ui/dialogs/DrawBackgroundsDialog.h"
+#include "core/assets/AssetManager.h"
 #include "core/render/Ffmpeg.h"
 #include "core/scene/Lighting.h"
 #include "ui/scene/SceneCanvas.h"
@@ -24,6 +26,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QLabel>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -570,4 +573,92 @@ TEST(StoryStudio, StyleDialogWatchesAVideo)
     if (!shotDir.isEmpty())
         dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("video-style-dialog.png")));
     dialog.reject();
+}
+
+TEST(StoryStudio, DrawsBackgroundsWithAI)
+{
+    StoryFixture f;
+    f.studio->setStoryText(
+        s("Scene 1: At the office\nCharacters: Mia, Leo\nMia: Hello!\nLeo waves.\n\nScene 2: The street\nMia runs.\n"));
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    auto* button = f.find<QPushButton>("DrawBackgroundsButton");
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->isEnabled());
+
+    // A drawing folder with the stand-in program and a model.
+    const QDir root(QDir(f.tmp->path()).filePath(QStringLiteral("drawing")));
+    QDir().mkpath(root.filePath(QStringLiteral("engine")));
+    QDir().mkpath(root.filePath(QStringLiteral("turbo")));
+    ASSERT_TRUE(QFile::copy(QStringLiteral(CF_FAKE_DRAW), root.filePath(QStringLiteral("engine/sd-cli.exe"))));
+    {
+        QFile m(root.filePath(QStringLiteral("turbo/sd_turbo.gguf")));
+        ASSERT_TRUE(m.open(QIODevice::WriteOnly));
+        m.write("GGUF");
+        ASSERT_TRUE(m.resize(51LL * 1024 * 1024));
+    }
+    Project* project = &f.project();
+    auto import = [project](const QString& file) -> Result<QString> {
+        auto r = project->assets().importFile(file);
+        if (!r.ok())
+            return r.status();
+        return r.value().record.id;
+    };
+    const QString work = QDir(f.tmp->path()).filePath(QStringLiteral("work"));
+    const QList<story::StoryScene> scenes = f.project().story().board.scenes;
+
+    // Without the program nothing can be drawn.
+    {
+        DrawBackgroundsDialog none(QDir(f.tmp->path()).filePath(QStringLiteral("empty")), {}, scenes, {},
+                                   QSizeF(640, 360), work, import);
+        EXPECT_FALSE(none.canDraw());
+        EXPECT_TRUE(none.findChild<QLabel*>(QStringLiteral("DrawingTools"))->text().contains(s("not found")));
+        EXPECT_FALSE(none.startDrawing());
+    }
+
+    DrawBackgroundsDialog dialog(root.path(), {}, scenes, {}, QSizeF(640, 360), work, import, f.window.get());
+    dialog.show();
+    ASSERT_TRUE(dialog.canDraw());
+    EXPECT_EQ(dialog.modelId(), s("draw:turbo/sd_turbo.gguf"));
+    EXPECT_TRUE(dialog.promptFor(0).startsWith(s("office interior"))) << dialog.promptFor(0).toStdString();
+    EXPECT_TRUE(dialog.promptFor(1).startsWith(s("street"))) << dialog.promptFor(1).toStdString();
+    QSignalSpy done(&dialog, &DrawBackgroundsDialog::drawingFinished);
+    ASSERT_TRUE(dialog.startDrawing());
+    EXPECT_TRUE(dialog.isDrawing());
+    EXPECT_FALSE(dialog.findChild<QPushButton*>(QStringLiteral("DrawUse"))->isEnabled());
+    ASSERT_TRUE(done.wait(30000));
+    EXPECT_TRUE(done.first().first().toBool()) << dialog.status().toStdString();
+    const QHash<int, QString> changes = dialog.changes();
+    ASSERT_EQ(changes.size(), 2);
+    EXPECT_TRUE(dialog.findChild<QPushButton*>(QStringLiteral("DrawUse"))->isEnabled());
+    EXPECT_TRUE(dialog.status().contains(s("2 background")));
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("draw-backgrounds-dialog.png")));
+    const auto record = f.project().assets().find(changes.value(0));
+    ASSERT_TRUE(record.ok() && record.value().has_value());
+
+    // Using them is one undo step; building puts them in the scenes.
+    const int steps = f.undo().count();
+    ASSERT_TRUE(f.studio->setScenePictures(changes));
+    EXPECT_EQ(f.undo().count(), steps + 1);
+    EXPECT_EQ(f.project().story().board.scenes.at(0).picture, changes.value(0));
+    f.studio->setShowBuildTour(false);
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    const scene::Scene* office = f.project().scenes().find(f.project().story().board.scenes.at(0).sceneId);
+    ASSERT_NE(office, nullptr);
+    ASSERT_FALSE(office->objects.isEmpty());
+    EXPECT_EQ(office->objects.first().kind, scene::SceneObjectKind::Image);
+    EXPECT_EQ(office->objects.first().refId, changes.value(0));
+
+    // Back to the simple background for the first scene only.
+    DrawBackgroundsDialog again(root.path(), {}, f.project().story().board.scenes, {}, QSizeF(640, 360), work,
+                                import);
+    again.setSceneChecked(1, false);
+    again.useSimpleBackgrounds();
+    EXPECT_EQ(again.changes(), (QHash<int, QString>{{0, QString()}}));
+    ASSERT_TRUE(f.studio->setScenePictures(again.changes()));
+    EXPECT_TRUE(f.project().story().board.scenes.at(0).picture.isEmpty());
+    EXPECT_EQ(f.project().story().board.scenes.at(1).picture, changes.value(1));
+    f.undo().undo();
+    EXPECT_EQ(f.project().story().board.scenes.at(0).picture, changes.value(0));
 }
