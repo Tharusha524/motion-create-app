@@ -22,7 +22,7 @@
   app       │ CartoonForgeStudio.exe (main.cpp)            │
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
-  cf_ui     │ MainWindow, Workspaces, Dialogs, Theme       │  Qt Widgets
+  cf_ui     │ MainWindow, Workspaces, Dialogs, Theme, Tour │  Qt Widgets
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
   cf_core   │ project/ assets/ character/ scene/ document/ │  Qt Core/Gui/Sql
@@ -62,6 +62,8 @@ include any `QtWidgets` header.
 | `story/` | Story → storyboard → scenes (TD-022) | `StoryDocument` / `Storyboard` / `StoryScene` / `StoryBeat` / `CastMember`; `parseStory()` (rule-based, offline; `lightForText()` for time of day); `planBuild()` (works out new characters and scenes without changing anything), `applyBuild()` (one undo macro; staging, walking to named things and the story camera, TD-031); `storyWarnings()`; AI writer (TD-027): `findLanguageModels()`, `writerRequest()`, `cleanScript()`, `StoryWriterJob` (runs the `cf_llm` helper with `QProcess`, streams text, Stop) |
 | `speech/` | Text-to-speech, offline (TD-024) | `SpeechEngine` (plugin interface: voices, speak, unload), `SpeechRegistry` (all engines, thread-safe, one engine call at a time), `WindowsVoices` (SAPI 5: Desktop + OneCore voices), `VitsVoices` + `VitsTokenizer` (VITS ONNX models described by `voice.json`, ONNX Runtime C API loaded with `LoadLibrary`), `autoVoices()` / `storyVoices()`, `voiceLines()`, `SpeechJob` (worker thread), `placeSpokenLine()`, `applySpokenLines()` (one undo macro); lip sync and timing (TD-025): `loudness()`, `mouthShapes()`, `applyMouth()`, `insertTime()`, `lipSyncClip()`; mouth shapes from the words (TD-028): `mouthShapesForText()`, `frameMouthShapes()`; speech recognition (TD-026): `SpeechRecognizer` (plugin interface), `WhisperRecognizer` (whisper.cpp C API loaded with `LoadLibrary`, model header check), `toMono16k()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
+
+`cf_ui/tour` (TD-034): `TourOverlay` (a see-through widget over the main window that draws a cursor, plays a list of moves, clicks, drags and captions, swallows mouse input, Faster / Skip / Esc) and `startBuildTour()` (the script that replays a Story Studio build through the real studios).
 
 `cf_model3d` (below `cf_core`, TD-033): `model3d::Model` (meshes, materials, nodes, skins, clips, framing), `loadModel()` / `loadModelFile()`, `packAsGlb()`, `nodeMatrices()` / `posePrimitive()` (motions and skinning), `renderModel()` (software z-buffer, cartoon / soft / flat looks, outline), `ModelBuilder` and `sampleModels()`.
 | `system/` | Diagnostics | `currentProcessMemory()` |

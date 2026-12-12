@@ -75,6 +75,9 @@ public:
     QString defaultVoice() const;
     void setDefaultVoice(const QString& voiceId);
     /// Speaking speed of made voices (0.5..2).
+    /// Story Studio: show the cursor tour after Build Scenes (TD-034).
+    bool showBuildTour() const;
+    void setShowBuildTour(bool show);
     double voiceSpeed() const;
     void setVoiceSpeed(double speed);
 

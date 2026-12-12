@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.5. This version covers projects, the Character Studio, the
+_Version 0.8.6. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -321,6 +321,15 @@ characters that you then change in the other studios.
    and Production studios. **Open in Animation Studio** shows the selected
    scene. One **Ctrl+Z** undoes the whole build. Built characters blink
    now and then, and while someone speaks the others look at them.
+   With **Show me how it's built** ticked (next to Build Scenes; on by
+   default), a cursor then walks you through what was made: it opens
+   each scene in the Scene Studio, drags the characters in, shows the
+   motions and plays the scene in the Animation Studio, and visits the
+   Audio Studio for the lines. A caption at the bottom says what is
+   happening. **Faster** speeds it up (1×, 2×, 4×); **Skip to end** or
+   **Esc** stops it. While it runs, mouse clicks on the window are
+   ignored. The scenes are already complete before the tour starts, so
+   skipping loses nothing. Untick the box to go straight to the result.
 
 **How to write so the app understands:**
 

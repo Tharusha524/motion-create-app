@@ -1124,8 +1124,12 @@ void SceneStudioWorkspace::refreshCurrent()
     m_duplicateScene->setEnabled(s);
     m_deleteScene->setEnabled(s);
     m_paletteTabs->setEnabled(s);
-    if (!m_canvas->isInteracting())
-        m_canvas->setScene(s ? std::optional<Scene>(*shownScene()) : std::nullopt);
+    if (!m_canvas->isInteracting()) {
+        std::optional<Scene> shown = s ? std::optional<Scene>(*shownScene()) : std::nullopt;
+        if (shown && !m_tourHidden.isEmpty())
+            shown->objects.removeIf([this](const SceneObject& o) { return m_tourHidden.contains(o.id); });
+        m_canvas->setScene(shown);
+    }
 
     int missing = 0;
     if (s) {
@@ -1486,6 +1490,13 @@ QString SceneStudioWorkspace::addItem(const QString& payload, std::optional<QPoi
     m_canvas->selectObject(object.id);
     m_canvas->setFocus();
     return object.id;
+}
+
+void SceneStudioWorkspace::setTourHidden(const QSet<QString>& objectIds)
+{
+    m_tourHidden = objectIds;
+    m_canvas->selectObject(QString());
+    refreshCurrent();
 }
 
 QString SceneStudioWorkspace::importSampleModel(const QString& sampleId)

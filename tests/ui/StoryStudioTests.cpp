@@ -11,6 +11,9 @@
 #include "ui/workspaces/AudioStudioWorkspace.h"
 #include "ui/workspaces/PlannedWorkspace.h"
 #include "ui/workspaces/StoryStudioWorkspace.h"
+#include "ui/scene/SceneCanvas.h"
+#include "ui/tour/TourOverlay.h"
+#include "ui/workspaces/SceneStudioWorkspace.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -24,6 +27,10 @@
 #include <QTest>
 #include <QTreeWidget>
 #include <QUndoStack>
+
+#include <QElapsedTimer>
+
+#include <QPointer>
 
 #include <gtest/gtest.h>
 
@@ -143,6 +150,7 @@ TEST(StoryStudio, ExampleToStoryboardToScenes)
 
     QPushButton* build = f.find<QPushButton>("BuildScenes");
     ASSERT_TRUE(build->isEnabled());
+    f.studio->setShowBuildTour(false); // the tour has its own test
     QTest::mouseClick(build, Qt::LeftButton); // first build: nothing to replace, no question
     EXPECT_EQ(f.project().scenes().count(), 3);
     EXPECT_EQ(f.project().characters().count(), 2);
@@ -272,6 +280,86 @@ TEST(StoryStudio, CastingAndBuildingAgain)
     EXPECT_EQ(f.studio->storyboard()->scenes.size(), 3);
     EXPECT_EQ(f.find<QPlainTextEdit>("StoryText")->toPlainText(), story::exampleStory());
     EXPECT_EQ(f.find<QTreeWidget>("Storyboard")->topLevelItemCount(), 3);
+}
+
+TEST(StoryStudio, BuildTourShowsTheSteps)
+{
+    StoryFixture f;
+    f.studio->setStoryText(story::exampleStory());
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    auto* showTour = f.find<QCheckBox>("ShowBuildTour");
+    ASSERT_NE(showTour, nullptr);
+    EXPECT_TRUE(showTour->isChecked()) << "on by default";
+
+    QTest::mouseClick(f.find<QPushButton>("BuildScenes"), Qt::LeftButton);
+    EXPECT_EQ(f.project().scenes().count(), 3) << "everything is built at once, before the tour";
+    QPointer<TourOverlay> tour = f.window->findChild<TourOverlay*>(QStringLiteral("TourOverlay"));
+    ASSERT_TRUE(tour);
+    EXPECT_TRUE(tour->isRunning());
+    EXPECT_TRUE(tour->isVisible());
+    EXPECT_TRUE(tour->captionTitle().contains(s("Building")));
+    tour->setSpeed(4);
+
+    auto waitFor = [&](const std::function<bool()>& done, int ms = 20000) {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < ms)
+            QTest::qWait(20);
+        return done();
+    };
+    // A character is being dragged into the first scene: the Scene Studio
+    // shows the background without the characters that are not in yet.
+    ASSERT_TRUE(waitFor([&] { return tour && tour->captionText().startsWith(s("Adding")); }));
+    auto* scenes = qobject_cast<SceneStudioWorkspace*>(f.window->workspace(QStringLiteral("scene")));
+    ASSERT_NE(scenes, nullptr);
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("scene"));
+    const QString firstId = f.project().story().board.scenes.at(0).sceneId;
+    EXPECT_EQ(scenes->currentSceneId(), firstId);
+    const int allObjects = int(f.project().scenes().find(firstId)->objects.size());
+    ASSERT_TRUE(scenes->canvas()->scene());
+    EXPECT_LT(int(scenes->canvas()->scene()->objects.size()), allObjects);
+    f.screenshot(QStringLiteral("tour-adding-character"));
+
+    // Clicks on the window are ignored while the tour plays.
+    const QString before = f.window->currentWorkspaceId();
+    QTest::mouseClick(tour, Qt::LeftButton, {}, QPoint(100, 120));
+    EXPECT_EQ(f.window->currentWorkspaceId(), before);
+
+    // The motions play in the Animation Studio.
+    ASSERT_TRUE(waitFor([&] { return tour && tour->captionText().contains(s("Playing")); }));
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("animation"));
+    EXPECT_EQ(int(scenes->canvas()->scene()->objects.size()), allObjects) << "all characters are in";
+    f.screenshot(QStringLiteral("tour-playing"));
+
+    // Esc skips to the end: the first scene, ready to play.
+    QTest::keyClick(tour, Qt::Key_Escape);
+    EXPECT_FALSE(tour && tour->isRunning());
+    QTest::qWait(50);
+    EXPECT_FALSE(tour) << "the tour removes itself";
+    auto* anim = qobject_cast<AnimationStudioWorkspace*>(f.window->workspace(QStringLiteral("animation")));
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("animation"));
+    EXPECT_EQ(anim->currentSceneId(), firstId);
+    EXPECT_FALSE(anim->isPlaying());
+
+    // Played to the end it finishes by itself.
+    f.undo().undo();
+    f.window->showWorkspace(QStringLiteral("story"));
+    QTest::mouseClick(f.find<QPushButton>("BuildScenes"), Qt::LeftButton);
+    tour = f.window->findChild<TourOverlay*>(QStringLiteral("TourOverlay"));
+    ASSERT_TRUE(tour);
+    tour->setSpeed(64);
+    ASSERT_TRUE(waitFor([&] { return !tour; }, 60000));
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("animation"));
+
+    // Turned off, Build Scenes just builds (and the choice is remembered).
+    f.undo().undo();
+    f.window->showWorkspace(QStringLiteral("story"));
+    showTour->setChecked(false);
+    EXPECT_FALSE(f.settings->showBuildTour());
+    QTest::mouseClick(f.find<QPushButton>("BuildScenes"), Qt::LeftButton);
+    EXPECT_EQ(f.project().scenes().count(), 3);
+    EXPECT_EQ(f.window->findChild<TourOverlay*>(QStringLiteral("TourOverlay")), nullptr);
+    EXPECT_EQ(f.window->currentWorkspaceId(), QStringLiteral("story"));
 }
 
 TEST(StoryStudio, RecordingReplacesADialoguePlaceholder)

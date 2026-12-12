@@ -77,11 +77,18 @@ public:
     /// Builds the scenes. With confirm, asks before replacing scenes built
     /// earlier from the story.
     bool buildScenes(bool confirm = true);
+    bool showBuildTour() const;
+    void setShowBuildTour(bool show);
+    /// Scenes built from the storyboard, in story order.
+    QStringList builtSceneIds() const;
 
 signals:
     void statusMessage(const QString& text);
     /// "Open in Animation Studio" was clicked for a built scene.
     void openSceneRequested(const QString& sceneId);
+    /// Build Scenes was clicked with "Show me how it's built" on (TD-034).
+    void buildTourRequested(const QStringList& sceneIds);
+    void showBuildTourChanged(bool show);
 
 protected:
     void hideEvent(QHideEvent* event) override;
@@ -136,6 +143,7 @@ private:
     QTableWidget* m_cast = nullptr;
     QListWidget* m_warnings = nullptr;
     QPushButton* m_build = nullptr;
+    class QCheckBox* m_showBuild = nullptr;
     QPushButton* m_makeVoices = nullptr;
     QComboBox* m_narratorVoice = nullptr;
     VoiceService* m_voices = nullptr;

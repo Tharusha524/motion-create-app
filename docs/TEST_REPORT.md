@@ -1,5 +1,23 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (guided build tour), version 0.8.6
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **274 / 274 passed** (the optional real AI-writer model test skipped: no AI writer change) |
+| Release UI | `cf_ui_tests` | **79 / 79 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.6, close via window | Responding, exit code 0, private memory 71.7 MB |
+
+New test: StoryStudio.BuildTourShowsTheSteps — the box is on by default;
+Build starts the tour with a caption; while a character is being added the
+Scene Studio shows fewer objects; mouse clicks on the overlay change
+nothing; while playing, the Animation Studio shows every object; Esc stops
+the tour and leaves the first scene at frame 0, not playing; at 64× it ends
+by itself; with the box off no tour starts and the setting is saved.
+Screenshots: `tour-adding-character`, `tour-playing` (`CF_SCREENSHOT_DIR`).
+
+Changed: StoryStudio.ExampleToStoryboardToScenes turns the tour off first.
+
 ## Run: 2026-12-12 — Phase 8 (3D module), version 0.8.5
 
 | Run | Command | Result |

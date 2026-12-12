@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QIcon>
 #include <QPointer>
+#include <QSet>
 #include <QThreadPool>
 
 #include <functional>
@@ -63,6 +64,10 @@ public:
     bool setSelectedLocked(bool locked);
     bool alignSelected(const QString& how); ///< "center-h", "center-v", "fill"
 
+    /// Build tour (TD-034): these objects are left out of the canvas (not out
+    /// of the scene) until they are "dragged in". Empty = show everything.
+    void setTourHidden(const QSet<QString>& objectIds);
+
     SceneCanvas* canvas() const { return m_canvas; }
     QListWidget* sceneList() const { return m_sceneList; }
     QListWidget* layerList() const { return m_layerList; }
@@ -110,6 +115,7 @@ private:
     QHash<QString, QIcon> m_thumbnails; ///< key: id + modified time
     QThreadPool m_thumbPool;            ///< Image palette thumbnails (one thread)
     quint64 m_generation = 0;           ///< Bumped on project change; stale jobs are ignored
+    QSet<QString> m_tourHidden;
 
     QStackedWidget* m_stack = nullptr;
 

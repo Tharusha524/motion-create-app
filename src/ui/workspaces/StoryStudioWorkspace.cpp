@@ -13,6 +13,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QSignalBlocker>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -304,8 +305,18 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
     m_build->setObjectName(QStringLiteral("BuildScenes"));
     m_build->setProperty("primary", true);
     m_build->setToolTip(tr("Make the scenes and any missing characters. You can undo it."));
-    connect(m_build, &QPushButton::clicked, this, [this] { buildScenes(true); });
+    connect(m_build, &QPushButton::clicked, this, [this] {
+        if (buildScenes(true) && m_showBuild->isChecked())
+            emit buildTourRequested(builtSceneIds());
+    });
     buildRow->addWidget(m_build);
+    m_showBuild = new QCheckBox(tr("Show me how it's built"), panel);
+    m_showBuild->setObjectName(QStringLiteral("ShowBuildTour"));
+    m_showBuild->setChecked(true);
+    m_showBuild->setToolTip(tr("After building, a cursor shows the steps: the background, the characters dragged in, "
+                               "the motions and the voices. Skip it at any time (Esc)."));
+    connect(m_showBuild, &QCheckBox::toggled, this, &StoryStudioWorkspace::showBuildTourChanged);
+    buildRow->addWidget(m_showBuild);
     m_makeVoices = new QPushButton(loadIcon(QStringLiteral("audio")), tr("Make Voices"), panel);
     m_makeVoices->setObjectName(QStringLiteral("MakeVoices"));
     m_makeVoices->setToolTip(tr("Read the dialogue of the built scenes aloud with the chosen voices. "
@@ -1089,6 +1100,26 @@ QString StoryStudioWorkspace::sceneIdForOpening() const
             return sc.sceneId;
     }
     return {};
+}
+
+bool StoryStudioWorkspace::showBuildTour() const { return m_showBuild->isChecked(); }
+
+void StoryStudioWorkspace::setShowBuildTour(bool show)
+{
+    const QSignalBlocker block(m_showBuild);
+    m_showBuild->setChecked(show);
+}
+
+QStringList StoryStudioWorkspace::builtSceneIds() const
+{
+    QStringList ids;
+    if (!m_project)
+        return ids;
+    for (const story::StoryScene& sc : m_project->story().board.scenes) {
+        if (!sc.sceneId.isEmpty() && m_project->scenes().contains(sc.sceneId) && !ids.contains(sc.sceneId))
+            ids << sc.sceneId;
+    }
+    return ids;
 }
 
 bool StoryStudioWorkspace::buildScenes(bool confirm)

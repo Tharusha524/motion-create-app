@@ -1,5 +1,7 @@
 #include "ui/MainWindow.h"
 
+#include "ui/tour/BuildTour.h"
+
 #include "core/Version.h"
 #include "core/audio/AudioCache.h"
 #include "core/render/Ffmpeg.h"
@@ -136,6 +138,21 @@ void MainWindow::buildWorkspaces()
     connect(m_story, &StoryStudioWorkspace::openSceneRequested, this, [this](const QString& sceneId) {
         m_animation->selectScene(sceneId);
         showWorkspace(QStringLiteral("animation"));
+    });
+    m_story->setShowBuildTour(m_settings.showBuildTour());
+    connect(m_story, &StoryStudioWorkspace::showBuildTourChanged, this,
+            [this](bool show) { m_settings.setShowBuildTour(show); });
+    connect(m_story, &StoryStudioWorkspace::buildTourRequested, this, [this](const QStringList& sceneIds) {
+        BuildTourParts parts;
+        parts.window = this;
+        parts.nav = m_nav;
+        parts.showWorkspace = [this](const QString& id) { showWorkspace(id); };
+        parts.story = m_story;
+        parts.scenes = m_scenes;
+        parts.animation = m_animation;
+        parts.audio = m_audio;
+        parts.project = m_projects.current();
+        startBuildTour(parts, sceneIds);
     });
     addWorkspace(m_story);
     m_audio = new AudioStudioWorkspace(m_stack);

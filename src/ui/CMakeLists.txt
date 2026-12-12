@@ -7,6 +7,8 @@ add_library(cf_ui STATIC
     workspaces/Workspace.h                  workspaces/Workspace.cpp
     workspaces/PlannedWorkspace.h           workspaces/PlannedWorkspace.cpp
     workspaces/StoryStudioWorkspace.h       workspaces/StoryStudioWorkspace.cpp
+    tour/TourOverlay.h                      tour/TourOverlay.cpp
+    tour/BuildTour.h                        tour/BuildTour.cpp
     workspaces/DashboardWorkspace.h         workspaces/DashboardWorkspace.cpp
     workspaces/AssetLibraryWorkspace.h      workspaces/AssetLibraryWorkspace.cpp
     workspaces/CharacterStudioWorkspace.h   workspaces/CharacterStudioWorkspace.cpp

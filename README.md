@@ -4,14 +4,15 @@ A free, offline-first 2D cartoon creation studio for Windows. It targets
 ordinary laptops: an Intel i5 with integrated graphics, 16 GB RAM and no
 NVIDIA GPU.
 
-> **Status: Phase 8 (Advanced) in progress — version 0.8.5: facial animation, parallax, lighting, smarter story scenes and 3D models.**
+> **Status: Phase 8 (Advanced) in progress — version 0.8.6: facial animation, parallax, lighting, smarter story scenes, 3D models and a guided build tour.**
 > Projects, the Character, Scene, Animation, Story, Audio and Production
 > studios, the asset library, settings, undo/redo, autosave and crash
 > recovery work. Optional offline AI features (Phase 7): text-to-speech
 > voices, lip sync, subtitles, speech recognition and an AI story writer.
 > Phase 8 so far: mouth shapes from the words, blinks and eye looks;
 > parallax depth and camera moves; lighting, shadows and glowing lights;
-> story scenes with time of day, staging and a moving camera.
+> story scenes with time of day, staging and a moving camera; 3D models;
+> a cursor tour that shows how a story is built.
 > See [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## What works today

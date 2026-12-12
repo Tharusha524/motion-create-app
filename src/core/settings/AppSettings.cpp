@@ -27,6 +27,7 @@ const QString voiceModels = QStringLiteral("voices/modelsDir");
 const QString onnxRuntime = QStringLiteral("voices/onnxRuntime");
 const QString defaultVoice = QStringLiteral("voices/default");
 const QString voiceSpeed = QStringLiteral("voices/speed");
+const QString showBuildTour = QStringLiteral("story/showBuildTour");
 const QString recognitionModels = QStringLiteral("recognition/modelsDir");
 const QString whisperDir = QStringLiteral("recognition/whisperDir");
 const QString recognitionModel = QStringLiteral("recognition/model");
@@ -157,6 +158,10 @@ void AppSettings::setDefaultVoice(const QString& voiceId)
     m_settings->setValue(key::defaultVoice, voiceId);
     emit voiceSettingsChanged();
 }
+
+bool AppSettings::showBuildTour() const { return m_settings->value(key::showBuildTour, true).toBool(); }
+
+void AppSettings::setShowBuildTour(bool show) { m_settings->setValue(key::showBuildTour, show); }
 
 double AppSettings::voiceSpeed() const
 {

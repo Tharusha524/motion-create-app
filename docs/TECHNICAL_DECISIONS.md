@@ -674,3 +674,33 @@ format 5, which older builds refuse with "saved by a newer version"; scenes
 without one stay format 4. Older builds list model assets as images that
 cannot be drawn.
 
+## TD-034 — A guided cursor tour of the story build (2026-12-12)
+
+**Decision:** after **Build Scenes** in the Story Studio, a drawn cursor
+walks through what was built, in the real studios: it clicks the Scene
+Studio, drags each character from the *Add to scene* palette onto the
+canvas, opens the Animation Studio, sweeps the timeline and plays the
+scene, then visits the Audio Studio when the scene has lines. Captions say
+what is happening. It is on by default (**Show me how it's built**, saved
+as `story/showBuildTour`) and only runs after a build.
+
+- **Replay, not real work:** the build is still done first, at once, as one
+  undo step. The tour hides the built characters in the Scene Studio canvas
+  (`setTourHidden`, a view-only filter) and shows each one as the cursor
+  drops it. Skipping, Esc or closing the tour therefore never leaves a
+  half-built project.
+- **`TourOverlay`:** a transparent child widget covering the main window. It
+  plays a queue of steps (move, click, press, release, caption, wait, run)
+  with eased movement and click ripples, and swallows mouse and wheel input
+  so the user cannot interfere. **Faster** cycles 1×/2×/4×; **Skip to end**
+  and Esc run the remaining actions instantly, so the app ends in the same
+  state (Animation Studio, first scene, frame 0).
+- **The real OS cursor is not moved** (no `QCursor::setPos` or synthetic
+  input): the user keeps their mouse, and the tour works the same in tests.
+
+**Why:** the user asked to *see* how the automatic process makes a cartoon.
+Replaying keeps the build fast, safe and undoable, while the tour teaches
+where each part lives in the app.
+
+**Consequences:** the tour takes about 15–25 s per scene at 1×. Keyboard
+shortcuts other than Esc are not blocked while it runs (KI-061).
