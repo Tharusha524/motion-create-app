@@ -2,6 +2,7 @@
 
 #include "core/character/CharacterRenderer.h"
 #include "core/scene/Scene.h"
+#include "model3d/Model.h"
 
 #include <QImage>
 #include <QPolygonF>
@@ -21,6 +22,12 @@ struct SceneContext {
     character::ImageResolver images;
     /// Optional: speeds up repeated drawing of characters (editing canvas).
     class CharacterSpriteCache* sprites = nullptr;
+    /// 3D model by asset id, or nullptr if it is missing or unreadable (TD-033).
+    std::function<std::shared_ptr<const model3d::Model>(const QString&)> models;
+    /// Optional: keeps recent pictures of 3D models (editing canvas).
+    class ModelSpriteCache* modelSprites = nullptr;
+    /// Frames per second: how fast 3D model motions play.
+    double fps = 24.0;
 };
 
 /// Object coordinates -> scene coordinates.
@@ -36,7 +43,7 @@ QRectF objectBounds(const SceneObject& object, const SceneContext& context);
 /// are skipped unless includeLocked. Returns its index or -1.
 int objectAt(const Scene& scene, const SceneContext& context, const QPointF& point, bool includeLocked = false);
 
-/// True if the object's character or image no longer exists.
+/// True if the object's character, image or 3D model no longer exists.
 bool isObjectMissing(const SceneObject& object, const SceneContext& context);
 
 /// Draws one object at the painter's current transform (scene coordinates).

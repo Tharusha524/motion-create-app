@@ -153,7 +153,7 @@ TEST(SceneAudioModel, SavedInsideTheSceneAndOldFilesOpen)
     auto back = scene::Scene::fromJsonBytes(s.toJsonBytes());
     ASSERT_TRUE(back.ok()) << back.error().toStdString();
     EXPECT_EQ(back.value().audio, s.audio);
-    EXPECT_EQ(s.toJson().value(QStringLiteral("formatVersion")).toInt(), scene::kSceneFormatVersion);
+    EXPECT_EQ(s.toJson().value(QStringLiteral("formatVersion")).toInt(), 4); // no 3D models (TD-033)
 
     // A scene without sound writes no "audio" field; format 2 and 3 files open.
     scene::Scene silent = scene::makeScene(QStringLiteral("Quiet"), QSizeF(1280, 720));

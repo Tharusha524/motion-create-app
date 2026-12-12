@@ -68,6 +68,7 @@ add_executable(cf_core_tests
     core/SpeechTests.cpp
     core/SubtitleTests.cpp
     core/StoryWriterTests.cpp
+    core/Model3dTests.cpp
 )
 target_include_directories(cf_core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cf_core_tests PRIVATE CF_TEST_TMP_DIR="${CF_TEST_TMP_DIR}"

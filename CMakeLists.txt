@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.8.4
+    VERSION 0.8.5
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -24,6 +24,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CfDeploy)
 
+add_subdirectory(src/model3d)
 add_subdirectory(src/core)
 add_subdirectory(src/ui)
 add_subdirectory(src/app)

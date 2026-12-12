@@ -1,6 +1,7 @@
 #include "core/render/ProjectExport.h"
 
 #include "core/assets/AssetImageCache.h"
+#include "core/assets/AssetModelCache.h"
 #include "core/audio/AudioCache.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
@@ -47,6 +48,13 @@ ExportInput makeExportInput(Project& project, const QStringList& sceneIds, const
                     warn(QObject::tr("Scene \"%1\": the image of \"%2\" is missing.").arg(s->name, o.name));
                 else
                     in.images.insert(o.refId, image);
+            }
+            if (o.kind == scene::SceneObjectKind::Model && !in.models.contains(o.refId)) {
+                if (auto model = project.assetModels().model(o.refId))
+                    in.models.insert(o.refId, model);
+                else
+                    warn(QObject::tr("Scene \"%1\": the 3D model of \"%2\" cannot be shown (%3).")
+                             .arg(s->name, o.name, project.assetModels().error(o.refId)));
             }
         }
         // Images used by image-based characters.

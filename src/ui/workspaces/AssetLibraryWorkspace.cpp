@@ -1,6 +1,7 @@
 #include "ui/workspaces/AssetLibraryWorkspace.h"
 
 #include "core/assets/AssetImageCache.h"
+#include "core/assets/AssetModelCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/assets/ThumbnailCache.h"
@@ -82,8 +83,8 @@ AssetLibraryWorkspace::AssetLibraryWorkspace(AppSettings& settings, QWidget* par
         auto* title = new QLabel(tr("Asset Library"), emptyPage);
         title->setObjectName(QStringLiteral("Heading"));
         l->addWidget(title);
-        auto* text = new QLabel(tr("Open or create a project to manage its images, vector art, audio and video "
-                                   "files. Imported files are copied into the project folder so it stays "
+        auto* text = new QLabel(tr("Open or create a project to manage its images, vector art, audio, video and 3D "
+                                   "model files. Imported files are copied into the project folder so it stays "
                                    "complete when moved or backed up."),
                                 emptyPage);
         text->setObjectName(QStringLiteral("Muted"));
@@ -122,7 +123,7 @@ QWidget* AssetLibraryWorkspace::buildLibraryPage()
     auto* importButton = new QPushButton(loadIcon(QStringLiteral("import")), tr("Import Files…"), page);
     importButton->setObjectName(QStringLiteral("ImportFilesButton"));
     importButton->setProperty("accent", true);
-    importButton->setToolTip(tr("Copy images, SVG, audio or video files into this project. You can also drag "
+    importButton->setToolTip(tr("Copy images, SVG, audio, video or 3D model (.glb, .gltf) files into this project. You can also drag "
                                 "files onto this page."));
     connect(importButton, &QPushButton::clicked, this, &AssetLibraryWorkspace::onImportClicked);
     m_importButton = importButton;
@@ -339,6 +340,7 @@ QIcon AssetLibraryWorkspace::placeholderIcon(const AssetRecord& record) const
     switch (record.category) {
     case AssetCategory::Audio: return loadIcon(QStringLiteral("file-audio"));
     case AssetCategory::Video: return loadIcon(QStringLiteral("file-video"));
+    case AssetCategory::Model: return loadIcon(QStringLiteral("file-model"));
     case AssetCategory::Image:
     case AssetCategory::Vector: break;
     }
@@ -408,7 +410,8 @@ void AssetLibraryWorkspace::reload()
 
 void AssetLibraryWorkspace::requestThumbnail(const AssetRecord& record)
 {
-    if (!m_project || (record.category != AssetCategory::Image && record.category != AssetCategory::Vector))
+    if (!m_project || (record.category != AssetCategory::Image && record.category != AssetCategory::Vector &&
+                       record.category != AssetCategory::Model))
         return;
     const QString source = m_project->assets().absolutePath(record);
     if (source.isEmpty())
@@ -678,6 +681,7 @@ void AssetLibraryWorkspace::onRemoveClicked()
     }
     m_thumbnails.remove(record->id);
     m_project->assetImages().invalidate(record->id);
+    m_project->assetModels().invalidate(record->id);
     emit statusMessage(tr("Removed \"%1\"").arg(record->name));
     reload();
 }
@@ -704,6 +708,7 @@ void AssetLibraryWorkspace::onRelocateClicked()
     }
     m_thumbnails.remove(record->id);
     m_project->assetImages().invalidate(record->id);
+    m_project->assetModels().invalidate(record->id);
     emit statusMessage(tr("Relocated \"%1\"").arg(record->name));
     reload();
 }

@@ -126,7 +126,7 @@ QStringList SceneLibrary::scenesUsingAsset(const QString& assetId) const
     QStringList names;
     for (const Scene& s : m_scenes) {
         if (std::any_of(s.objects.begin(), s.objects.end(), [&](const SceneObject& o) {
-                return o.kind == SceneObjectKind::Image && o.refId == assetId;
+                return (o.kind == SceneObjectKind::Image || o.kind == SceneObjectKind::Model) && o.refId == assetId;
             }) || s.audio.usesAsset(assetId))
             names << s.name;
     }

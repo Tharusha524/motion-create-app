@@ -1,4 +1,5 @@
 #include "core/assets/AssetManager.h"
+#include "core/assets/AssetModelCache.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/project/ProjectManager.h"
@@ -487,6 +488,73 @@ TEST(SceneStudio, LightingAndShadowControls)
     QCoreApplication::processEvents();
     EXPECT_EQ(preset->currentData().toString(), QStringLiteral("night"));
     f.screenshot(QStringLiteral("phase8-lighting"));
+}
+
+TEST(SceneStudio, ThreeDModels)
+{
+    SceneFixture f;
+    f.studio->createScene(QStringLiteral("park"));
+    // The 3D tab offers the built-in samples before any model is imported.
+    QListWidgetItem* robot = f.paletteItem(f.studio->modelPalette(), QStringLiteral("sample-model:robot"));
+    ASSERT_NE(robot, nullptr);
+    EXPECT_FALSE(robot->icon().isNull());
+    const int before = int(f.current().objects.size());
+    emit f.studio->modelPalette()->itemDoubleClicked(robot);
+    ASSERT_EQ(int(f.current().objects.size()), before + 1);
+    const SceneObject model = f.selected();
+    EXPECT_EQ(model.kind, SceneObjectKind::Model);
+    EXPECT_EQ(model.name, QStringLiteral("Robot"));
+    // Copied into the project as an asset; the palette now lists it.
+    auto record = f.project().assets().find(model.refId);
+    ASSERT_TRUE(record.ok() && record.value());
+    EXPECT_EQ(record.value()->category, AssetCategory::Model);
+    EXPECT_NE(f.paletteItem(f.studio->modelPalette(), QStringLiteral("model:") + model.refId), nullptr);
+    EXPECT_EQ(f.paletteItem(f.studio->modelPalette(), QStringLiteral("sample-model:robot")), nullptr);
+    // Adding the sample again reuses the same asset.
+    ASSERT_FALSE(f.studio->addItem(QStringLiteral("model:") + model.refId).isEmpty());
+    EXPECT_EQ(f.selected().refId, model.refId);
+    f.undo().undo();
+    f.studio->selectObject(model.id);
+
+    // Properties: turn, tilt, motion, look and outline, each undoable.
+    auto* yaw = f.child<QDoubleSpinBox>(QStringLiteral("ModelYaw"));
+    auto* pitch = f.child<QDoubleSpinBox>(QStringLiteral("ModelPitch"));
+    auto* clip = f.child<QComboBox>(QStringLiteral("ModelClip"));
+    auto* style = f.child<QComboBox>(QStringLiteral("ModelStyle"));
+    auto* outline = f.child<QCheckBox>(QStringLiteral("ModelOutline"));
+    ASSERT_TRUE(yaw && pitch && clip && style && outline);
+    EXPECT_TRUE(yaw->isVisibleTo(f.window.get()));
+    EXPECT_FALSE(f.child<QComboBox>(QStringLiteral("ObjectExpression"))->isVisibleTo(f.window.get()));
+    yaw->setValue(90);
+    EXPECT_EQ(f.selected().modelYaw, 90);
+    pitch->setValue(20);
+    EXPECT_EQ(f.selected().modelPitch, 20);
+    EXPECT_EQ(clip->count(), 4) << "Standing still + Idle, Wave, Walk";
+    clip->setCurrentIndex(clip->findData(QStringLiteral("Wave")));
+    emit clip->activated(clip->currentIndex());
+    EXPECT_EQ(f.selected().modelClip, QStringLiteral("Wave"));
+    style->setCurrentIndex(style->findData(QStringLiteral("soft")));
+    emit style->activated(style->currentIndex());
+    EXPECT_EQ(f.selected().modelStyle, QStringLiteral("soft"));
+    outline->setChecked(false);
+    EXPECT_FALSE(f.selected().modelOutline);
+    f.undo().undo();
+    EXPECT_TRUE(f.selected().modelOutline);
+    f.screenshot(QStringLiteral("scene-3d-model"));
+
+    // Saved and opened again.
+    const QString sceneId = f.current().id;
+    const QString root = f.project().rootPath();
+    ASSERT_TRUE(f.project().save().ok());
+    f.projects.closeProject();
+    ASSERT_TRUE(f.projects.openProject(root).ok());
+    const Scene* reopened = f.projects.current()->scenes().find(sceneId);
+    ASSERT_NE(reopened, nullptr);
+    const SceneObject* back = reopened->object(model.id);
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(back->modelYaw, 90);
+    EXPECT_EQ(back->modelClip, QStringLiteral("Wave"));
+    EXPECT_TRUE(f.projects.current()->assetModels().model(back->refId));
 }
 
 TEST(SceneStudio, Screenshots)

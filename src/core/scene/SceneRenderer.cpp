@@ -1,6 +1,7 @@
 #include "core/scene/SceneRenderer.h"
 
 #include "core/scene/CharacterSpriteCache.h"
+#include "core/scene/ModelSpriteCache.h"
 
 #include <QLinearGradient>
 #include <QRadialGradient>
@@ -24,6 +25,37 @@ const character::Character* findCharacter(const SceneObject& o, const SceneConte
 QImage findImage(const SceneObject& o, const SceneContext& ctx)
 {
     return (o.kind == SceneObjectKind::Image && ctx.images) ? ctx.images(o.refId) : QImage();
+}
+
+std::shared_ptr<const model3d::Model> findModel(const SceneObject& o, const SceneContext& ctx)
+{
+    return (o.kind == SceneObjectKind::Model && ctx.models) ? ctx.models(o.refId) : nullptr;
+}
+
+/// The model's picture fills its box plus kModelMargin all round, at the
+/// painter's resolution.
+void paintModel(QPainter& p, const model3d::Model& model, const SceneObject& o, const SceneContext& ctx,
+                const QRectF& box)
+{
+    const double mx = box.width() * kModelMargin, my = box.height() * kModelMargin;
+    const QRectF area = box.adjusted(-mx, -my, mx, my);
+    const double pixelsPerUnit = std::sqrt(std::abs(p.worldTransform().determinant()));
+    QSizeF px = area.size() * pixelsPerUnit;
+    constexpr double kMaxEdge = 2048.0;
+    if (px.width() > kMaxEdge || px.height() > kMaxEdge)
+        px.scale(kMaxEdge, kMaxEdge, Qt::KeepAspectRatio);
+    const QSize size(std::max(2, int(std::ceil(px.width()))), std::max(2, int(std::ceil(px.height()))));
+    model3d::RenderOptions view;
+    view.yaw = o.modelYaw;
+    view.pitch = o.modelPitch;
+    view.clip = model.clipIndex(o.modelClip);
+    view.seconds = o.modelFrame / std::max(1.0, ctx.fps);
+    view.style = model3d::styleFromString(o.modelStyle);
+    view.outline = o.modelOutline;
+    view.margin = kModelMargin;
+    const QImage img = ctx.modelSprites ? ctx.modelSprites->image(model, view, size)
+                                        : model3d::renderModel(model, view, size);
+    p.drawImage(area, img);
 }
 
 void paintMissing(QPainter& p, const QRectF& r)
@@ -82,6 +114,7 @@ QRectF objectLocalRect(const SceneObject& o, const SceneContext& ctx)
         return kMissingCharacterRect;
     case SceneObjectKind::Image:
     case SceneObjectKind::Shape:
+    case SceneObjectKind::Model:
         break;
     }
     return QRectF(-o.size.width() / 2, -o.size.height() / 2, o.size.width(), o.size.height());
@@ -122,6 +155,8 @@ bool isObjectMissing(const SceneObject& o, const SceneContext& ctx)
         return findCharacter(o, ctx) == nullptr;
     case SceneObjectKind::Image:
         return findImage(o, ctx).isNull();
+    case SceneObjectKind::Model:
+        return findModel(o, ctx) == nullptr;
     case SceneObjectKind::Shape:
         return false;
     }
@@ -160,6 +195,14 @@ void paintObject(QPainter& p, const SceneObject& o, const SceneContext& ctx)
             paintMissing(p, r);
         else
             p.drawImage(r, img);
+        break;
+    }
+    case SceneObjectKind::Model: {
+        const QRectF r = objectLocalRect(o, ctx);
+        if (const auto model = findModel(o, ctx))
+            paintModel(p, *model, o, ctx, r);
+        else
+            paintMissing(p, r);
         break;
     }
     case SceneObjectKind::Shape: {

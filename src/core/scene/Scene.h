@@ -20,8 +20,9 @@ namespace cf::scene {
 inline const QString kSceneFormatId = QStringLiteral("cartoonforge-scene");
 /// 1 = Phase 3 (no animation), 2 = adds "animation" (Phase 4),
 /// 3 = adds "audio" (Phase 5), 4 = audio clips may be placeholders without
-/// a sound (Phase 6).
-inline constexpr int kSceneFormatVersion = 4;
+/// a sound (Phase 6), 5 = 3D model objects (Phase 8, TD-033). A scene
+/// without 3D models is still written as 4, so older builds open it.
+inline constexpr int kSceneFormatVersion = 5;
 inline constexpr int kMaxSceneNameLength = 100;
 inline constexpr int kMaxObjectsPerScene = 2000;
 inline constexpr double kMinObjectScale = 0.01;
@@ -32,8 +33,12 @@ inline constexpr double kMinCameraZoom = 0.1;
 inline constexpr double kMaxCameraZoom = 10.0;
 inline constexpr double kMinDepth = 0.0; ///< Parallax: fixed to the camera (sky)
 inline constexpr double kMaxDepth = 3.0; ///< Parallax: close to the camera
+inline constexpr double kMaxModelPitch = 80.0; ///< 3D models: steepest view from above / below
+/// 3D models are drawn with this much room around their box (a fraction of
+/// its size) so arms and legs that move out of it still show.
+inline constexpr double kModelMargin = 0.25;
 
-enum class SceneObjectKind { Character, Image, Shape };
+enum class SceneObjectKind { Character, Image, Shape, Model };
 enum class ShapeType { Rectangle, RoundedRect, Ellipse, Triangle };
 
 QString toString(SceneObjectKind kind);
@@ -81,6 +86,16 @@ struct SceneObject {
     ShapeType shape = ShapeType::Rectangle;
     QColor fill{0x4F, 0x8C, 0xFF};
     QColor fill2; ///< Bottom colour of a vertical gradient; invalid = solid
+
+    // 3D model (TD-033): the box (size) holds the model standing upright.
+    double modelYaw = 0.0;   ///< Degrees: turns the model round (0 = its front)
+    double modelPitch = 0.0; ///< Degrees: seen from above (+) / below (−)
+    QString modelClip;       ///< The model's motion by name; empty = standing still
+    QString modelStyle;      ///< "toon" (empty = toon), "soft" or "flat"
+    bool modelOutline = true;
+    /// Frames since the current motion started. Worked out by sceneAtFrame,
+    /// not saved.
+    double modelFrame = 0.0;
 
     QJsonObject unknownFields;
 
@@ -130,6 +145,10 @@ QRectF cameraRect(const Camera& camera, const QSizeF& videoSize);
 SceneObject makeCharacterObject(const character::Character& character, const QPointF& feet, double videoHeight);
 SceneObject makeImageObject(const QString& assetId, const QString& name, const QSizeF& imagePixels,
                             const QPointF& center, const QSizeF& videoSize);
+/// A 3D model standing at bottomCenter, 45 % of the frame tall; aspect is
+/// the model's width / height (Model::aspectRatio).
+SceneObject makeModelObject(const QString& assetId, const QString& name, double aspect, const QPointF& bottomCenter,
+                            const QSizeF& videoSize);
 SceneObject makeShapeObject(ShapeType shape, const QString& name, const QRectF& rect, const QColor& fill,
                             const QColor& fill2 = {});
 /// Copy with a new id, a "copy" name and a small offset.

@@ -2,6 +2,7 @@
 
 #include "core/Version.h"
 #include "core/assets/AssetImageCache.h"
+#include "core/assets/AssetModelCache.h"
 #include "core/audio/AudioCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
@@ -139,6 +140,7 @@ Project::Project(QString root, ProjectManifest manifest, std::unique_ptr<QLockFi
     m_thumbnails = std::make_unique<ThumbnailCache>(
         QDir(m_root).filePath(format::kCacheDir + QStringLiteral("/thumbnails")));
     m_assetImages = std::make_unique<AssetImageCache>(*m_assets);
+    m_assetModels = std::make_unique<AssetModelCache>(*m_assets);
     m_sounds = std::make_unique<audio::AudioCache>([this](const QString& assetId) -> QString {
         auto record = m_assets->find(assetId);
         if (!record.ok() || !record.value())
@@ -166,6 +168,7 @@ Project::~Project()
     m_scenes.reset();
     m_characters.reset();
     m_sounds.reset();
+    m_assetModels.reset();
     m_assetImages.reset();
     m_thumbnails.reset();
     m_assets.reset();

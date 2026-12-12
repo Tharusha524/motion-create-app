@@ -1,6 +1,7 @@
 #include "ui/workspaces/AnimationStudioWorkspace.h"
 
 #include "core/assets/AssetImageCache.h"
+#include "core/assets/AssetModelCache.h"
 #include "core/audio/AudioCache.h"
 #include "core/audio/AudioDevice.h"
 #include "core/character/CharacterLibrary.h"
@@ -88,6 +89,11 @@ const ValueSpec kTransformSpecs[] = {
     {Property::Rotation, -3600, 3600, 1, 1, "°"},
     {Property::Scale, kMinObjectScale, kMaxObjectScale, 3, 0.01, ""},
     {Property::Opacity, 0, 1, 2, 0.05, ""},
+};
+
+const ValueSpec kModelSpecs[] = {
+    {Property::ModelYaw, -3600, 3600, 0, 15, "°"},
+    {Property::ModelPitch, -kMaxModelPitch, kMaxModelPitch, 0, 5, "°"},
 };
 
 const ValueSpec kPoseSpecs[] = {
@@ -428,6 +434,27 @@ QWidget* AnimationStudioWorkspace::buildObjectPage(QWidget* parent)
     m_valueSpins.value(int(Property::LookY))->setToolTip(tr("Where the eyes look: -1 = up, 1 = down"));
     formLayout->addWidget(m_poseGroup);
 
+    // 3D model (TD-033): turn, tilt and the model's own motion.
+    m_modelGroup = new QGroupBox(tr("3D model"), m_objectForm);
+    auto* mf = new QFormLayout(m_modelGroup);
+    for (const ValueSpec& s : kModelSpecs)
+        mf->addRow(anim::displayName(s.property), makeValueSpin(s, m_modelGroup));
+    m_valueSpins.value(int(Property::ModelYaw))
+        ->setToolTip(tr("Turns the model round: 0° = its front, 180° = its back. Key 0° and 360° for a full spin."));
+    m_valueSpins.value(int(Property::ModelPitch))->setToolTip(tr("Seen from above (more) or from below (less)"));
+    m_modelClip = new QComboBox(m_modelGroup);
+    m_modelClip->setObjectName(QStringLiteral("ModelClipCombo"));
+    m_modelClip->setToolTip(tr("A motion stored in the model. It starts at the playhead and repeats."));
+    connect(m_modelClip, &QComboBox::activated, this, [this] {
+        if (m_updating)
+            return;
+        const QString clip = m_modelClip->currentData().toString();
+        editSelected([clip](SceneObject& o) { o.modelClip = clip; }, tr("Change 3D motion"),
+                     mergeKeyFor(selectedObjectId(), Property::ModelClip));
+    });
+    mf->addRow(anim::displayName(Property::ModelClip), m_modelClip);
+    formLayout->addWidget(m_modelGroup);
+
     auto* keyRow = new QHBoxLayout;
     m_setKey = new QPushButton(tr("Set Key"), m_objectForm);
     m_setKey->setObjectName(QStringLiteral("SetKeyButton"));
@@ -623,6 +650,11 @@ SceneContext AnimationStudioWorkspace::makeContext() const
         return project ? project->characters().find(id) : nullptr;
     };
     ctx.images = [project](const QString& id) { return project ? project->assetImages().image(id) : QImage(); };
+    ctx.models = [project](const QString& id) -> std::shared_ptr<const model3d::Model> {
+        return project ? project->assetModels().model(id) : nullptr;
+    };
+    if (project)
+        ctx.fps = project->manifest().video.fps;
     return ctx;
 }
 
@@ -728,6 +760,7 @@ void AnimationStudioWorkspace::refreshObjectPanel()
     m_updating = true;
     m_objectForm->setEnabled(o && !o->locked);
     m_poseGroup->setVisible(o && o->kind == SceneObjectKind::Character);
+    m_modelGroup->setVisible(o && o->kind == SceneObjectKind::Model);
     if (!o) {
         m_objectTitle->setText(current() ? tr("Nothing selected") : QString());
     } else {
@@ -752,6 +785,20 @@ void AnimationStudioWorkspace::refreshObjectPanel()
             }
             m_expression->setCurrentIndex(std::max(0, m_expression->findData(o->expressionId)));
             m_mouthShape->setCurrentIndex(std::max(0, m_mouthShape->findData(o->pose.mouthShape)));
+        }
+        if (o->kind == SceneObjectKind::Model) {
+            m_modelClip->clear();
+            m_modelClip->addItem(tr("Standing still"), QString());
+            if (const auto model = m_project->assetModels().model(o->refId)) {
+                for (const QString& name : model->clipNames())
+                    m_modelClip->addItem(name, name);
+            }
+            if (!o->modelClip.isEmpty() && m_modelClip->findData(o->modelClip) < 0)
+                m_modelClip->addItem(o->modelClip, o->modelClip);
+            m_modelClip->setCurrentIndex(std::max(0, m_modelClip->findData(o->modelClip)));
+            m_modelClip->setStyleSheet(a.track(o->id, Property::ModelClip)
+                                           ? QStringLiteral("QComboBox { color: #E5A23D; }")
+                                           : QString());
         }
     }
     const bool character = o && o->kind == SceneObjectKind::Character && !o->locked;
@@ -987,6 +1034,8 @@ bool AnimationStudioWorkspace::setKeyForSelected()
     if (!o)
         return false;
     QList<Property> props = {Property::PositionX, Property::PositionY, Property::Rotation, Property::Scale};
+    if (o->kind == SceneObjectKind::Model)
+        props << Property::ModelYaw << Property::ModelPitch << Property::ModelClip;
     if (o->kind == SceneObjectKind::Character) {
         for (const ValueSpec& spec : kPoseSpecs) {
             if (!isFaceValue(spec.property))

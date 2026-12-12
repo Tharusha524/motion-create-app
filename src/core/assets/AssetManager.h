@@ -11,6 +11,8 @@
 #include <functional>
 #include <optional>
 
+class QFileInfo;
+
 namespace cf {
 
 class ProjectDatabase;
@@ -92,6 +94,7 @@ public:
     static QStringList normalizeTags(const QStringList& tags);
 
 private:
+    static Result<PreparedImport> prepareModelImport(const QString& projectRoot, const QFileInfo& src);
     Result<QString> copyIntoProject(const QString& sourcePath, AssetCategory category) const;
     /// Free file name in imported_assets/<category>/ based on sourceName.
     Result<QString> destinationFor(const QString& sourceName, AssetCategory category) const;

@@ -56,6 +56,9 @@ enum class Property {
     LookY, ///< Eyes look up (-1) … down (1)
     Expression, ///< Text values (expression ids); always stepped
     MouthShape, ///< Text values (mouth shape ids "a", "e", …); always stepped
+    ModelYaw,   ///< 3D models: turn round, degrees (Phase 8, TD-033)
+    ModelPitch, ///< 3D models: seen from above (+) / below (−), degrees
+    ModelClip,  ///< 3D models: the model's motion (text); always stepped
     CameraX,
     CameraY,
     CameraZoom,
@@ -69,7 +72,8 @@ std::optional<Property> propertyFromString(const QString& id);
 QList<Property> allProperties();
 bool isCameraProperty(Property property);
 bool isPoseProperty(Property property); ///< Joints, body offset, mouth, eyes
-bool isTextProperty(Property property); ///< Expression, MouthShape
+bool isTextProperty(Property property); ///< Expression, MouthShape, ModelClip
+bool isModelProperty(Property property); ///< ModelYaw, ModelPitch, ModelClip (3D models only)
 /// Values that jump instead of moving smoothly: text values and Flipped.
 bool isSteppedProperty(Property property);
 

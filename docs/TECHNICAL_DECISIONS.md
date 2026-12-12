@@ -622,3 +622,55 @@ the mirrored one) and needs no new drawing code.
 **Consequences:** there is no in-between turning drawing (a quick bob hides
 the jump). Older builds ignore `flipped` tracks and keep the base facing.
 
+## TD-033 — The 3D module: glTF models drawn as cartoons (2026-12-12)
+
+**Decision:** 3D models are a fourth kind of scene object (`"kind": "model"`)
+that sits in a 2D scene like an image: a box with a position, size, layer,
+shadow and glow. The model is drawn into that box by our own small software
+renderer in a separate library, `cf_model3d` (Qt Gui only, no third-party
+code):
+
+- **Reading:** glTF 2.0 — `.glb`, or `.gltf` with its `.bin` and pictures
+  (only files next to it or in folders below it; absolute paths, `..` and
+  web addresses are refused). Meshes (triangles, strips, fans), base colours,
+  base-colour textures, vertex colours, alpha (opaque, mask, blend),
+  KHR_materials_unlit, node hierarchy, skins (4 bones per point) and node
+  animations (linear, step, cubic). Every size and index is checked; limits:
+  256 MB, 2 million triangles, 4 million points, 20 000 parts. Draco /
+  meshopt compression and other required extensions are refused with a
+  clear message; shape keys (morph targets), sparse data, lines and points
+  are skipped with a warning.
+- **Importing:** a model becomes an asset of the new category `model` and is
+  always stored as one self-contained `.glb` (a `.gltf` and its files are
+  packed together), so the project folder stays complete.
+- **Drawing:** orthographic camera, light from the upper left, a z-buffer
+  rasterizer at 2× resolution then smoothed, and three looks: *Cartoon*
+  (three flat shades), *Soft shading* and *Flat colours*, with an optional
+  dark outline (around the shape and where one part is in front of
+  another). The model is framed by a vertical cylinder around its rest
+  pose, so it keeps the same size whatever way it is turned; arms and legs
+  that move outside it use a margin of a quarter of the box on every side.
+- **Animating:** three new animatable values for models: `modelYaw` (turn
+  round), `modelPitch` (seen from above or below) and `modelClip` (the
+  model's own motion, stepped). A motion plays along the timeline from the
+  key that started it and repeats; without keys it plays from frame 0.
+- **Samples:** a robot (Idle, Wave, Walk) and a toy rocket (Hover, Spin) are
+  made in code, so there is no asset licence to check; adding one copies it
+  into the project like an imported file.
+- **Loading on demand:** nothing is read until a scene shows a model. Loaded
+  models are cached per project (≤ 512 MB) and shared read-only with the
+  export thread; the editing canvas keeps recent pictures (≤ 128 MB).
+
+**Why:** the roadmap asked for an optional module that brings 3D models into
+the 2D cartoon. Software rendering keeps the app free of GPU and driver
+issues, and the result is an ordinary picture, so lighting, shadows,
+parallax, export and undo work unchanged. Qt Quick 3D was not used (GPL
+for open-source use, C-7) and Qt 3D is deprecated; cgltf would have worked,
+but glTF is JSON plus binary buffers, which Qt reads already.
+
+**Consequences:** a 3D frame costs about 90 ms at 1920×1080 for the sample
+robot on this machine (KI-058). Scenes with a model are saved as scene
+format 5, which older builds refuse with "saved by a newer version"; scenes
+without one stay format 4. Older builds list model assets as images that
+cannot be drawn.
+

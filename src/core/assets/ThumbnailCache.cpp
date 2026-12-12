@@ -2,6 +2,8 @@
 
 #include "core/util/FileUtils.h"
 
+#include "model3d/ModelRenderer.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
@@ -33,6 +35,20 @@ std::optional<QImage> ThumbnailCache::loadCached(const QString& key) const
 
 Result<QImage> ThumbnailCache::render(const QString& sourceFile, int maxEdge)
 {
+    const QString suffix = QFileInfo(sourceFile).suffix().toLower();
+    if (suffix == QStringLiteral("glb") || suffix == QStringLiteral("gltf")) {
+        // 3D model: a three-quarter view, a little from above (TD-033).
+        auto model = model3d::loadModelFile(sourceFile);
+        if (!model.ok())
+            return model.status();
+        model3d::RenderOptions view;
+        view.yaw = 30;
+        view.pitch = 12;
+        const double aspect = std::clamp(model.value().aspectRatio(), 0.2, 5.0);
+        const QSize size = aspect < 1 ? QSize(std::max(8, int(maxEdge * aspect)), maxEdge)
+                                      : QSize(maxEdge, std::max(8, int(maxEdge / aspect)));
+        return model3d::renderModel(model.value(), view, size);
+    }
     QImageReader reader(sourceFile);
     reader.setAutoTransform(true);
     if (!reader.canRead()) {

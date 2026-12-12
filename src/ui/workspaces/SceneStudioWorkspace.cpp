@@ -4,6 +4,10 @@
 
 #include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
+#include "core/assets/AssetModelCache.h"
+#include "core/util/FileUtils.h"
+#include "model3d/ModelBuilder.h"
+#include "model3d/ModelRenderer.h"
 #include "core/assets/ThumbnailCache.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
@@ -16,7 +20,10 @@
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QHBoxLayout>
@@ -51,7 +58,7 @@ const QSize kPaletteIcon(56, 56);
 // one undo step (e.g. holding a spin box arrow).
 enum Field { FieldX = 1, FieldY, FieldRotation, FieldScale, FieldOpacity, FieldWidth, FieldHeight, FieldCamX,
              FieldCamY, FieldCamZoom, FieldDepth, FieldGlow, FieldLightAmount, FieldBrightness,
-             FieldShadowAngle, FieldShadowLength, FieldShadowStrength };
+             FieldShadowAngle, FieldShadowLength, FieldShadowStrength, FieldModelYaw, FieldModelPitch };
 
 int mergeKeyFor(const QString& objectId, Field field)
 {
@@ -260,10 +267,13 @@ QWidget* SceneStudioWorkspace::buildLeftPanel(QWidget* parent)
     m_characterPalette = makePalette(QStringLiteral("CharacterPalette"), m_paletteTabs);
     m_imagePalette = makePalette(QStringLiteral("ImagePalette"), m_paletteTabs);
     m_shapePalette = makePalette(QStringLiteral("ShapePalette"), m_paletteTabs);
+    m_modelPalette = makePalette(QStringLiteral("ModelPalette"), m_paletteTabs);
     m_paletteTabs->addTab(m_characterPalette, tr("Characters"));
     m_paletteTabs->addTab(m_imagePalette, tr("Images"));
     m_paletteTabs->addTab(m_shapePalette, tr("Shapes"));
-    for (QListWidget* list : {m_characterPalette, m_imagePalette, m_shapePalette}) {
+    m_paletteTabs->addTab(m_modelPalette, tr("3D"));
+    m_paletteTabs->setTabToolTip(3, tr("3D models (glTF / GLB), drawn as cartoons that can turn and move"));
+    for (QListWidget* list : {m_characterPalette, m_imagePalette, m_shapePalette, m_modelPalette}) {
         connect(list, &QListWidget::itemDoubleClicked, this,
                 [this](QListWidgetItem* item) { addItem(item->data(kPayloadRole).toString()); });
     }
@@ -771,6 +781,54 @@ QWidget* SceneStudioWorkspace::buildObjectProperties(QWidget* parent)
     }
     form->addRow(m_shapeRow);
 
+    // 3D model (TD-033)
+    m_modelRow = new QWidget(page);
+    {
+        auto* l = new QFormLayout(m_modelRow);
+        l->setContentsMargins(0, 0, 0, 0);
+        m_modelYaw = makeSpin(m_modelRow, -360, 360, 0, QStringLiteral("°"), QStringLiteral("ModelYaw"));
+        m_modelYaw->setWrapping(true);
+        m_modelYaw->setSingleStep(15);
+        m_modelYaw->setToolTip(tr("Turns the model round: 0° shows its front, 90° its side, 180° its back"));
+        numeric(m_modelYaw, FieldModelYaw, tr("Turn 3D model"), [](SceneObject& o, double v) { o.modelYaw = v; });
+        l->addRow(tr("Turn"), m_modelYaw);
+        m_modelPitch = makeSpin(m_modelRow, -kMaxModelPitch, kMaxModelPitch, 0, QStringLiteral("°"),
+                                QStringLiteral("ModelPitch"));
+        m_modelPitch->setSingleStep(5);
+        m_modelPitch->setToolTip(tr("Seen from above (more) or from below (less)"));
+        numeric(m_modelPitch, FieldModelPitch, tr("Tilt 3D model"), [](SceneObject& o, double v) { o.modelPitch = v; });
+        l->addRow(tr("Tilt"), m_modelPitch);
+        m_modelClip = new QComboBox(m_modelRow);
+        m_modelClip->setObjectName(QStringLiteral("ModelClip"));
+        m_modelClip->setToolTip(tr("A motion stored in the model file; it plays (and repeats) along the timeline"));
+        connect(m_modelClip, &QComboBox::activated, this, [this] {
+            const QString clip = m_modelClip->currentData().toString();
+            editSelected([clip](SceneObject& o) { o.modelClip = clip; }, tr("Change 3D motion"));
+        });
+        l->addRow(tr("Motion"), m_modelClip);
+        m_modelStyle = new QComboBox(m_modelRow);
+        m_modelStyle->setObjectName(QStringLiteral("ModelStyle"));
+        for (model3d::Style st : model3d::allStyles())
+            m_modelStyle->addItem(model3d::displayName(st), st == model3d::Style::Toon ? QString() : model3d::toString(st));
+        connect(m_modelStyle, &QComboBox::activated, this, [this] {
+            const QString style = m_modelStyle->currentData().toString();
+            editSelected([style](SceneObject& o) { o.modelStyle = style; }, tr("Change 3D look"));
+        });
+        l->addRow(tr("Look"), m_modelStyle);
+        m_modelOutline = new QCheckBox(tr("Cartoon outline"), m_modelRow);
+        m_modelOutline->setObjectName(QStringLiteral("ModelOutline"));
+        connect(m_modelOutline, &QCheckBox::toggled, this, [this](bool on) {
+            if (!m_updating)
+                editSelected([on](SceneObject& o) { o.modelOutline = on; }, tr("Change outline"));
+        });
+        l->addRow(QString(), m_modelOutline);
+        m_modelInfo = new QLabel(m_modelRow);
+        m_modelInfo->setObjectName(QStringLiteral("ModelInfo"));
+        m_modelInfo->setWordWrap(true);
+        l->addRow(m_modelInfo);
+    }
+    form->addRow(m_modelRow);
+
     auto* alignTitle = new QLabel(tr("Align to camera"), page);
     alignTitle->setObjectName(QStringLiteral("SectionTitle"));
     form->addRow(alignTitle);
@@ -859,6 +917,11 @@ SceneContext SceneStudioWorkspace::makeContext() const
         return project ? project->characters().find(id) : nullptr;
     };
     ctx.images = [project](const QString& id) { return project ? project->assetImages().image(id) : QImage(); };
+    ctx.models = [project](const QString& id) -> std::shared_ptr<const model3d::Model> {
+        return project ? project->assetModels().model(id) : nullptr;
+    };
+    if (project)
+        ctx.fps = project->manifest().video.fps;
     return ctx;
 }
 
@@ -960,6 +1023,7 @@ void SceneStudioWorkspace::reloadPalettes()
 {
     m_characterPalette->clear();
     m_imagePalette->clear();
+    m_modelPalette->clear();
     if (!m_project)
         return;
 
@@ -979,52 +1043,79 @@ void SceneStudioWorkspace::reloadPalettes()
         item->setFlags(Qt::NoItemFlags);
     }
 
-    QList<AssetRecord> records;
-    for (AssetCategory category : {AssetCategory::Image, AssetCategory::Vector}) {
-        AssetFilter filter;
-        filter.category = category;
-        if (auto list = m_project->assets().list(filter); list.ok())
-            records << list.value();
-    }
     const ThumbnailCache cache(m_project->thumbnails().cacheDir(), 192);
-    const QIcon placeholder = loadIcon(QStringLiteral("file-image"));
-    for (const AssetRecord& r : records) {
-        if (m_project->assets().isMissing(r))
-            continue;
-        const auto cached = cache.loadCached(r.sha256);
-        auto* item = new QListWidgetItem(cached ? QIcon(QPixmap::fromImage(*cached)) : placeholder, r.name,
-                                         m_imagePalette);
-        item->setData(kPayloadRole, QStringLiteral("image:") + r.id);
-        item->setData(kIdRole, r.id);
-        item->setToolTip(tr("Drag onto the canvas or double-click to add \"%1\"").arg(r.name));
-        if (cached)
-            continue;
-        // Make the thumbnail in the background; the job only gets copies.
-        const QString source = m_project->assets().absolutePath(r);
-        const QString key = r.sha256;
-        const QString id = r.id;
-        const quint64 generation = m_generation;
-        auto* watcher = new QFutureWatcher<QImage>(this);
-        connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, generation, id] {
-            const QImage img = watcher->result();
-            watcher->deleteLater();
-            if (generation != m_generation || img.isNull())
-                return;
-            for (int i = 0; i < m_imagePalette->count(); ++i) {
-                if (m_imagePalette->item(i)->data(kIdRole).toString() == id)
-                    m_imagePalette->item(i)->setIcon(QIcon(QPixmap::fromImage(img)));
-            }
-        });
-        watcher->setFuture(QtConcurrent::run(&m_thumbPool, [cache, key, source] {
-            auto result = cache.getOrCreate(key, source);
-            return result.ok() ? result.value() : QImage();
-        }));
-    }
+    auto addAssets = [&](QListWidget* list, const QList<AssetCategory>& categories, const QString& prefix,
+                         const QIcon& placeholder) {
+        QList<AssetRecord> records;
+        for (AssetCategory category : categories) {
+            AssetFilter filter;
+            filter.category = category;
+            if (auto found = m_project->assets().list(filter); found.ok())
+                records << found.value();
+        }
+        for (const AssetRecord& r : records) {
+            if (m_project->assets().isMissing(r))
+                continue;
+            const auto cached = cache.loadCached(r.sha256);
+            auto* item = new QListWidgetItem(cached ? QIcon(QPixmap::fromImage(*cached)) : placeholder, r.name, list);
+            item->setData(kPayloadRole, prefix + r.id);
+            item->setData(kIdRole, r.id);
+            item->setToolTip(tr("Drag onto the canvas or double-click to add \"%1\"").arg(r.name));
+            if (cached)
+                continue;
+            // Make the thumbnail in the background; the job only gets copies.
+            const QString source = m_project->assets().absolutePath(r);
+            const QString key = r.sha256;
+            const QString id = r.id;
+            const quint64 generation = m_generation;
+            auto* watcher = new QFutureWatcher<QImage>(this);
+            connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, generation, id, list] {
+                const QImage img = watcher->result();
+                watcher->deleteLater();
+                if (generation != m_generation || img.isNull())
+                    return;
+                for (int i = 0; i < list->count(); ++i) {
+                    if (list->item(i)->data(kIdRole).toString() == id)
+                        list->item(i)->setIcon(QIcon(QPixmap::fromImage(img)));
+                }
+            });
+            watcher->setFuture(QtConcurrent::run(&m_thumbPool, [cache, key, source] {
+                auto result = cache.getOrCreate(key, source);
+                return result.ok() ? result.value() : QImage();
+            }));
+        }
+    };
+    addAssets(m_imagePalette, {AssetCategory::Image, AssetCategory::Vector}, QStringLiteral("image:"),
+              loadIcon(QStringLiteral("file-image")));
     if (m_imagePalette->count() == 0) {
         auto* item = new QListWidgetItem(tr("No images yet.\nImport PNG, JPG or SVG files in the Asset Library."),
                                          m_imagePalette);
         item->setFlags(Qt::NoItemFlags);
     }
+
+    addAssets(m_modelPalette, {AssetCategory::Model}, QStringLiteral("model:"), loadIcon(QStringLiteral("file-image")));
+    // Built-in samples, so 3D can be tried without a model file.
+    QStringList imported;
+    for (int i = 0; i < m_modelPalette->count(); ++i)
+        imported << m_modelPalette->item(i)->text();
+    for (const model3d::SampleModel& sm : model3d::sampleModels()) {
+        if (imported.contains(QFileInfo(sm.fileName).completeBaseName()))
+            continue;
+        auto* item = new QListWidgetItem(tr("%1 (sample)").arg(sm.name), m_modelPalette);
+        item->setData(kPayloadRole, QStringLiteral("sample-model:") + sm.id);
+        item->setToolTip(tr("A ready-made 3D model. Adding it copies it into this project."));
+        auto model = model3d::loadModel(model3d::sampleModelGlb(sm.id));
+        if (model.ok()) {
+            model3d::RenderOptions view;
+            view.yaw = 30;
+            view.pitch = 12;
+            const int h = kPaletteIcon.height();
+            item->setIcon(QIcon(QPixmap::fromImage(
+                model3d::renderModel(model.value(), view, QSize(std::max(8, int(h * model.value().aspectRatio())), h)))));
+        }
+    }
+    auto* hint = new QListWidgetItem(tr("Import your own .glb or .gltf models in the Asset Library."), m_modelPalette);
+    hint->setFlags(Qt::NoItemFlags);
 }
 
 void SceneStudioWorkspace::refreshCurrent()
@@ -1129,6 +1220,7 @@ void SceneStudioWorkspace::refreshProperties()
         case SceneObjectKind::Character: kind = tr("Character"); break;
         case SceneObjectKind::Image: kind = tr("Image"); break;
         case SceneObjectKind::Shape: kind = tr("Shape · %1").arg(displayName(o->shape)); break;
+        case SceneObjectKind::Model: kind = tr("3D model"); break;
         }
         if (o->locked)
             kind += tr(" · locked");
@@ -1169,6 +1261,30 @@ void SceneStudioWorkspace::refreshProperties()
             setSwatch(m_objFill, o->fill);
             setSwatch(m_objFill2, o->fill2);
             m_objFill2Clear->setEnabled(o->fill2.isValid());
+        }
+        const bool isModel = o->kind == SceneObjectKind::Model;
+        m_modelRow->setVisible(isModel);
+        if (isModel) {
+            m_modelYaw->setValue(o->modelYaw);
+            m_modelPitch->setValue(o->modelPitch);
+            m_modelStyle->setCurrentIndex(std::max(0, m_modelStyle->findData(o->modelStyle)));
+            m_modelOutline->setChecked(o->modelOutline);
+            m_modelClip->clear();
+            m_modelClip->addItem(tr("Standing still"), QString());
+            const auto model = m_project->assetModels().model(o->refId);
+            if (model) {
+                for (const QString& name : model->clipNames())
+                    m_modelClip->addItem(name, name);
+                m_modelInfo->setText(model->clips.empty()
+                                         ? tr("This model has no motions of its own. Turn and move it on the timeline.")
+                                         : QString());
+            } else {
+                m_modelInfo->setText(tr("The model cannot be shown: %1").arg(m_project->assetModels().error(o->refId)));
+            }
+            if (!o->modelClip.isEmpty() && m_modelClip->findData(o->modelClip) < 0)
+                m_modelClip->addItem(tr("%1 (not in the model)").arg(o->modelClip), o->modelClip);
+            m_modelClip->setCurrentIndex(std::max(0, m_modelClip->findData(o->modelClip)));
+            m_modelInfo->setVisible(!m_modelInfo->text().isEmpty());
         }
         // Locked objects can still be edited here, just not dragged by accident.
     }
@@ -1331,6 +1447,24 @@ QString SceneStudioWorkspace::addItem(const QString& payload, std::optional<QPoi
         }
         object = makeImageObject(ref, record.value()->name, QSizeF(img.size()), scenePos.value_or(cam.center()),
                                  cam.size());
+    } else if (kind == QLatin1String("model") || kind == QLatin1String("sample-model")) {
+        const QString assetId = kind == QLatin1String("model") ? ref : importSampleModel(ref);
+        if (assetId.isEmpty())
+            return {};
+        auto record = m_project->assets().find(assetId);
+        if (!record.ok() || !record.value())
+            return {};
+        const auto model = m_project->assetModels().model(assetId);
+        if (!model) {
+            QMessageBox::warning(this, tr("Add 3D Model"),
+                                 tr("\"%1\" cannot be shown: %2")
+                                     .arg(record.value()->name, m_project->assetModels().error(assetId)));
+            return {};
+        }
+        const QPointF ground = scenePos.value_or(QPointF(cam.center().x(), cam.bottom() - cam.height() * 0.08));
+        object = makeModelObject(assetId, record.value()->name, model->aspectRatio(), ground, cam.size());
+        if (kind == QLatin1String("sample-model"))
+            reloadPalettes(); // the sample is now one of the project's models
     } else if (kind == QLatin1String("shape")) {
         ShapeType shape = ShapeType::Rectangle;
         for (ShapeType t : allShapeTypes()) {
@@ -1352,6 +1486,42 @@ QString SceneStudioWorkspace::addItem(const QString& payload, std::optional<QPoi
     m_canvas->selectObject(object.id);
     m_canvas->setFocus();
     return object.id;
+}
+
+QString SceneStudioWorkspace::importSampleModel(const QString& sampleId)
+{
+    if (!m_project)
+        return {};
+    QString fileName;
+    for (const model3d::SampleModel& sm : model3d::sampleModels()) {
+        if (sm.id == sampleId)
+            fileName = sm.fileName;
+    }
+    const QByteArray glb = model3d::sampleModelGlb(sampleId);
+    if (glb.isEmpty() || fileName.isEmpty())
+        return {};
+    // Written to the project's cache, then imported like any file (the same
+    // sample is only added once: imports skip identical files).
+    const QString dir = QDir(m_project->rootPath()).filePath(QStringLiteral(".cache/samples"));
+    if (auto st = fs::ensureDir(dir); !st.ok()) {
+        QMessageBox::warning(this, tr("Add 3D Model"), st.error());
+        return {};
+    }
+    const QString path = QDir(dir).filePath(fileName);
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(glb) != glb.size()) {
+        QMessageBox::warning(this, tr("Add 3D Model"), tr("Could not write the sample model: %1").arg(f.errorString()));
+        return {};
+    }
+    f.close();
+    auto imported = m_project->assets().importFile(path);
+    QFile::remove(path);
+    if (!imported.ok()) {
+        QMessageBox::warning(this, tr("Add 3D Model"), imported.error());
+        return {};
+    }
+    m_project->assetModels().invalidate(imported.value().record.id);
+    return imported.value().record.id;
 }
 
 bool SceneStudioWorkspace::deleteSelectedObject()

@@ -21,11 +21,11 @@ A project is a folder:
 ├── .cache/import/        files being imported (deleted when the project opens)
 ├── .cache/recordings/    microphone takes while recording (moved into the library when stopped)
 ├── characters/<id>.json  one file per character (format 1, see below)
-├── scenes/<id>.json      one file per scene (scene format 4, see below)
+├── scenes/<id>.json      one file per scene (scene format 4, or 5 with 3D models; see below)
 ├── renders/              exports (MP4, GIF, PNG frames, WAV) and renders/logs/
 ├── backgrounds/  animations/  audio/
 └── imported_assets/
-    ├── images/  vector/  audio/  video/
+    ├── images/  vector/  audio/  video/  models/   (models: always .glb, TD-033)
 ```
 
 Folders starting with `.` are internal. `.cache` can be deleted at any time.
@@ -183,7 +183,7 @@ against its SHA-256 before anything changes, added to the Asset Library
 (duplicates reused), and the character gets a new id and, if needed, a
 unique name.
 
-## scenes/<id>.json (scene format 4)
+## scenes/<id>.json (scene format 4; 5 with 3D models)
 
 ```jsonc
 {
@@ -210,7 +210,11 @@ unique name.
       "position": [900, 360], "rotation": 0, "scale": 1, "size": [300, 500], … },
     { "id": "…", "name": "Sky", "kind": "shape", "shape": "rectangle",
       "fill": "#ff7ec8f8", "fill2": "#ffd6f0ff",   // ARGB; fill2 = optional bottom colour of a vertical gradient
-      "position": [640, 220], "size": [1536, 648], … }
+      "position": [640, 220], "size": [1536, 648], … },
+    { "id": "…", "name": "Robot", "kind": "model", "ref": "<model asset id>",   // format 5 (0.8.5)
+      "position": [640, 518], "size": [192, 324], …,
+      "model": { "yaw": 90, "pitch": 15, "clip": "Wave",     // optional; absent values = 0, 0, standing still
+                 "style": "soft", "outline": false } }       // style: toon (absent), soft, flat; outline absent = true
   ],
   "animation": {                     // optional (format 2); absent = no animation
     "duration": 120,                 // frames at the project fps, 1–100000
@@ -251,16 +255,21 @@ Rules:
 - `position` is the feet of a character and the centre of an image or
   shape. Drawing order: translate to `position`, rotate by `rotation`
   degrees (clockwise), scale by `scale` (mirrored horizontally if
-  `flipped`).
+  `flipped`). A 3D model's `position` is the centre of its box; the model
+  stands on the bottom edge of the box and may reach a quarter of the box
+  beyond it while it moves (TD-033).
 - Shapes: `rectangle`, `rounded-rect`, `ellipse`, `triangle`. Images and
-  shapes need a `size` (> 0, ≤ 20000); characters do not.
+  shapes need a `size` (> 0, ≤ 20000); characters do not. So do 3D models
+  (`pitch` −80…80; `shadow` defaults to true for models, as for characters).
 - Limits: 2000 objects, scale 0.01–20, coordinates within ±100000. Object
   ids must be unique within the scene. A file that breaks a limit is skipped
   with a warning (and kept unchanged), like a damaged file.
 - An object whose character or asset no longer exists is kept and drawn as a
   red placeholder, so restoring the item brings it back.
 - Unknown fields (scene and object level) are preserved. A newer
-  `formatVersion` is refused for that file only.
+  `formatVersion` is refused for that file only. A scene with a 3D model is
+  written as format 5 (so older builds refuse it instead of failing on the
+  unknown kind); a scene without one is still written as format 4.
 - **Animation.** The object fields above are the *base* values. A track
   overrides one value over time: before its first key the first value
   holds, after its last key the last value holds. Format 1 files (no
@@ -271,7 +280,10 @@ Rules:
     `mouthOpen`, `blink`, `lookX`, `lookY`, `expression`, `mouthShape`
     (characters); `cameraX`, `cameraY`,
     `cameraZoom` (target `camera`); since 0.8.4 also `flipped` (any object,
-    0 = as placed, 1 = mirrored; always stepped, TD-032).
+    0 = as placed, 1 = mirrored; always stepped, TD-032); since 0.8.5
+    `modelYaw`, `modelPitch` and `modelClip` (3D models; `modelClip` keys
+    hold the motion name in `t` and always step; the motion starts at the
+    key that changes it and repeats, TD-033).
   - A key's `i` is the curve to the next key: `step`, `linear`, `ease-in`,
     `ease-out`, `ease-in-out` (default, omitted) or `bezier` with `b` =
     CSS-style control points `[x1, y1, x2, y2]`. `expression` and

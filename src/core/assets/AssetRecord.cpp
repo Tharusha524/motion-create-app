@@ -9,6 +9,7 @@ QString toString(AssetCategory category)
     case AssetCategory::Vector: return QStringLiteral("vector");
     case AssetCategory::Audio: return QStringLiteral("audio");
     case AssetCategory::Video: return QStringLiteral("video");
+    case AssetCategory::Model: return QStringLiteral("model");
     }
     return QStringLiteral("image");
 }
@@ -20,6 +21,7 @@ QString displayName(AssetCategory category)
     case AssetCategory::Vector: return QStringLiteral("Vector image");
     case AssetCategory::Audio: return QStringLiteral("Audio");
     case AssetCategory::Video: return QStringLiteral("Video");
+    case AssetCategory::Model: return QStringLiteral("3D model");
     }
     return QStringLiteral("Image");
 }
@@ -35,7 +37,8 @@ std::optional<AssetCategory> categoryFromString(const QString& id)
 
 QList<AssetCategory> allAssetCategories()
 {
-    return {AssetCategory::Image, AssetCategory::Vector, AssetCategory::Audio, AssetCategory::Video};
+    return {AssetCategory::Image, AssetCategory::Vector, AssetCategory::Audio, AssetCategory::Video,
+            AssetCategory::Model};
 }
 
 } // namespace cf

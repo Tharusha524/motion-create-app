@@ -1,8 +1,8 @@
 # Development Status
 
-_Last updated: 2026-12-12 — version 0.8.4_
+_Last updated: 2026-12-12 — version 0.8.5_
 
-## Current phase: Phase 8 — Advanced (started)
+## Current phase: Phase 8 — Advanced (done; Phase 9 next)
 
 | Item | Status | Notes |
 |---|---|---|
@@ -15,7 +15,7 @@ _Last updated: 2026-12-12 — version 0.8.4_
 | Lighting and shadows (0.8.2) | ✅ Done | Scene **Lighting** in the Scene Studio: 6 presets, light colour, brightness, shadow direction/length/darkness (TD-030); objects **cast shadows** (characters by default) and **glow**; built-in backgrounds come lit |
 | Smarter scene building (0.8.3) | ✅ Done | Time of day from the words → scene light (editable per storyboard scene); conversations stand closer; "walks to the bench" ends at the bench; a story camera that pushes in toward the speaker and goes wide for big moves, or **Keep the camera still** (TD-031) |
 | Turning round (0.8.4) | ✅ Done | Facing is an animated value (**Facing left** in the Animation Studio, **Turn around** motion); story characters turn to walk to things or people behind them and turn back on arrival; "turns to Mia" (TD-032) |
-| 3D module | Planned | |
+| 3D module (0.8.5) | ✅ Done | glTF 2.0 / GLB import (a .gltf is packed into one .glb), own software renderer (`cf_model3d`): cartoon, soft or flat looks with outline; turn, tilt and the model's motions (skins, node animation) keyed on the timeline; Robot and Toy rocket samples (TD-033) |
 | Tests | ✅ 333/333 | Core 258, UI 75 (the optional real-model AI writer test is run on its own, see TEST_REPORT) |
 
 ## Phase 7 — AI Integration ✅ (text-to-speech, lip sync, subtitles, speech recognition and the AI story writer)
@@ -52,6 +52,6 @@ _Last updated: 2026-12-12 — version 0.8.4_
 
 ## Next
 
-1. Phase 8 (Advanced): facial animation and vowel mouth shapes (KI-045),
-   parallax, lighting and shadows, smarter scene building, optional 3D
-   module.
+1. Phase 9 (Finalization): full test pass, performance tuning,
+   crash-recovery testing, installer (Inno Setup), user documentation,
+   licence audit and SBOM, Windows packaging.

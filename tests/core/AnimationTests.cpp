@@ -240,7 +240,8 @@ TEST(SceneAnimation, AnimationIsSavedInsideTheScene)
     auto loaded = Scene::fromJsonBytes(cs.scene.toJsonBytes());
     ASSERT_TRUE(loaded.ok()) << loaded.error().toStdString();
     EXPECT_EQ(loaded.value(), cs.scene);
-    EXPECT_EQ(loaded.value().toJson().value(QStringLiteral("formatVersion")).toInt(), kSceneFormatVersion);
+    // Without 3D models a scene stays at format 4, which older builds open.
+    EXPECT_EQ(loaded.value().toJson().value(QStringLiteral("formatVersion")).toInt(), 4);
 }
 
 TEST(SceneAnimation, SceneAtFrameAppliesTracks)

@@ -72,6 +72,8 @@ void SceneCanvas::setContext(const SceneContext& context)
     m_context = context;
     m_context.sprites = &m_sprites;
     m_sprites.clear();
+    m_context.modelSprites = &m_modelSprites;
+    m_modelSprites.clear();
     m_fitPending = true;
     fitToCamera();
     update();

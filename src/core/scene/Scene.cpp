@@ -48,7 +48,8 @@ const QList<std::pair<SceneObjectKind, QString>>& kindIds()
     static const QList<std::pair<SceneObjectKind, QString>> list = {
         {SceneObjectKind::Character, QStringLiteral("character")},
         {SceneObjectKind::Image, QStringLiteral("image")},
-        {SceneObjectKind::Shape, QStringLiteral("shape")}};
+        {SceneObjectKind::Shape, QStringLiteral("shape")},
+        {SceneObjectKind::Model, QStringLiteral("model")}};
     return list;
 }
 
@@ -80,6 +81,12 @@ ShapeType shapeFromString(const QString& id)
     return ShapeType::Rectangle;
 }
 
+/// Characters and 3D models stand on the ground; images and shapes are flat.
+bool castsShadowByDefault(SceneObjectKind kind)
+{
+    return kind == SceneObjectKind::Character || kind == SceneObjectKind::Model;
+}
+
 QJsonObject objectToJson(const SceneObject& o)
 {
     QJsonObject j = o.unknownFields;
@@ -97,7 +104,7 @@ QJsonObject objectToJson(const SceneObject& o)
     j[QStringLiteral("locked")] = o.locked;
     if (o.depth != 1.0)
         j[QStringLiteral("depth")] = o.depth;
-    if (o.castShadow != (o.kind == SceneObjectKind::Character))
+    if (o.castShadow != castsShadowByDefault(o.kind))
         j[QStringLiteral("shadow")] = o.castShadow;
     if (o.glow > 0.0)
         j[QStringLiteral("glow")] = o.glow;
@@ -114,6 +121,22 @@ QJsonObject objectToJson(const SceneObject& o)
         if (o.fill2.isValid())
             j[QStringLiteral("fill2")] = o.fill2.name(QColor::HexArgb);
         [[fallthrough]];
+    case SceneObjectKind::Model: {
+        QJsonObject m;
+        if (o.modelYaw != 0.0)
+            m[QStringLiteral("yaw")] = o.modelYaw;
+        if (o.modelPitch != 0.0)
+            m[QStringLiteral("pitch")] = o.modelPitch;
+        if (!o.modelClip.isEmpty())
+            m[QStringLiteral("clip")] = o.modelClip;
+        if (!o.modelStyle.isEmpty())
+            m[QStringLiteral("style")] = o.modelStyle;
+        if (!o.modelOutline)
+            m[QStringLiteral("outline")] = false;
+        if (!m.isEmpty())
+            j[QStringLiteral("model")] = m;
+        [[fallthrough]];
+    }
     case SceneObjectKind::Image:
         j[QStringLiteral("size")] = QJsonArray{o.size.width(), o.size.height()};
         break;
@@ -140,7 +163,7 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
     o.visible = j.value(QStringLiteral("visible")).toBool(true);
     o.locked = j.value(QStringLiteral("locked")).toBool(false);
     o.depth = std::clamp(finiteOr(j.value(QStringLiteral("depth")), 1.0), kMinDepth, kMaxDepth);
-    o.castShadow = j.value(QStringLiteral("shadow")).toBool(o.kind == SceneObjectKind::Character);
+    o.castShadow = j.value(QStringLiteral("shadow")).toBool(castsShadowByDefault(o.kind));
     o.glow = std::clamp(finiteOr(j.value(QStringLiteral("glow")), 0.0), 0.0, 1.0);
     o.expressionId = j.value(QStringLiteral("expression")).toString();
     o.pose = character::poseFromJson(j.value(QStringLiteral("pose")).toObject());
@@ -152,13 +175,20 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
     if (fill.isValid())
         o.fill = fill;
     o.fill2 = QColor(j.value(QStringLiteral("fill2")).toString());
+    const QJsonObject model = j.value(QStringLiteral("model")).toObject();
+    o.modelYaw = std::clamp(finiteOr(model.value(QStringLiteral("yaw")), 0.0), -36000.0, 36000.0);
+    o.modelPitch = std::clamp(finiteOr(model.value(QStringLiteral("pitch")), 0.0), -kMaxModelPitch, kMaxModelPitch);
+    o.modelClip = model.value(QStringLiteral("clip")).toString();
+    o.modelStyle = model.value(QStringLiteral("style")).toString();
+    o.modelOutline = model.value(QStringLiteral("outline")).toBool(true);
 
     static const QStringList known = {
         QStringLiteral("id"),      QStringLiteral("name"),     QStringLiteral("kind"),     QStringLiteral("ref"),
         QStringLiteral("position"), QStringLiteral("rotation"), QStringLiteral("scale"),    QStringLiteral("flipped"),
         QStringLiteral("opacity"), QStringLiteral("visible"),  QStringLiteral("locked"),   QStringLiteral("expression"),
         QStringLiteral("pose"),    QStringLiteral("size"),     QStringLiteral("shape"),    QStringLiteral("fill"),
-        QStringLiteral("fill2"),   QStringLiteral("depth"),    QStringLiteral("shadow"),   QStringLiteral("glow")};
+        QStringLiteral("fill2"),   QStringLiteral("depth"),    QStringLiteral("shadow"),   QStringLiteral("glow"),
+        QStringLiteral("model")};
     for (auto it = j.constBegin(); it != j.constEnd(); ++it) {
         if (!known.contains(it.key()))
             o.unknownFields.insert(it.key(), it.value());
@@ -228,7 +258,9 @@ QJsonObject Scene::toJson() const
 {
     QJsonObject o = unknownFields;
     o[QStringLiteral("format")] = kSceneFormatId;
-    o[QStringLiteral("formatVersion")] = kSceneFormatVersion;
+    const bool hasModel = std::any_of(objects.begin(), objects.end(),
+                                      [](const SceneObject& obj) { return obj.kind == SceneObjectKind::Model; });
+    o[QStringLiteral("formatVersion")] = hasModel ? kSceneFormatVersion : 4;
     o[QStringLiteral("id")] = id;
     o[QStringLiteral("name")] = name;
     o[QStringLiteral("background")] = background.name();
@@ -374,6 +406,22 @@ SceneObject makeImageObject(const QString& assetId, const QString& name, const Q
     return o;
 }
 
+SceneObject makeModelObject(const QString& assetId, const QString& name, double aspect, const QPointF& bottomCenter,
+                            const QSizeF& videoSize)
+{
+    SceneObject o;
+    o.id = newId();
+    o.name = name;
+    o.kind = SceneObjectKind::Model;
+    o.refId = assetId;
+    const double h = videoSize.height() * 0.45;
+    const double w = std::clamp(h * (std::isfinite(aspect) && aspect > 0 ? aspect : 0.6), 10.0, kMaxObjectSize);
+    o.size = QSizeF(w, h);
+    o.position = bottomCenter - QPointF(0, h / 2);
+    o.castShadow = true;
+    return o;
+}
+
 SceneObject makeShapeObject(ShapeType shape, const QString& name, const QRectF& rect, const QColor& fill,
                             const QColor& fill2)
 {
@@ -429,7 +477,8 @@ Status validateScene(const Scene& s)
                                        .arg(kMinObjectScale * 100)
                                        .arg(kMaxObjectScale * 100));
         if (o.kind != SceneObjectKind::Shape && o.refId.isEmpty())
-            return Status::failure(QStringLiteral("Object \"%1\" does not refer to a character or image.").arg(o.name));
+            return Status::failure(
+                QStringLiteral("Object \"%1\" does not refer to a character, image or 3D model.").arg(o.name));
         if (o.kind != SceneObjectKind::Character &&
             (o.size.width() <= 0 || o.size.height() <= 0 || o.size.width() > kMaxObjectSize ||
              o.size.height() > kMaxObjectSize))

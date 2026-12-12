@@ -15,6 +15,7 @@ enum class AssetCategory {
     Vector, ///< SVG
     Audio,  ///< WAV, MP3, OGG, FLAC
     Video,  ///< MP4, MOV, WEBM, MKV
+    Model,  ///< 3D model: glTF 2.0, kept as one .glb (Phase 8, TD-033)
 };
 
 QString toString(AssetCategory category);           ///< Stable id stored in the database.

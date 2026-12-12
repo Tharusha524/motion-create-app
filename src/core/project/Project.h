@@ -17,6 +17,7 @@ class QUndoStack;
 namespace cf {
 
 class AssetImageCache;
+class AssetModelCache;
 class AssetManager;
 class ProjectDatabase;
 class ThumbnailCache;
@@ -132,6 +133,7 @@ public:
     const AssetManager& assets() const { return *m_assets; }
     const ThumbnailCache& thumbnails() const { return *m_thumbnails; }
     AssetImageCache& assetImages() { return *m_assetImages; }
+    AssetModelCache& assetModels() { return *m_assetModels; }
     /// Decoded audio assets (Audio Studio, playback, export).
     audio::AudioCache& sounds() { return *m_sounds; }
 
@@ -162,6 +164,7 @@ private:
     std::unique_ptr<AssetManager> m_assets;
     std::unique_ptr<ThumbnailCache> m_thumbnails;
     std::unique_ptr<AssetImageCache> m_assetImages;
+    std::unique_ptr<AssetModelCache> m_assetModels;
     std::unique_ptr<audio::AudioCache> m_sounds;
     QUndoStack* m_undo = nullptr; // child QObject
     std::unique_ptr<character::CharacterLibrary> m_characters;

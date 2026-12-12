@@ -1,3 +1,4 @@
+#include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
 #include "core/project/Project.h"
 #include "core/project/ProjectManager.h"
@@ -10,6 +11,7 @@
 #include "ui/scene/SceneCanvas.h"
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/AnimationStudioWorkspace.h"
+#include "model3d/ModelBuilder.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -340,6 +342,57 @@ TEST(AnimationStudio, CharactersCanTurnAround)
     f.undo().undo();
     f.undo().undo();
     EXPECT_EQ(f.track(f.characterObjectId, Property::Flipped), nullptr);
+}
+
+TEST(AnimationStudio, ThreeDModelsTurnAndMove)
+{
+    AnimFixture f;
+    // Put the sample robot into the scene.
+    const QString path = test::writeFile(f.tmp->path(), QStringLiteral("Robot.glb"),
+                                         model3d::sampleModelGlb(QStringLiteral("robot")));
+    auto imported = f.project().assets().importFile(path);
+    ASSERT_TRUE(imported.ok()) << imported.error().toStdString();
+    Scene s = f.scene();
+    const SceneObject robot = makeModelObject(imported.value().record.id, QStringLiteral("Robot"), 0.6,
+                                              QPointF(900, 650), QSizeF(1280, 720));
+    s.objects << robot;
+    ASSERT_TRUE(f.lib().update(s, QStringLiteral("Add robot")).ok());
+    f.undo().clear();
+
+    f.studio->selectObject(robot.id);
+    f.studio->setAutoKey(true);
+    auto* yaw = f.child<QDoubleSpinBox>(QStringLiteral("Value_modelYaw"));
+    auto* clip = f.child<QComboBox>(QStringLiteral("ModelClipCombo"));
+    ASSERT_TRUE(yaw && clip);
+    EXPECT_TRUE(yaw->isVisibleTo(f.window.get()));
+    EXPECT_FALSE(f.child<QComboBox>(QStringLiteral("MouthShapeCombo"))->isVisibleTo(f.window.get()));
+
+    // A half turn over a second.
+    f.studio->setCurrentFrame(24);
+    yaw->setValue(180);
+    const anim::Track* turn = f.track(robot.id, Property::ModelYaw);
+    ASSERT_NE(turn, nullptr);
+    EXPECT_EQ(turn->valueAt(0), 0);
+    EXPECT_EQ(turn->valueAt(24), 180);
+    f.studio->setCurrentFrame(12);
+    EXPECT_GT(yaw->value(), 20);
+    EXPECT_LT(yaw->value(), 160);
+
+    // The robot starts waving at frame 12 (a stepped key).
+    ASSERT_EQ(clip->count(), 4);
+    clip->setCurrentIndex(clip->findData(QStringLiteral("Wave")));
+    emit clip->activated(clip->currentIndex());
+    const anim::Track* motion = f.track(robot.id, Property::ModelClip);
+    ASSERT_NE(motion, nullptr);
+    EXPECT_EQ(motion->textAt(6), QString());
+    EXPECT_EQ(motion->textAt(12), QStringLiteral("Wave"));
+    EXPECT_EQ(f.studio->canvas()->scene()->object(robot.id)->modelClip, QStringLiteral("Wave"));
+    // Set Key records turn, tilt and motion too.
+    f.studio->setCurrentFrame(36);
+    ASSERT_TRUE(f.child<QPushButton>(QStringLiteral("SetKeyButton")));
+    emit f.child<QPushButton>(QStringLiteral("SetKeyButton"))->clicked();
+    EXPECT_NE(f.track(robot.id, Property::ModelPitch), nullptr);
+    EXPECT_NE(f.track(robot.id, Property::ModelClip)->keyAt(36), nullptr);
 }
 
 TEST(AnimationStudio, CameraMovesAndParallax)

@@ -1,5 +1,42 @@
 # Test Report
 
+## Run: 2026-12-12 — Phase 8 (3D module), version 0.8.5
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` (with `CF_TEST_VOICE_MODELS`, `CF_TEST_RECOGNITION_MODELS`) | **273 / 273 passed** (the optional real AI-writer model test not run: no AI writer change) |
+| Release UI | `cf_ui_tests` | **78 / 78 passed** |
+| App launch | `CartoonForgeStudio.exe` 0.8.5, close via window | Responding, exit code 0, private memory 71.4 MB |
+
+Measured: the sample robot walking in a 1920×1080 frame takes 91 ms (drawn
+fresh each frame, as in an export). SceneRenderer.BusySceneFrameTime now
+reports 120–140 ms on this machine; the 0.8.4 code measured the same today
+(124–140 ms), so the machine is slower than on earlier runs, not the code.
+
+New tests (17):
+
+| Test | Covers |
+|---|---|
+| Model3d.SampleModelsLoad | Both samples load without warnings; robot motions and their lengths; framing around the rest pose; picture sheet (`CF_SCREENSHOT_DIR`) |
+| Model3d.DrawsACartoonPicture | Transparent picture, model centred and standing on the bottom edge, eyes and outline visible; no outline when turned off |
+| Model3d.TurnsAndTilts | Side view narrower, back view hides the eyes, same height and ground line whatever the turn; seen from above still fits |
+| Model3d.PlaysItsMotions | Waving raises the arm into the margin; motions loop; walking changes the legs |
+| Model3d.Styles | Cartoon uses a few flat shades, Soft many, Flat almost none; style ids round trip |
+| Model3d.GltfWithSeparateFilesIsPackedIntoOneGlb | .gltf with a .bin in a sub-folder (escaped name) and a PNG texture; packed into one .glb that needs no folder; texture drawn; a missing file is named; a .glb is kept as it is |
+| Model3d.RefusesFilesOutsideItsFolder | `../`, absolute paths and web addresses are not read |
+| Model3d.ClearMessagesForFilesItCannotUse | Not glTF, glTF 1.0, Draco, no surfaces, a value list past its data, a triangle using a missing point |
+| Model3d.DamagedFilesNeverCrash | 60 cut-off files refused; 80 files with random bytes changed load or fail without crashing, and draw if they load |
+| Model3d.SkinnedMeshesBend | Two-bone skin bends 90°; step keys jump |
+| Model3dScene.SavedWithTheScene | Model object defaults, JSON round trip, clamping, format 5 only with a model |
+| Model3dScene.TurnTiltAndMotionAreAnimated | Model values only on models; turn keys; motion starts at its key, a repeated key does not restart it; plays without keys; motion time not saved |
+| Model3dScene.ImportedAndDrawnInAScene | Import into `models/`, shared cache, drawn in a scene (front and back), canvas cache gives the same picture, shadow, missing placeholder, used-by list, export input, thumbnail |
+| Model3dScene.ImportChecksAndPacksModels | Duplicate detected; .gltf + .bin stored as one .glb; junk refused and nothing added |
+| Model3dScene.FrameTime | Timing above |
+| SceneStudio.ThreeDModels | 3D tab with samples; adding copies the sample into the project once; Turn, Tilt, Motion, Look and outline (undoable); saved and opened again |
+| AnimationStudio.ThreeDModelsTurnAndMove | 3D turn keyed over a second; 3D motion stepped from the playhead; Set Key records turn, tilt and motion |
+
+Changed: SceneAnimation.AnimationIsSavedInsideTheScene and SceneAudioModel.SavedInsideTheSceneAndOldFilesOpen expect format 4 (scenes without 3D models stay readable by older builds).
+
 ## Run: 2026-12-12 — Phase 8 (turning round), version 0.8.4
 
 | Run | Command | Result |

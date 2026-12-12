@@ -30,6 +30,9 @@
             │ settings/ system/ util/                      │  + SAPI (Windows)
             └──────────────────────────────────────────────┘
             ┌──────────────────────────────────────────────┐
+  cf_model3d│ glTF reader, cartoon renderer, sample models │  Qt Gui (TD-033)
+            └──────────────────────────────────────────────┘
+            ┌──────────────────────────────────────────────┐
   external  │ ffmpeg.exe — separate process, found at run  │  optional (TD-019)
             │ time; only MP4/GIF and some decoding need it │
             └──────────────────────────────────────────────┘
@@ -49,16 +52,18 @@ include any `QtWidgets` header.
 |---|---|---|
 | `util/` | Errors and file helpers | `Status`, `Result<T>`, `fs::writeFileAtomic`, `fs::sha256OfFile`, `fs::copyDirectory`, `fs::sanitizeFileName` |
 | `project/` | Project format, lifecycle and recovery | `ProjectManifest`, `ProjectDatabase`, `Project`, `ProjectManager`, `AutosaveService` |
-| `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache`, `AssetImageCache` (decoded images for drawing, LRU, ≤ 256 MB) |
+| `assets/` | Imported files and previews | `AssetManager`, `AssetRecord`, `ThumbnailCache` (also pictures of 3D models), `AssetImageCache` (decoded images for drawing, LRU, ≤ 256 MB), `AssetModelCache` (loaded 3D models, shared read-only, ≤ 512 MB, TD-033) |
 | `character/` | Character model, drawing and library | `Character`, `CharacterDesign`, `Expression`, `Pose`, `CharacterLibrary` (undoable edits, save, snapshot, `.cfchar`), `paintCharacter()` / `renderCharacter()` |
 | `document/` | Shared storage for "one JSON file per document" libraries | `DocumentFileStore` (read all, save only changed files, delete removed ones, never touch unreadable files), `document::Add/Remove/UpdateCommand<Library, Doc>` |
-| `scene/` | Scene model, drawing, library, templates and scene animation | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()` (with lighting passes and `shadowTransform()`, TD-030), `Lighting` / `lightingPresets()`, `makeSceneFromTemplate()`; `sceneAtFrame()`, parallax (TD-029): `restCamera()`, `withParallax()` / `withoutParallax()`, `sceneToDraw()`; `applyObjectEdit()` / `applyCameraEdit()` (TD-017), `applyAnimationPreset()`, `addBlinks()` / `keyLook()` (TD-028), `applyCameraMove()` (TD-029), `keyFacing()` / `flippedAt()` (TD-032), `CharacterSpriteCache` (TD-018) |
+| `scene/` | Scene model, drawing, library, templates and scene animation | `Scene`, `SceneObject`, `Camera`, `SceneLibrary`, `SceneContext`, `paintScene()`, `objectAt()` (hit test), `renderCameraFrame()` (with lighting passes and `shadowTransform()`, TD-030), `Lighting` / `lightingPresets()`, `makeSceneFromTemplate()`; `sceneAtFrame()`, parallax (TD-029): `restCamera()`, `withParallax()` / `withoutParallax()`, `sceneToDraw()`; `applyObjectEdit()` / `applyCameraEdit()` (TD-017), `applyAnimationPreset()`, `addBlinks()` / `keyLook()` (TD-028), `applyCameraMove()` (TD-029), `keyFacing()` / `flippedAt()` (TD-032), `CharacterSpriteCache` (TD-018), `makeModelObject()` and `ModelSpriteCache` (TD-033) |
 | `animation/` | Timeline data, independent of scenes | `anim::Animation`, `Track`, `Keyframe`, `Interpolation`, `Property`, `ease()` |
 | `audio/` | Scene sound: model, decoding, mixing, devices (TD-020) | `SceneAudio` / `AudioTrack` / `AudioClip`, `AudioBuffer` (48 kHz stereo float), `decodeAudioFile()`, `WavWriter`, `mixScene()` + `limit()`, `AudioCache` (decoded sounds + waveform peaks, background decoding, LRU ≤ 1 GB), `AudioPlayer`, `AudioRecorder` |
 | `render/` | Export (TD-019) | `ffmpeg::find/version/run`, `ExportSettings` / presets, `filmTiming()`, `renderFilmFrame()`, `writeFilmAudio()`, `ExportJob` (worker thread, progress, cancel, log), `makeExportInput()`; subtitles (TD-026): `filmSubtitles()`, `toSrt()` / `toVtt()`, `subtitleAt()`, `drawSubtitle()` |
 | `story/` | Story → storyboard → scenes (TD-022) | `StoryDocument` / `Storyboard` / `StoryScene` / `StoryBeat` / `CastMember`; `parseStory()` (rule-based, offline; `lightForText()` for time of day); `planBuild()` (works out new characters and scenes without changing anything), `applyBuild()` (one undo macro; staging, walking to named things and the story camera, TD-031); `storyWarnings()`; AI writer (TD-027): `findLanguageModels()`, `writerRequest()`, `cleanScript()`, `StoryWriterJob` (runs the `cf_llm` helper with `QProcess`, streams text, Stop) |
 | `speech/` | Text-to-speech, offline (TD-024) | `SpeechEngine` (plugin interface: voices, speak, unload), `SpeechRegistry` (all engines, thread-safe, one engine call at a time), `WindowsVoices` (SAPI 5: Desktop + OneCore voices), `VitsVoices` + `VitsTokenizer` (VITS ONNX models described by `voice.json`, ONNX Runtime C API loaded with `LoadLibrary`), `autoVoices()` / `storyVoices()`, `voiceLines()`, `SpeechJob` (worker thread), `placeSpokenLine()`, `applySpokenLines()` (one undo macro); lip sync and timing (TD-025): `loudness()`, `mouthShapes()`, `applyMouth()`, `insertTime()`, `lipSyncClip()`; mouth shapes from the words (TD-028): `mouthShapesForText()`, `frameMouthShapes()`; speech recognition (TD-026): `SpeechRecognizer` (plugin interface), `WhisperRecognizer` (whisper.cpp C API loaded with `LoadLibrary`, model header check), `toMono16k()` |
 | `settings/` | User preferences (INI) | `AppSettings` |
+
+`cf_model3d` (below `cf_core`, TD-033): `model3d::Model` (meshes, materials, nodes, skins, clips, framing), `loadModel()` / `loadModelFile()`, `packAsGlb()`, `nodeMatrices()` / `posePrimitive()` (motions and skinning), `renderModel()` (software z-buffer, cartoon / soft / flat looks, outline), `ModelBuilder` and `sampleModels()`.
 | `system/` | Diagnostics | `currentProcessMemory()` |
 
 ### Error handling

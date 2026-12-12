@@ -186,6 +186,8 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
         return it == input.characters.constEnd() ? nullptr : &it.value();
     };
     ctx.images = [&input](const QString& id) { return input.images.value(id); };
+    ctx.models = [&input](const QString& id) { return input.models.value(id); };
+    ctx.fps = input.projectFps;
 
     const scene::Scene shown = scene::sceneToDraw(input.scenes.at(k), local);
     // Keep the camera's aspect ratio: letterbox (or pillarbox) if needed.

@@ -69,6 +69,7 @@ public:
     QListWidget* characterPalette() const { return m_characterPalette; }
     QListWidget* imagePalette() const { return m_imagePalette; }
     QListWidget* shapePalette() const { return m_shapePalette; }
+    QListWidget* modelPalette() const { return m_modelPalette; }
     QStackedWidget* propertiesStack() const { return m_propsStack; }
 
 signals:
@@ -99,6 +100,8 @@ private:
     void editSelected(const std::function<void(scene::SceneObject&)>& change, const QString& undoText,
                       int mergeKey = -1);
     void chooseColor(bool second);
+    /// Imports a built-in sample model into the project; returns its asset id.
+    QString importSampleModel(const QString& sampleId);
 
     QPointer<Project> m_project;
     QString m_currentId;
@@ -119,6 +122,7 @@ private:
     QListWidget* m_characterPalette = nullptr;
     QListWidget* m_imagePalette = nullptr;
     QListWidget* m_shapePalette = nullptr;
+    QListWidget* m_modelPalette = nullptr;
 
     // Centre
     SceneCanvas* m_canvas = nullptr;
@@ -156,6 +160,13 @@ private:
     QPushButton* m_objFill = nullptr;
     QPushButton* m_objFill2 = nullptr;
     QPushButton* m_objFill2Clear = nullptr;
+    QWidget* m_modelRow = nullptr;
+    QDoubleSpinBox* m_modelYaw = nullptr;
+    QDoubleSpinBox* m_modelPitch = nullptr;
+    QComboBox* m_modelClip = nullptr;
+    QComboBox* m_modelStyle = nullptr;
+    QCheckBox* m_modelOutline = nullptr;
+    QLabel* m_modelInfo = nullptr;
 
     QLineEdit* m_sceneName = nullptr;
     QPushButton* m_sceneBackground = nullptr;

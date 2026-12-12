@@ -1,5 +1,7 @@
 #include "core/assets/AssetManager.h"
 
+#include "model3d/Model.h"
+
 #include "core/project/ProjectDatabase.h"
 #include "core/project/ProjectFormat.h"
 #include "core/util/FileUtils.h"
@@ -7,6 +9,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QSaveFile>
 #include <QFile>
 #include <QFileInfo>
 #include <QSqlError>
@@ -35,6 +38,7 @@ const QList<ExtensionMap>& extensionMap()
         {QStringLiteral("ogg"), AssetCategory::Audio},  {QStringLiteral("flac"), AssetCategory::Audio},
         {QStringLiteral("mp4"), AssetCategory::Video},  {QStringLiteral("mov"), AssetCategory::Video},
         {QStringLiteral("webm"), AssetCategory::Video}, {QStringLiteral("mkv"), AssetCategory::Video},
+        {QStringLiteral("glb"), AssetCategory::Model},  {QStringLiteral("gltf"), AssetCategory::Model},
     };
     return map;
 }
@@ -46,6 +50,7 @@ QString folderFor(AssetCategory category)
     case AssetCategory::Vector: return QStringLiteral("vector");
     case AssetCategory::Audio: return QStringLiteral("audio");
     case AssetCategory::Video: return QStringLiteral("video");
+    case AssetCategory::Model: return QStringLiteral("models");
     }
     return QStringLiteral("other");
 }
@@ -190,6 +195,20 @@ Result<QString> AssetManager::destinationFor(const QString& sourceName, AssetCat
 Result<QString> AssetManager::copyIntoProject(const QString& sourcePath, AssetCategory category) const
 {
     const QFileInfo src(sourcePath);
+    if (category == AssetCategory::Model) {
+        // A .gltf and its files become one .glb (TD-033).
+        auto glb = model3d::packAsGlb(src.absoluteFilePath());
+        if (!glb.ok())
+            return glb.status();
+        auto dest = destinationFor(src.completeBaseName() + QStringLiteral(".glb"), category);
+        if (!dest.ok())
+            return dest.status();
+        QSaveFile out(dest.value());
+        if (!out.open(QIODevice::WriteOnly) || out.write(glb.value()) != glb.value().size() || !out.commit())
+            return Status::failure(QStringLiteral("Could not copy \"%1\" into the project. Check free disk space.")
+                                       .arg(native(src.absoluteFilePath())));
+        return dest.value();
+    }
     auto dest = destinationFor(src.fileName(), category);
     if (!dest.ok())
         return dest.status();
@@ -220,6 +239,8 @@ Result<PreparedImport> AssetManager::prepareImport(const QString& projectRoot, c
     const QFileInfo src(sourcePath);
     if (auto st = checkImportable(src, sourcePath); !st.ok())
         return st;
+    if (*categoryForFile(src.fileName()) == AssetCategory::Model)
+        return prepareModelImport(projectRoot, src);
 
     QFile in(src.absoluteFilePath());
     if (!in.open(QIODevice::ReadOnly))
@@ -275,6 +296,35 @@ Result<PreparedImport> AssetManager::prepareImport(const QString& projectRoot, c
     return p;
 }
 
+Result<PreparedImport> AssetManager::prepareModelImport(const QString& projectRoot, const QFileInfo& src)
+{
+    // Checked and packed (a .gltf with its files becomes one .glb) before
+    // anything is added to the project.
+    auto glb = model3d::packAsGlb(src.absoluteFilePath());
+    if (!glb.ok())
+        return glb.status();
+    const QString dir = stagingDir(projectRoot);
+    if (auto st = fs::ensureDir(dir); !st.ok())
+        return st;
+    const QString staged =
+        QDir(dir).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".part"));
+    QFile out(staged);
+    if (!out.open(QIODevice::WriteOnly) || out.write(glb.value()) != glb.value().size()) {
+        out.close();
+        QFile::remove(staged);
+        return Status::failure(QStringLiteral("Could not copy \"%1\" into the project. Check free disk space.")
+                                   .arg(native(src.absoluteFilePath())));
+    }
+    out.close();
+    PreparedImport p;
+    p.sourcePath = src.absoluteFilePath();
+    p.stagedPath = staged;
+    p.sha256 = QString::fromLatin1(QCryptographicHash::hash(glb.value(), QCryptographicHash::Sha256).toHex());
+    p.sizeBytes = glb.value().size();
+    p.category = AssetCategory::Model;
+    return p;
+}
+
 void AssetManager::clearStaging(const QString& projectRoot)
 {
     QDir dir(stagingDir(projectRoot));
@@ -319,7 +369,12 @@ Result<ImportResult> AssetManager::commitImport(const PreparedImport& prepared)
         return result;
     }
 
-    auto dest = destinationFor(QFileInfo(prepared.sourcePath).fileName(), prepared.category);
+    const QFileInfo source(prepared.sourcePath);
+    // 3D models are kept as .glb whatever they were imported from.
+    auto dest = destinationFor(prepared.category == AssetCategory::Model
+                                   ? source.completeBaseName() + QStringLiteral(".glb")
+                                   : source.fileName(),
+                               prepared.category);
     if (!dest.ok())
         return dest.status();
     if (!QFile::rename(prepared.stagedPath, dest.value())) {
@@ -478,26 +533,28 @@ Status AssetManager::relocate(const QString& id, const QString& newSourcePath)
                                    .arg(displayName(record.category).toLower()));
     }
 
-    auto hash = fs::sha256OfFile(src.absoluteFilePath());
-    if (!hash.ok())
+    auto copied = copyIntoProject(src.absoluteFilePath(), *category);
+    if (!copied.ok())
+        return copied.status();
+    auto hash = fs::sha256OfFile(copied.value());
+    if (!hash.ok()) {
+        QFile::remove(copied.value());
         return hash.status();
+    }
     auto other = findBySha256(hash.value());
     if (!other.ok())
         return other.status();
     if (other.value() && other.value()->id != id) {
+        QFile::remove(copied.value());
         return Status::failure(
             QStringLiteral("This file is already in the library as \"%1\".").arg(other.value()->name));
     }
-
-    auto copied = copyIntoProject(src.absoluteFilePath(), *category);
-    if (!copied.ok())
-        return copied.status();
 
     QSqlQuery q(m_db.connection());
     q.prepare(QStringLiteral("UPDATE assets SET rel_path = ?, sha256 = ?, size_bytes = ?, source_path = ? WHERE id = ?"));
     q.addBindValue(QDir(m_root).relativeFilePath(copied.value()));
     q.addBindValue(hash.value());
-    q.addBindValue(src.size());
+    q.addBindValue(QFileInfo(copied.value()).size());
     q.addBindValue(src.absoluteFilePath());
     q.addBindValue(id);
     if (!q.exec()) {

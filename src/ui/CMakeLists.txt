@@ -58,6 +58,7 @@ set(CF_UI_RESOURCES
     resources/icons/warning.svg
     resources/icons/file-audio.svg
     resources/icons/file-video.svg
+    resources/icons/file-model.svg
     resources/icons/file-image.svg
     resources/icons/chevron-up.svg
     resources/icons/chevron-down.svg

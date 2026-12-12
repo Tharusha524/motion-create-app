@@ -19,6 +19,7 @@ add_library(cf_core STATIC
     assets/ThumbnailCache.h     assets/ThumbnailCache.cpp
     assets/AssetImageCache.h    assets/AssetImageCache.cpp
     assets/AssetImportJob.h     assets/AssetImportJob.cpp
+    assets/AssetModelCache.h    assets/AssetModelCache.cpp
     character/CharacterTypes.h  character/CharacterTypes.cpp
     character/Character.h       character/Character.cpp
     character/CharacterRenderer.h character/CharacterRenderer.cpp
@@ -33,6 +34,7 @@ add_library(cf_core STATIC
     scene/SceneAnimation.h      scene/SceneAnimation.cpp
     scene/AnimationPresets.h    scene/AnimationPresets.cpp
     scene/CharacterSpriteCache.h scene/CharacterSpriteCache.cpp
+    scene/ModelSpriteCache.h    scene/ModelSpriteCache.cpp
     animation/Animation.h       animation/Animation.cpp
     audio/SceneAudio.h          audio/SceneAudio.cpp
     audio/AudioBuffer.h         audio/AudioBuffer.cpp
@@ -76,5 +78,5 @@ target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_p
 target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/whisper/include")
 
 target_link_libraries(cf_core
-    PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql
+    PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql cf_model3d
     PRIVATE $<$<PLATFORM_ID:Windows>:psapi> $<$<PLATFORM_ID:Windows>:sapi> $<$<PLATFORM_ID:Windows>:ole32>)

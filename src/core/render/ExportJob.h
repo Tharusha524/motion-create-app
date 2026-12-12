@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model3d/Model.h"
 #include "core/audio/AudioBuffer.h"
 #include "core/character/Character.h"
 #include "core/render/Subtitles.h"
@@ -66,6 +67,8 @@ struct ExportInput {
     QSizeF videoSize{1920, 1080}; ///< Project video size (camera frame)
     QHash<QString, character::Character> characters;
     QHash<QString, QImage> images;
+    /// 3D models (TD-033); never changed once loaded, so shared safely.
+    QHash<QString, std::shared_ptr<const model3d::Model>> models;
     QHash<QString, audio::AudioBufferPtr> sounds;
     QString ffmpegPath;
     QString title; ///< For the log

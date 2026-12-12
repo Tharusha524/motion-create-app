@@ -1,5 +1,6 @@
 #include "core/scene/SceneAnimation.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace cf::scene {
@@ -67,8 +68,11 @@ double propertyValue(const SceneObject& o, Property p)
     case Property::Blink: return pose.blink;
     case Property::LookX: return pose.lookX;
     case Property::LookY: return pose.lookY;
+    case Property::ModelYaw: return o.modelYaw;
+    case Property::ModelPitch: return o.modelPitch;
     case Property::Expression:
     case Property::MouthShape:
+    case Property::ModelClip:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom: return 0.0;
@@ -79,6 +83,8 @@ double propertyValue(const SceneObject& o, Property p)
 void setPropertyValue(SceneObject& o, Property p, double v)
 {
     if (anim::isPoseProperty(p) && o.kind != SceneObjectKind::Character)
+        return;
+    if (anim::isModelProperty(p) && o.kind != SceneObjectKind::Model)
         return;
     character::Pose& pose = o.pose;
     switch (p) {
@@ -103,8 +109,11 @@ void setPropertyValue(SceneObject& o, Property p, double v)
     case Property::Blink: pose.blink = std::clamp(v, 0.0, 1.0); break;
     case Property::LookX: pose.lookX = std::clamp(v, -1.0, 1.0); break;
     case Property::LookY: pose.lookY = std::clamp(v, -1.0, 1.0); break;
+    case Property::ModelYaw: o.modelYaw = std::clamp(v, -36000.0, 36000.0); break;
+    case Property::ModelPitch: o.modelPitch = std::clamp(v, -kMaxModelPitch, kMaxModelPitch); break;
     case Property::Expression:
     case Property::MouthShape:
+    case Property::ModelClip:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom: break;
@@ -117,6 +126,8 @@ QString propertyText(const SceneObject& o, Property p)
         return o.expressionId;
     if (p == Property::MouthShape)
         return o.pose.mouthShape;
+    if (p == Property::ModelClip)
+        return o.modelClip;
     return {};
 }
 
@@ -126,6 +137,8 @@ void setPropertyText(SceneObject& o, Property p, const QString& text)
         o.expressionId = text;
     else if (p == Property::MouthShape && o.kind == SceneObjectKind::Character)
         o.pose.mouthShape = character::isMouthShape(text) ? text : QString();
+    else if (p == Property::ModelClip && o.kind == SceneObjectKind::Model)
+        o.modelClip = text;
 }
 
 double cameraValue(const Camera& c, Property p)
@@ -154,18 +167,55 @@ QList<Property> animatableProperties(const SceneObject& o)
     for (Property p : anim::allProperties()) {
         if (anim::isCameraProperty(p))
             continue;
-        if ((anim::isPoseProperty(p) || anim::isTextProperty(p)) && o.kind != SceneObjectKind::Character)
+        if (anim::isModelProperty(p)) {
+            if (o.kind != SceneObjectKind::Model)
+                continue;
+        } else if ((anim::isPoseProperty(p) || anim::isTextProperty(p)) && o.kind != SceneObjectKind::Character) {
             continue;
+        }
         out << p;
     }
     return out;
 }
 
+namespace {
+
+/// Frame where the motion playing at frame started: the last key that
+/// changed the motion (a key repeating the same motion does not restart it).
+double clipStartFrame(const Scene& scene, const QString& objectId, double frame)
+{
+    const anim::Track* t = scene.animation.track(objectId, Property::ModelClip);
+    if (!t)
+        return 0.0;
+    double start = 0.0;
+    QString previous;
+    bool first = true;
+    for (const anim::Keyframe& k : t->keys) {
+        if (k.frame > frame)
+            break;
+        if (first || k.text != previous)
+            start = k.frame;
+        previous = k.text;
+        first = false;
+    }
+    return start;
+}
+
+} // namespace
+
 Scene sceneAtFrame(const Scene& scene, double frame)
 {
-    if (scene.animation.isEmpty())
+    const bool hasModel = std::any_of(scene.objects.begin(), scene.objects.end(),
+                                      [](const SceneObject& o) { return o.kind == SceneObjectKind::Model; });
+    if (scene.animation.isEmpty() && !hasModel)
         return scene;
     Scene s = scene;
+    if (hasModel) {
+        for (SceneObject& o : s.objects) {
+            if (o.kind == SceneObjectKind::Model)
+                o.modelFrame = std::max(0.0, frame - clipStartFrame(scene, o.id, frame));
+        }
+    }
     for (const anim::Track& t : scene.animation.tracks) {
         if (t.keys.isEmpty())
             continue;
@@ -268,6 +318,7 @@ Scene applyObjectEdit(const Scene& base, const SceneObject& edited, int frame, b
             setPropertyValue(merged, p, propertyValue(out.objects[index], p));
     }
     merged.expressionId = out.objects[index].expressionId;
+    merged.modelFrame = 0.0; // worked out per frame, never stored
     if (edited.kind != SceneObjectKind::Character)
         merged.pose = out.objects[index].pose;
     out.objects[index] = merged;

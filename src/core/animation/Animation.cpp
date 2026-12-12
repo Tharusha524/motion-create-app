@@ -35,6 +35,9 @@ constexpr PropertyInfo kProperties[] = {
     {Property::Scale, "scale", "Scale"},
     {Property::Opacity, "opacity", "Opacity"},
     {Property::Flipped, "flipped", "Facing (mirrored)"},
+    {Property::ModelYaw, "modelYaw", "3D turn"},
+    {Property::ModelPitch, "modelPitch", "3D tilt"},
+    {Property::ModelClip, "modelClip", "3D motion"},
     {Property::HeadTilt, "headTilt", "Head tilt"},
     {Property::LeftShoulder, "leftShoulder", "Left shoulder"},
     {Property::LeftElbow, "leftElbow", "Left elbow"},
@@ -157,7 +160,15 @@ bool isCameraProperty(Property p)
 
 bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Property::LookY; }
 
-bool isTextProperty(Property p) { return p == Property::Expression || p == Property::MouthShape; }
+bool isTextProperty(Property p)
+{
+    return p == Property::Expression || p == Property::MouthShape || p == Property::ModelClip;
+}
+
+bool isModelProperty(Property p)
+{
+    return p == Property::ModelYaw || p == Property::ModelPitch || p == Property::ModelClip;
+}
 
 bool isSteppedProperty(Property p) { return isTextProperty(p) || p == Property::Flipped; }
 

@@ -166,6 +166,8 @@ private:
     QLabel* m_objectTitle = nullptr;
     QWidget* m_objectForm = nullptr;
     QWidget* m_poseGroup = nullptr;
+    QWidget* m_modelGroup = nullptr;
+    QComboBox* m_modelClip = nullptr;
     QHash<int, QDoubleSpinBox*> m_valueSpins; ///< key: int(anim::Property)
     QComboBox* m_expression = nullptr;
     QComboBox* m_mouthShape = nullptr;

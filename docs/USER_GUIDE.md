@@ -1,6 +1,6 @@
 # CartoonForge Studio — User Guide
 
-_Version 0.8.4. This version covers projects, the Character Studio, the
+_Version 0.8.5. This version covers projects, the Character Studio, the
 Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
@@ -173,6 +173,29 @@ For each object: **Casts a shadow** (on for characters; turn it on for
 things standing on the ground, like a bench or a ball) and **Glow** (makes
 it a light: a lamp, the moon, the sun). The built-in backgrounds are
 already lit.
+
+### 3D models
+
+The **3D** tab of *Add to scene* lists your 3D models and two ready-made
+ones, a **Robot** (motions: Idle, Wave, Walk) and a **Toy rocket** (Hover,
+Spin). Add one like any other item; a sample is copied into your project the
+first time. Import your own models in the Asset Library: glTF 2.0 files
+(`.glb`, or `.gltf` with its files next to it).
+
+A model is drawn as a cartoon in its box (resize it with **Size**). With it
+selected:
+
+- **Turn**: 0° shows its front, 90° its side, 180° its back.
+- **Tilt**: see it from above (more) or below (less).
+- **Motion**: a motion stored in the model file, or *Standing still*. It
+  plays and repeats along the timeline.
+- **Look**: *Cartoon* (flat shades), *Soft shading* or *Flat colours*;
+  **Cartoon outline** on or off.
+
+Models cast shadows and take the scene's light like everything else. In the
+Animation Studio, key **3D turn**, **3D tilt** and **3D motion** (a new
+motion starts at its key) — for example a half turn from 0° to 180°, or Walk
+from frame 24.
 
 ## Animation Studio
 
@@ -431,8 +454,10 @@ MP4 and GIF need FFmpeg. PNG and WAV export always work.
 Use it to bring your own pictures and sounds into a project.
 
 - **Import Files…**, or drag files from File Explorer onto the page.
-  Supported: PNG, JPG, BMP, GIF, SVG, WAV, MP3, OGG, FLAC, MP4, MOV, WEBM
-  and MKV. Importing runs in the background: a progress bar shows the
+  Supported: PNG, JPG, BMP, GIF, SVG, WAV, MP3, OGG, FLAC, MP4, MOV, WEBM,
+  MKV and 3D models (GLB, glTF 2.0). A `.gltf` and the files it uses are
+  packed into one `.glb`; a model the app cannot read (another version,
+  compressed meshes, a damaged file) is refused with the reason. Importing runs in the background: a progress bar shows the
   current file, you can keep working, and **Cancel** stops it (files
   already imported stay).
 - Files are **copied** into the project folder, so the project still works if

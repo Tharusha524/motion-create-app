@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene/CharacterSpriteCache.h"
+#include "core/scene/ModelSpriteCache.h"
 #include "core/scene/SceneRenderer.h"
 
 #include <QWidget>
@@ -129,6 +130,7 @@ private:
     double m_renderScale = 1.0;
     bool m_boneEditing = false;
     scene::CharacterSpriteCache m_sprites;
+    scene::ModelSpriteCache m_modelSprites;
 };
 
 } // namespace cf::ui
