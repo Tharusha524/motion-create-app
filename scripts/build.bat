@@ -26,6 +26,9 @@ if "%CF_QT_DIR%"=="" set "CF_QT_DIR=D:\devtools\Qt\6.8.3\msvc2022_64"
 if "%CF_VS_DIR%"=="" set "CF_VS_DIR=D:\devtools\VSBuildTools"
 if "%CF_GTEST_ARCHIVE%"=="" if exist "D:\devtools\downloads\googletest\googletest-1.15.2.zip" set "CF_GTEST_ARCHIVE=D:\devtools\downloads\googletest\googletest-1.15.2.zip"
 
+rem The FFmpeg that ships (scripts\build-ffmpeg.bat) when it is built, else
+rem the development download (it contains OpenH264: never ship it, KI-012).
+if "%CF_FFMPEG_DIR%"=="" if exist "D:\devtools\ffmpeg\cf-lgpl-8.1\bin\ffmpeg.exe" set "CF_FFMPEG_DIR=D:\devtools\ffmpeg\cf-lgpl-8.1\bin"
 if "%CF_FFMPEG_DIR%"=="" if exist "D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin\ffmpeg.exe" set "CF_FFMPEG_DIR=D:\devtools\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin"
 
 if "%CF_ONNXRUNTIME_DIR%"=="" if exist "D:\devtools\onnxruntime-1.31.1\bin\onnxruntime.dll" set "CF_ONNXRUNTIME_DIR=D:\devtools\onnxruntime-1.31.1\bin"

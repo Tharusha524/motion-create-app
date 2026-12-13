@@ -3,7 +3,10 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QFileInfo>
+#include <QHash>
+#include <QMutex>
 #include <QProcess>
 #include <QRegularExpression>
 
@@ -33,6 +36,36 @@ QString find(const QString& configured)
             return info.absoluteFilePath();
     }
     return {};
+}
+
+QStringList encoders(const QString& ffmpegPath)
+{
+    static QMutex mutex;
+    static QHash<QString, QStringList> known;
+    const QFileInfo info(ffmpegPath);
+    if (!info.isFile())
+        return {};
+    const QString key = info.absoluteFilePath() + QLatin1Char('|') + QString::number(info.size()) + QLatin1Char('|') +
+                        QString::number(info.lastModified().toMSecsSinceEpoch());
+    {
+        QMutexLocker lock(&mutex);
+        if (auto it = known.constFind(key); it != known.constEnd())
+            return *it;
+    }
+    QStringList names;
+    auto out = run(ffmpegPath, {QStringLiteral("-hide_banner"), QStringLiteral("-encoders")}, nullptr, 20000);
+    if (out.ok()) {
+        // Lines like " V....D h264_mf   H264 via MediaFoundation".
+        static const QRegularExpression line(QStringLiteral("^\\s*[VAS][A-Z.]{5}\\s+(\\S+)"));
+        for (const QString& l : QString::fromUtf8(out.value()).split(QLatin1Char('\n'))) {
+            const auto m = line.match(l);
+            if (m.hasMatch() && m.captured(1) != QLatin1String("="))
+                names << m.captured(1);
+        }
+    }
+    QMutexLocker lock(&mutex);
+    known.insert(key, names);
+    return names;
 }
 
 QString tail(const QByteArray& log, int lines)

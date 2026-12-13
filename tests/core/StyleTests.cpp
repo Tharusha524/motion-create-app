@@ -8,6 +8,7 @@
 #include "core/style/VideoStyle.h"
 #include "support/TestSupport.h"
 
+#include <QFile>
 #include <QDir>
 #include <QImage>
 #include <QPainter>
@@ -299,16 +300,10 @@ TEST(VideoStyle, StudiesAVideoFile)
     if (ff.isEmpty())
         GTEST_SKIP() << "FFmpeg is not installed";
     auto dir = test::makeTempDir();
+    // Two 2 s shots, dark blue then orange (tests/data, made once with a
+    // full FFmpeg: the FFmpeg that ships cannot make test pictures).
     const QString file = QDir(dir->path()).filePath(QStringLiteral("two shots.mp4"));
-    QProcess p;
-    p.start(ff, {QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
-                 QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("color=c=0x1B2338:s=320x568:d=2:r=24"),
-                 QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
-                 QStringLiteral("color=c=0xC8763A:s=320x568:d=2:r=24"), QStringLiteral("-filter_complex"),
-                 QStringLiteral("[0:v][1:v]concat=n=2:v=1[v]"), QStringLiteral("-map"), QStringLiteral("[v]"),
-                 QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"), file});
-    ASSERT_TRUE(p.waitForFinished(60000));
-    ASSERT_EQ(p.exitCode(), 0) << p.readAllStandardError().toStdString();
+    ASSERT_TRUE(QFile::copy(QDir(QStringLiteral(CF_TEST_DATA_DIR)).filePath(QStringLiteral("two-shots.mp4")), file));
 
     double seen = 0;
     auto st = analyzeVideo(file, ff, nullptr, [&](double seconds) { seen = seconds; });

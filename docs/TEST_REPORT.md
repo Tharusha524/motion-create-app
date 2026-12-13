@@ -102,6 +102,21 @@ New tests:
 | StoryCheck.ListsWhatIsReadyMadeOrMissing | Library character ready, role characters made, a stand-in place, missing things, an unknown verb's doer and nearest motion; choosing the motion fixes it |
 | StoryStudio.CheckStoryListsAndFixesThenBuilds | The window's four groups, Draw Backgrounds offered, one motion by hand and the nearest for the rest, one undo step, building makes the kid and the shop owner |
 
+## Run: 2026-12-13 — installer with the app's own FFmpeg, version 0.8.16
+
+| Run | Command | Result |
+|---|---|---|
+| Release core, shipped FFmpeg | `cf_core_tests` with `bin/ffmpeg` = the FFmpeg built by `scripts/build-ffmpeg.bat` | **315 / 315 passed** (MP4 and GIF export, OGG/MP3/FLAC and video sound, studying a video) |
+| Release UI, shipped FFmpeg | `cf_ui_tests` | **86 / 86 passed** |
+| Installer | `scripts/make-installer.bat` | `CartoonForgeStudio-0.8.16-Setup.exe`, 35 MB; the gathered app starts with a bare `PATH` and loads only its own Qt, C++ runtime and plugin files |
+| FFmpeg by hand | the user's sample cartoon (720 × 1280 H.264, AAC) | Read, and 3 s re-encoded with `h264_mf` + AAC in 1.5 s |
+
+Changed tests: the sound and video-study tests use sample files in
+`tests/data` (made once with a full FFmpeg) and probe frames as PPM, so they
+run with the shipped FFmpeg, which has no MP3/Vorbis encoders or test
+pictures. This caught a wrong muxer name (`f32le` is `pcm_f32le` in
+`configure`), fixed before shipping.
+
 ## Run: 2026-12-13 — mouth shapes from the voice, version 0.8.15
 
 | Run | Command | Result |

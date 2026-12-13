@@ -1017,6 +1017,46 @@ higher voice), the two Windows voices and both Sinhala voices.
 **Consequences:** see KI-053 — what the lips do that the sound cannot show
 (m/oo, fronted oo, stops) is approximate.
 
+## TD-042 — The installer and the FFmpeg that ships (2026-12-13)
+
+**Decision:** the Windows installer is made with **Inno Setup 6**
+(`installer/CartoonForgeStudio.iss`, built by
+`scripts/make-installer.bat`). It installs for the current user without
+administrator rights (all users on request), adds a Start-menu entry and
+an optional desktop icon, and on uninstall removes only what it installed.
+It ships only what the app loads: the app and `cf_llm.exe`, Qt Core, Gui,
+Widgets, Sql and Svg with the windows, styles, image-format and icon
+plugins and only the SQLite driver (not Qt Test, Network, the other SQL
+drivers, the DirectX shader compilers or software OpenGL, KI-008), ONNX
+Runtime and whisper.cpp, the Microsoft C++ runtime next to the programs,
+the user guide, the third-party licence list and the licence texts.
+
+**FFmpeg:** an FFmpeg 8.1 built for the app (`scripts/build-ffmpeg.bat`):
+LGPL-2.1 parts only (no `--enable-gpl`, `--enable-nonfree`, OpenH264 or
+other outside libraries), one static `ffmpeg.exe` (12 MB) built with
+MinGW-w64 GCC in MSYS2 — MSVC 14.44 crashes compiling
+`libavformat/cbs.c`. Only what the app uses is enabled: reading MP4/MOV,
+MKV/WebM, AVI, MPEG-TS/PS, FLV, ASF, WAV, MP3, OGG, FLAC, AAC, AC-3, AIFF
+and pictures; decoding H.264, HEVC, MPEG-4/2/1, VP8/VP9, Theora, WMV1/2,
+MJPEG and the usual sound codecs; encoding H.264 with Windows' Media
+Foundation (`h264_mf`, needs D3D11VA in 8.1), AAC, GIF, PPM and raw sound;
+the scale, fps, palette, split and format filters. Its source tarball
+(signature checked), the build script and its configuration are shipped
+with it, unchanged and replaceable (LGPL). The Production Studio greys out
+encoders the FFmpeg in use does not have (`ffmpeg::encoders`), so Intel
+Quick Sync is unavailable with the shipped one.
+
+Tests that need sample files (MP3, OGG, FLAC, a two-colour video) use
+small files in `tests/data`, made once with a full FFmpeg, and probe frames
+as PPM, so they run with the shipped FFmpeg.
+
+**Why:** fixable limit 5 — people who install the app should be able to
+export videos without finding FFmpeg themselves; the downloaded build
+compiles in OpenH264, which may not be redistributed (TD-008, KI-012).
+
+**Consequences:** rarer formats (AV1, ProRes …) need another FFmpeg
+(KI-069); building FFmpeg needs MSYS2 with MinGW GCC (in `D:\devtools`).
+
 ## TD-043 — Check Story and people named by who they are (2026-12-13)
 
 **Decision:** before building, Story Studio → **Check Story…** lists what

@@ -27,6 +27,10 @@ Result<QString> version(const QString& ffmpegPath);
 Result<QByteArray> run(const QString& ffmpegPath, const QStringList& args, const std::atomic_bool* cancel = nullptr,
                        int timeoutMs = 10 * 60 * 1000);
 
+/// The names of the encoders a program has ("h264_mf", "aac" …), read
+/// once per program file and kept (empty when it cannot be run).
+QStringList encoders(const QString& ffmpegPath);
+
 /// Last non-empty lines of a log (for error messages).
 QString tail(const QByteArray& log, int lines = 4);
 
