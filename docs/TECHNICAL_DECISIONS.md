@@ -1085,3 +1085,24 @@ shop owner and a biscuit packet); the app had no way to show it. Using the
 pose's hand keeps every motion working with a thing in hand.
 
 **Consequences:** see KI-068.
+
+## TD-045 — Smooth elbows and knees (2026-12-13)
+
+**Decision:** a rigged picture's arm or leg is also kept as one picture
+(`RigLimb`: both parts together). When the elbow or knee is bent, the limb
+is drawn rigid with the upper part's turn on the root side of the line
+that halves the joint's angle and with the lower part's turn on the other
+side — each clipped so it leaves out a square of about five limb widths
+around the joint — and the square is drawn through a 6 × 6 mesh: each mesh
+point moves with a blend of the two turns (smoothstep over about a limb
+width across the halving line), and each triangle maps its piece of the
+picture with an affine transform. Triangles are drawn a little bigger and
+from a slightly larger source area so no hairlines show. An unbent limb is
+drawn as one picture. Shoulders, hips and the neck keep the shared round
+areas of TD-040.
+
+**Why:** the user wants every action smooth; the cut-out joint showed its
+round edge and a notch at large bends (KI-066).
+
+**Consequences:** a bent joint costs about 70 small clipped drawings per
+limb; shoulders and hips are still cut-out joints.

@@ -1,5 +1,17 @@
 # Test Report
 
+## Run: 2026-12-13 — smooth elbows and knees, version 0.8.19
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **325 / 325 passed** (skipped: need real models or `CF_TEST_*` files) |
+| Release core, real picture | `Rig.RealPicture` on the user's front-view office worker (4× sharper) in six poses | Knees and elbows bend in a smooth curve (squat, walking); no mesh lines |
+| Release UI | `cf_ui_tests` | **87 / 87 passed** |
+
+New test: **Rig.LimbsBendSmoothlyAtTheJoint** — each arm and leg is also one
+picture; a bent forearm is drawn all the way from the elbow to the hand, and
+the elbow's outside corner is filled.
+
 ## Run: 2026-12-13 — holding things, version 0.8.18
 
 | Run | Command | Result |

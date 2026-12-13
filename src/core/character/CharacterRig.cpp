@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QMutex>
 #include <QPainter>
+#include <QPainterPath>
 #include <QtMath>
 
 #include <algorithm>
@@ -182,6 +183,15 @@ QList<QPointF> jointPixels(const CharacterPicture& picture, const QSize& imageSi
     for (const QPointF& j : picture.joints)
         out << QPointF(j.x() * imageSize.width(), j.y() * imageSize.height());
     return out;
+}
+
+const RigLimb* RigPieces::limb(Bone upper) const
+{
+    for (const RigLimb& l : limbs) {
+        if (l.upper == upper)
+            return &l;
+    }
+    return nullptr;
 }
 
 const RigPiece* RigPieces::piece(Bone bone) const
@@ -716,8 +726,151 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
         copyDarker(Bone::RightThigh, Bone::LeftThigh);
         copyDarker(Bone::RightShin, Bone::LeftShin);
     }
+    // Each arm and leg also as one picture, for bending smoothly (TD-045).
+    struct Pair {
+        Bone upper, lower;
+        int root, joint, end;
+        double width;
+    };
+    for (const Pair& pr : {Pair{Bone::LeftUpperArm, Bone::LeftForearm, kLeftShoulder, kLeftElbow, kLeftHand, wA},
+                           Pair{Bone::RightUpperArm, Bone::RightForearm, kRightShoulder, kRightElbow, kRightHand, wA},
+                           Pair{Bone::LeftThigh, Bone::LeftShin, kLeftHip, kLeftKnee, kLeftFoot, wL},
+                           Pair{Bone::RightThigh, Bone::RightShin, kRightHip, kRightKnee, kRightFoot, wL}}) {
+        const RigPiece* a = out.piece(pr.upper);
+        const RigPiece* b = out.piece(pr.lower);
+        if (!a || !b)
+            continue;
+        const QRect area = QRect(a->topLeft, a->image.size()).united(QRect(b->topLeft, b->image.size()));
+        RigLimb limb;
+        limb.upper = pr.upper;
+        limb.lower = pr.lower;
+        limb.topLeft = area.topLeft();
+        limb.image = QImage(area.size(), QImage::Format_ARGB32_Premultiplied);
+        limb.image.fill(Qt::transparent);
+        QPainter lp(&limb.image);
+        lp.setCompositionMode(QPainter::CompositionMode_Source);
+        lp.drawImage(a->topLeft - area.topLeft(), a->image);
+        lp.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        lp.drawImage(b->topLeft - area.topLeft(), b->image);
+        lp.end();
+        limb.root = J[pr.root];
+        limb.joint = J[pr.joint];
+        limb.end = J[pr.end];
+        limb.width = pr.width;
+        out.limbs << limb;
+    }
     return out;
 }
+
+namespace {
+
+/// The affine transform that maps triangle a onto triangle b.
+QTransform triangleMap(const QPointF a[3], const QPointF b[3])
+{
+    const double x1 = a[1].x() - a[0].x(), y1 = a[1].y() - a[0].y();
+    const double x2 = a[2].x() - a[0].x(), y2 = a[2].y() - a[0].y();
+    const double det = x1 * y2 - x2 * y1;
+    if (std::abs(det) < 1e-9)
+        return QTransform::fromTranslate(b[0].x() - a[0].x(), b[0].y() - a[0].y());
+    const double u1 = b[1].x() - b[0].x(), v1 = b[1].y() - b[0].y();
+    const double u2 = b[2].x() - b[0].x(), v2 = b[2].y() - b[0].y();
+    // [m11 m21; m12 m22] * (x, y) = (u, v)
+    const double m11 = (u1 * y2 - u2 * y1) / det, m21 = (u2 * x1 - u1 * x2) / det;
+    const double m12 = (v1 * y2 - v2 * y1) / det, m22 = (v2 * x1 - v1 * x2) / det;
+    const double dx = b[0].x() - (m11 * a[0].x() + m21 * a[0].y());
+    const double dy = b[0].y() - (m12 * a[0].x() + m22 * a[0].y());
+    return QTransform(m11, m12, m21, m22, dx, dy);
+}
+
+/// Draws an arm or leg bent smoothly at its middle joint: rigid on each
+/// side of the line that halves the joint's angle, and through a mesh
+/// around the joint whose points move with a blend of the two parts.
+void paintLimb(QPainter& p, const RigLimb& l, const QTransform& upper, const QTransform& lower,
+               const QTransform& toScreen)
+{
+    const QPointF du = l.root - l.joint, dl = l.end - l.joint;
+    const double lu = std::hypot(du.x(), du.y()), ll = std::hypot(dl.x(), dl.y());
+    // Not bent (the two parts move together): one picture is enough.
+    const QTransform relative = lower * upper.inverted();
+    const bool straight = std::abs(relative.m11() - 1) < 1e-4 && std::abs(relative.m12()) < 1e-4 &&
+                          std::abs(relative.dx()) < 0.05 && std::abs(relative.dy()) < 0.05;
+    if (lu < 1 || ll < 1 || straight) {
+        p.setWorldTransform(upper * toScreen);
+        p.drawImage(l.topLeft, l.image);
+        return;
+    }
+    // The line halving the joint's angle; its normal points to the lower side.
+    QPointF bis = du / lu + dl / ll;
+    if (std::hypot(bis.x(), bis.y()) < 1e-6)
+        bis = QPointF(-du.y() / lu, du.x() / lu); // straight limb: across it
+    bis /= std::hypot(bis.x(), bis.y());
+    QPointF normal(-bis.y(), bis.x());
+    if (normal.x() * dl.x() + normal.y() * dl.y() < 0)
+        normal = -normal;
+    const double band = l.width * 1.1;
+    const double R = std::max(l.width * 2.6, band * 2.0);
+    const double big = (l.image.width() + l.image.height()) * 2.0 + 1000;
+    const QRectF square(l.joint.x() - R, l.joint.y() - R, 2 * R, 2 * R);
+    QPainterPath around;
+    around.addRect(square);
+    const QPointF along = bis * big, across = normal * big;
+    auto halfPlane = [&](double sign) {
+        QPainterPath h;
+        h.addPolygon(QPolygonF{l.joint + along, l.joint + along + across * sign, l.joint - along + across * sign,
+                               l.joint - along});
+        h.closeSubpath();
+        return h.subtracted(around);
+    };
+    // Rigid parts, away from the joint.
+    p.setWorldTransform(upper * toScreen);
+    p.setClipPath(halfPlane(-1.0));
+    p.drawImage(l.topLeft, l.image);
+    p.setWorldTransform(lower * toScreen);
+    p.setClipPath(halfPlane(1.0));
+    p.drawImage(l.topLeft, l.image);
+    p.setClipping(false);
+    // Around the joint: a mesh.
+    constexpr int n = 6;
+    QPointF src[n + 1][n + 1], dst[n + 1][n + 1];
+    for (int i = 0; i <= n; ++i) {
+        for (int j = 0; j <= n; ++j) {
+            const QPointF v(square.left() + square.width() * j / n, square.top() + square.height() * i / n);
+            const double s = (v.x() - l.joint.x()) * normal.x() + (v.y() - l.joint.y()) * normal.y();
+            const double t = std::clamp((s + band) / (2 * band), 0.0, 1.0);
+            const double w = t * t * (3 - 2 * t);
+            src[i][j] = v;
+            dst[i][j] = upper.map(v) * (1 - w) + lower.map(v) * w;
+        }
+    }
+    const QRectF imageRect(l.topLeft, l.image.size());
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            const QRectF cell(src[i][j], src[i + 1][j + 1]);
+            if (!cell.intersects(imageRect))
+                continue;
+            for (int k = 0; k < 2; ++k) {
+                const QPointF a[3] = {src[i][j], k == 0 ? src[i][j + 1] : src[i + 1][j + 1], src[i + 1][k == 0 ? j + 1 : j]};
+                const QPointF b[3] = {dst[i][j], k == 0 ? dst[i][j + 1] : dst[i + 1][j + 1], dst[i + 1][k == 0 ? j + 1 : j]};
+                // Each triangle a little bigger, so no hairline shows between them.
+                const QPointF c = (a[0] + a[1] + a[2]) / 3.0;
+                QPolygonF tri;
+                for (const QPointF& q : a)
+                    tri << c + (q - c) * 1.04;
+                p.setWorldTransform(triangleMap(a, b) * toScreen);
+                QPainterPath clip;
+                clip.addPolygon(tri);
+                p.setClipPath(clip);
+                // A few pixels more than the triangle, so smoothing at the
+                // edge of the piece drawn does not fade the triangle's edge.
+                const QRectF part = tri.boundingRect().adjusted(-3, -3, 3, 3).intersected(imageRect).toAlignedRect();
+                p.drawImage(part, l.image, part.translated(-l.topLeft));
+            }
+        }
+    }
+    p.setClipping(false);
+}
+
+} // namespace
 
 RigPieces rigPiecesFor(const QImage& image, const CharacterPicture& picture)
 {
@@ -836,6 +989,15 @@ void paintRigged(QPainter& p, const QImage& image, const CharacterPicture& pictu
     const QTransform base = p.worldTransform();
 
     auto draw = [&](Bone bone) {
+        // An arm or leg in one go, bending smoothly at its middle joint.
+        if (const RigLimb* limb = pieces.limb(bone)) {
+            paintLimb(p, *limb, t[int(limb->upper)], t[int(limb->lower)], toUnits * base);
+            return;
+        }
+        for (const RigLimb& l : pieces.limbs) {
+            if (l.lower == bone)
+                return; // drawn with its upper part
+        }
         const RigPiece* piece = pieces.piece(bone);
         if (!piece)
             return;

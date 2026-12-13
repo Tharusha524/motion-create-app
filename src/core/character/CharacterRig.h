@@ -49,12 +49,27 @@ struct RigPiece {
     QPoint topLeft; ///< Where it sits on the picture
 };
 
+/// An arm or a leg as one picture, bent smoothly at its middle joint
+/// (TD-045): drawn rigid with the upper part's turn on one side of the
+/// joint, with the lower part's on the other, and through a small mesh that
+/// blends the two around the joint.
+struct RigLimb {
+    Bone upper = Bone::LeftUpperArm;
+    Bone lower = Bone::LeftForearm;
+    QImage image; ///< Both parts
+    QPoint topLeft;
+    QPointF root, joint, end; ///< Shoulder/hip, elbow/knee, hand/foot (pixels)
+    double width = 0;         ///< Half the limb's thickness (pixels)
+};
+
 struct RigPieces {
     QList<RigPiece> pieces;
+    QList<RigLimb> limbs;
     double armWidth = 0; ///< Half the thickness of an arm, in pixels
     double legWidth = 0; ///< Half the thickness of a leg, in pixels
 
     const RigPiece* piece(Bone bone) const;
+    const RigLimb* limb(Bone upper) const;
 };
 
 /// Cuts a picture into its parts by the joints (pixels): each pixel goes

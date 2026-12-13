@@ -366,3 +366,40 @@ TEST(Rig, RealPicture)
             piece.image.save(QStringLiteral("%1/piece-%2.png").arg(dir).arg(int(piece.bone)));
     }
 }
+
+// Arms and legs bend smoothly at elbows and knees (TD-045): the bent limb
+// has no gap at the joint and its whole length is drawn.
+TEST(Rig, LimbsBendSmoothlyAtTheJoint)
+{
+    const QImage img = figure();
+    const CharacterPicture pic = riggedPicture();
+    const RigPieces pieces = rigPiecesFor(img, pic);
+    ASSERT_EQ(pieces.limbs.size(), 4);
+    ASSERT_NE(pieces.limb(Bone::LeftUpperArm), nullptr);
+    EXPECT_EQ(pieces.limb(Bone::LeftUpperArm)->lower, Bone::LeftForearm);
+
+    Pose bent;
+    bent.leftElbow = -70;
+    const QRectF rect(0, 0, kSize.width(), kSize.height()); // one unit per pixel
+    QImage out(kSize * 2, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::white);
+    QPainter p(&out);
+    p.translate(100, 0);
+    paintRigged(p, img, pic, rect, bent, {});
+    p.end();
+    // Along the bent forearm, from the elbow to the hand: arm colour all the way.
+    const auto t = boneTransforms(figureJoints(), 0, bent, {});
+    const QPointF elbow = figureJoints()[kLeftElbow], hand = figureJoints()[kLeftHand];
+    int arm = 0, samples = 0;
+    for (double f = 0.0; f <= 1.0; f += 0.05) {
+        const QPointF src = elbow + (hand - elbow) * f;
+        // Upper side of the joint moves with the upper arm, the rest with the forearm.
+        const QPointF at = (f < 0.15 ? t[int(Bone::LeftUpperArm)] : t[int(Bone::LeftForearm)]).map(src) + QPointF(100, 0);
+        ++samples;
+        arm += near(out.pixelColor(at.toPoint()), kLeftArm, 60) ? 1 : 0;
+    }
+    EXPECT_GE(arm, samples - 1) << arm << " of " << samples;
+    // The elbow's outside corner is filled (no notch).
+    const QPointF outside = t[int(Bone::LeftUpperArm)].map(elbow + QPointF(-4, 3)) + QPointF(100, 0);
+    EXPECT_TRUE(near(out.pixelColor(outside.toPoint()), kLeftArm, 60)) << out.pixelColor(outside.toPoint()).name().toStdString();
+}
