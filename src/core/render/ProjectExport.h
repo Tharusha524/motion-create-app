@@ -18,8 +18,10 @@ ExportInput makeExportInput(Project& project, const QStringList& sceneIds, const
                             QStringList* warnings = nullptr);
 
 /// Default output path inside the project's renders folder, e.g.
-/// <project>/renders/My Film.mp4 (a free name is chosen if it exists).
-QString defaultOutputPath(const Project& project, const QString& baseName, ExportFormat format);
+/// <project>/renders/My Film.mp4 (a free name is chosen if it exists or is
+/// one of taken, such as the outputs of exports waiting in the queue).
+QString defaultOutputPath(const Project& project, const QString& baseName, ExportFormat format,
+                          const QStringList& taken = {});
 
 /// Where the log of an export is written: <project>/renders/logs/<time> <name>.log
 QString logPathFor(const Project& project, const QString& baseName);

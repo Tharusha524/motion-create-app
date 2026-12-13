@@ -47,6 +47,7 @@ add_library(cf_core STATIC
     render/ExportJob.h          render/ExportJob.cpp
     render/ProjectExport.h      render/ProjectExport.cpp
     render/Subtitles.h          render/Subtitles.cpp
+    render/RenderQueue.h        render/RenderQueue.cpp
     story/Story.h               story/Story.cpp
     story/StoryParser.h         story/StoryParser.cpp
     story/StoryRoles.h

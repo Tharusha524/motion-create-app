@@ -288,3 +288,132 @@ TEST(ProductionStudio, RefusesBadSettingsWithoutStarting)
     EXPECT_TRUE(f.studio->filmSceneIds().isEmpty());
     EXPECT_TRUE(f.child<QLabel>(QStringLiteral("ExportSummary"))->text().contains(QStringLiteral("Nothing")));
 }
+
+// Episodes (TD-050): films of their own, made of chosen scenes; undoable.
+TEST(ProductionStudio, EpisodesHaveTheirOwnScenes)
+{
+    ProductionFixture f;
+    auto* combo = f.child<QComboBox>(QStringLiteral("EpisodeCombo"));
+    auto* list = f.child<QListWidget>(QStringLiteral("FilmList"));
+    ASSERT_EQ(combo->count(), 1); // the whole film
+    EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("RemoveEpisode"))->isEnabled());
+    EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("AddAllEpisodes"))->isEnabled());
+
+    const QString id = f.studio->addEpisode(QStringLiteral("Episode 1: The start"));
+    ASSERT_FALSE(id.isEmpty());
+    EXPECT_EQ(combo->count(), 2);
+    EXPECT_EQ(f.studio->currentEpisode(), id);
+    EXPECT_TRUE(f.studio->filmSceneIds().isEmpty()); // a new episode has no scenes
+    ASSERT_EQ(list->count(), 3);
+    for (int i = 0; i < list->count(); ++i)
+        EXPECT_EQ(list->item(i)->checkState(), Qt::Unchecked);
+    EXPECT_TRUE(f.child<QLabel>(QStringLiteral("FilmLength"))->text().contains(QStringLiteral("episode")));
+
+    // Tick End, then Intro: they play in the order they were ticked.
+    EXPECT_TRUE(f.studio->setSceneIncluded(f.sceneIds[2], true));
+    EXPECT_TRUE(f.studio->setSceneIncluded(f.sceneIds[0], true));
+    EXPECT_EQ(f.studio->filmSceneIds(), (QStringList{f.sceneIds[2], f.sceneIds[0]}));
+    EXPECT_TRUE(f.studio->moveScene(f.sceneIds[0], -1));
+    EXPECT_EQ(f.studio->filmSceneIds(), (QStringList{f.sceneIds[0], f.sceneIds[2]}));
+    // Ticking in the list.
+    list->item(2)->setCheckState(Qt::Checked); // Middle (not in it yet: last row)
+    QCoreApplication::processEvents();
+    EXPECT_EQ(f.studio->filmSceneIds(), (QStringList{f.sceneIds[0], f.sceneIds[2], f.sceneIds[1]}));
+    // The main film is untouched.
+    EXPECT_EQ(f.project().filmSceneIds(), f.libraryOrder());
+    EXPECT_EQ(f.project().filmSceneIds(id), f.studio->filmSceneIds());
+    // A new scene does not join the episode by itself.
+    ASSERT_TRUE(f.project().scenes().add(scene::makeScene(QStringLiteral("Bonus"), QSizeF(640, 360))).ok());
+    EXPECT_EQ(f.studio->filmSceneIds().size(), 3);
+    EXPECT_EQ(f.studio->currentEpisode(), id);
+
+    EXPECT_TRUE(f.studio->renameEpisode(id, QStringLiteral("Pilot")));
+    EXPECT_EQ(combo->currentText(), QStringLiteral("Pilot"));
+    f.screenshot(QStringLiteral("production-episodes"));
+
+    // Back to the whole film, and undo everything about the episode.
+    EXPECT_TRUE(f.studio->setCurrentEpisode(QString()));
+    EXPECT_EQ(f.studio->filmSceneIds().size(), 4);
+    EXPECT_TRUE(f.studio->setCurrentEpisode(id));
+    EXPECT_TRUE(f.studio->removeEpisode(id));
+    EXPECT_EQ(combo->count(), 1);
+    EXPECT_TRUE(f.studio->currentEpisode().isEmpty());
+    f.project().undoStack()->undo(); // the delete
+    ASSERT_NE(f.project().episode(id), nullptr);
+    EXPECT_EQ(f.project().episode(id)->name, QStringLiteral("Pilot"));
+    EXPECT_EQ(f.project().filmSceneIds(id).size(), 3);
+
+    // Saved with the project.
+    ASSERT_TRUE(f.project().save().ok());
+    auto manifest = ProjectManifest::readFile(QDir(f.project().rootPath()).filePath(QStringLiteral("project.json")));
+    ASSERT_TRUE(manifest.ok());
+    ASSERT_EQ(manifest.value().episodes.size(), 1);
+    EXPECT_EQ(manifest.value().episodes.first().name, QStringLiteral("Pilot"));
+}
+
+// The render queue (TD-050): every episode and a scene, made one after
+// another; Stop keeps the rest waiting.
+TEST(ProductionStudio, RenderQueueMakesExportsInTurn)
+{
+    ProductionFixture f;
+    const QString one = f.studio->addEpisode(QStringLiteral("Episode 1"), {f.sceneIds[0], f.sceneIds[1]});
+    const QString two = f.studio->addEpisode(QStringLiteral("Episode 2"), {f.sceneIds[2]});
+    f.studio->addEpisode(QStringLiteral("Empty"));
+    ASSERT_FALSE(one.isEmpty());
+    ASSERT_FALSE(two.isEmpty());
+    f.studio->setFormat(ExportFormat::Wav);
+    EXPECT_EQ(f.studio->addAllEpisodesToQueue(), 2); // the empty one is left out
+    render::RenderQueue& q = f.studio->queue();
+    ASSERT_EQ(q.tasks().size(), 2);
+    EXPECT_TRUE(q.tasks().at(0).settings.outputPath.endsWith(QStringLiteral("Episode 1.wav")));
+    EXPECT_TRUE(q.tasks().at(1).settings.outputPath.endsWith(QStringLiteral("Episode 2.wav")));
+    EXPECT_EQ(q.tasks().at(0).sceneIds, (QStringList{f.sceneIds[0], f.sceneIds[1]}));
+
+    // One scene as PNG frames too; the same output twice is refused.
+    f.studio->setCurrentEpisode(QString());
+    f.studio->setFormat(ExportFormat::PngSequence);
+    f.studio->setExportWholeFilm(false, f.sceneIds[1]);
+    f.studio->setOutputPath(f.out(QStringLiteral("middle frames")));
+    EXPECT_TRUE(f.studio->addToQueue());
+    f.studio->setOutputPath(f.out(QStringLiteral("middle frames")));
+    EXPECT_FALSE(f.studio->addToQueue());
+    ASSERT_EQ(q.tasks().size(), 3);
+    auto* queueList = f.child<QListWidget>(QStringLiteral("QueueList"));
+    EXPECT_EQ(queueList->count(), 3);
+    EXPECT_TRUE(f.child<QPushButton>(QStringLiteral("StartQueue"))->isEnabled());
+
+    // Start, and stop at once: the running export goes back to waiting.
+    QSignalSpy finished(&q, &render::RenderQueue::finished);
+    ASSERT_TRUE(f.studio->startQueue());
+    EXPECT_TRUE(f.studio->isExporting());
+    EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("ExportButton"))->isEnabled());
+    f.studio->stopQueue();
+    ASSERT_TRUE(finished.wait(60000));
+    EXPECT_TRUE(finished.first().at(2).toBool()); // stopped
+    EXPECT_FALSE(f.studio->isExporting());
+    EXPECT_GT(q.count(render::TaskState::Waiting), 0);
+
+    // Start again: everything is made, in turn.
+    finished.clear();
+    QSignalSpy started(&q, &render::RenderQueue::taskStarted);
+    ASSERT_TRUE(f.studio->startQueue());
+    ASSERT_TRUE(finished.wait(120000));
+    EXPECT_FALSE(finished.first().at(2).toBool());
+    EXPECT_EQ(finished.first().at(1).toInt(), 0); // none failed
+    EXPECT_EQ(q.count(render::TaskState::Done), 3);
+    for (int i = 1; i < started.size(); ++i)
+        EXPECT_LT(started.at(i - 1).first().toInt(), started.at(i).first().toInt());
+    for (const render::RenderTask& t : q.tasks())
+        EXPECT_TRUE(QFileInfo::exists(t.settings.outputPath)) << t.settings.outputPath.toStdString();
+    auto e1 = audio::decodeAudioFile(q.tasks().at(0).settings.outputPath);
+    ASSERT_TRUE(e1.ok());
+    EXPECT_EQ(e1.value().durationMs(), 1000); // two scenes of half a second
+    EXPECT_EQ(QDir(q.tasks().at(2).settings.outputPath).entryList({QStringLiteral("*.png")}).size(), 12);
+    EXPECT_GE(f.child<QListWidget>(QStringLiteral("ExportHistory"))->count(), 3);
+    EXPECT_TRUE(f.child<QPushButton>(QStringLiteral("ExportButton"))->isEnabled());
+    f.screenshot(QStringLiteral("production-queue"));
+
+    // Finished ones can be cleared.
+    EXPECT_EQ(q.clearFinished(), 3);
+    EXPECT_EQ(queueList->count(), 0);
+}

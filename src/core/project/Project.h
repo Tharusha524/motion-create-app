@@ -38,6 +38,7 @@ struct ProjectMetadata {
     QString description;
     VideoSettings video;
     FilmOrder film;
+    QList<Episode> episodes;
 
     friend bool operator==(const ProjectMetadata&, const ProjectMetadata&) = default;
 };
@@ -84,6 +85,13 @@ public:
     void setFilm(const FilmOrder& film, const QString& undoText);
     /// Ids of the scenes in the film, in order.
     QStringList filmSceneIds() const;
+    /// Episodes (TD-050): each a named film of chosen scenes.
+    const QList<Episode>& episodes() const { return m_manifest.episodes; }
+    const Episode* episode(const QString& id) const;
+    /// All episodes at once, one undo step. Fails over the limits.
+    Status setEpisodes(const QList<Episode>& episodes, const QString& undoText);
+    /// The scenes of the main film ("" ) or of an episode, in order.
+    QStringList filmSceneIds(const QString& episodeId) const;
 
     /// Story Studio text and storyboard (saved in project.json).
     const story::StoryDocument& story() const { return m_manifest.story; }

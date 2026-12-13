@@ -567,7 +567,14 @@ Put the scenes in order and make the finished video.
   are undoable and saved with the project. Until you change the order the
   film follows the Scenes list (by name); after that, new scenes are added
   at the end.
-- **Export**: the **Whole film** or **One scene**, then:
+- **Episodes**: the list at the top of **Film** shows the *Whole film*
+  or an episode. **New Episode…** makes one — a film of its own, for
+  example one story of a series — then tick the scenes it has (they join
+  at the end) and put them in order with **Earlier** / **Later**. A new
+  scene does not join an episode by itself. **Rename…** and **Delete**
+  change it (deleting keeps the scenes). Everything is undoable and saved
+  with the project. With an episode chosen, *Whole episode* exports it.
+- **Export**: the **Whole film** (or **Whole episode**) or **One scene**, then:
   - **Format**: MP4 video (H.264 + AAC sound), animated GIF, PNG image
     sequence (a folder of numbered frames) or WAV sound only.
   - **Size**: the project size, 720p 24 fps, 1080p 24 fps, 1080p 30 fps,
@@ -586,6 +593,15 @@ Put the scenes in order and make the finished video.
 - **Export** runs in the background: you can keep working. The progress
   bar shows the frame, speed and time left; **Cancel** stops it and
   nothing half-finished is left behind.
+- **Render queue**: to make several videos one after another, set up an
+  export and click **Add to Queue** instead of Export (each keeps its own
+  format, size and file), or **Add All Episodes** to queue every episode
+  with the settings shown. Then **Start Queue**: the exports are made in
+  turn in the background while you keep working. **Stop** stops the one
+  being made (nothing half-finished is kept) and the rest keep waiting for
+  the next Start; one that fails does not stop the others. **Remove**
+  takes a waiting export out; **Clear Finished** empties the done ones.
+  The queue is not saved: it is empty when the project is opened again.
 - **Finished exports** lists results; **Show in Folder** and **Open Log**
   (each export writes a log in `renders/logs`).
 

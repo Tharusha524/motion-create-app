@@ -47,6 +47,10 @@ Folders starting with `.` are internal. `.cache` can be deleted at any time.
     "order": ["<scene id>", "<scene id>"],   // play order; scenes not listed follow at the end
     "excluded": ["<scene id>"]               // left out of the film export
   },
+  "episodes": [                              // optional (TD-050); absent = only the whole film
+    { "id": "<uuid>", "name": "Episode 1",
+      "scenes": ["<scene id>", "<scene id>"] }  // play order; only these scenes are in it
+  ],
   "story": {                                 // optional (Phase 6); absent = no story yet
     "text": "Scene 1: The park\nMia waves. …",   // the written story, up to 200 000 characters
     "storyboard": {
@@ -95,6 +99,9 @@ Rules:
   `windows:<SAPI token id>` or `vits:<folder name>`; a voice that is not
   installed is treated as automatic. Older builds ignore them.
 - `film` is written only when the order was changed or a scene excluded.
+- `episodes` is written only when the project has episodes. An entry
+  without an id, or with an id used before, is skipped when opening; a
+  missing name becomes "Episode N". Ids of deleted scenes are ignored.
   Ids of deleted scenes are ignored. Changing it is an undoable step.
 - **Unknown top-level fields are preserved** when saving, so data added by a
   newer build is not dropped by an older one.

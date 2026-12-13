@@ -1,11 +1,13 @@
 #pragma once
 
 #include "core/render/ExportJob.h"
+#include "core/render/RenderQueue.h"
 #include "ui/workspaces/Workspace.h"
 
 #include <QPointer>
 
 #include <memory>
+#include <optional>
 
 class QCheckBox;
 class QComboBox;
@@ -28,9 +30,11 @@ namespace cf::ui {
 /// Production Studio: put scenes in film order and export the film (or one
 /// scene) to MP4, GIF, a PNG sequence or WAV in the background.
 ///
-/// Left: the film — every scene in order, with a tick for "in the film".
-/// Right: export settings, progress and the list of finished exports.
-/// The export works on a copy of the project, so editing can continue.
+/// Left: the film — every scene in order, with a tick for "in the film" —
+/// or one of the project's episodes (TD-050), chosen at the top.
+/// Right: export settings, progress, the render queue and the list of
+/// finished exports. The export works on a copy of the project, so editing
+/// can continue.
 class ProductionStudioWorkspace : public Workspace {
     Q_OBJECT
 
@@ -41,8 +45,15 @@ public:
     void setProject(Project* project) override;
     void activated() override;
 
-    // Film order
+    // Film order (of the main film or the chosen episode)
     QStringList filmSceneIds() const;
+    /// The film shown on the left: "" = the main film, else an episode id.
+    QString currentEpisode() const;
+    bool setCurrentEpisode(const QString& episodeId);
+    /// A new episode (one undo step), shown at once; "" on failure.
+    QString addEpisode(const QString& name, const QStringList& sceneIds = {});
+    bool renameEpisode(const QString& episodeId, const QString& name);
+    bool removeEpisode(const QString& episodeId);
     bool moveScene(const QString& sceneId, int delta);
     bool setSceneIncluded(const QString& sceneId, bool included);
 
@@ -63,6 +74,15 @@ public:
     /// Result of the last finished export (status ok when none yet).
     const render::ExportResult& lastResult() const { return m_lastResult; }
 
+    // Render queue (TD-050)
+    /// Adds the export as set up now to the queue.
+    bool addToQueue();
+    /// Adds every episode with its scenes, with the settings set up now.
+    int addAllEpisodesToQueue();
+    bool startQueue();
+    void stopQueue();
+    render::RenderQueue& queue() { return *m_queue; }
+
 signals:
     void statusMessage(const QString& text);
     void exportFinished(const cf::render::ExportResult& result);
@@ -77,6 +97,13 @@ private:
     void suggestOutputPath(bool force);
     void onProgress(const render::ExportProgress& progress);
     void onFinished(const render::ExportResult& result);
+    void addHistory(const render::ExportResult& result);
+    void showResult(const render::ExportResult& result);
+    /// The settings set up now, made ready to run (or an error).
+    std::optional<render::ExportSettings> readySettings(QString* error);
+    QStringList queuedOutputs() const;
+    void refreshQueue();
+    void refreshButtons();
     void savePreferences() const;
     void loadPreferences();
     QString exportBaseName() const;
@@ -84,6 +111,7 @@ private:
     AppSettings& m_settings;
     QPointer<Project> m_project;
     std::unique_ptr<render::ExportJob> m_job;
+    std::unique_ptr<render::RenderQueue> m_queue;
     render::ExportResult m_lastResult;
     bool m_updating = false;
     bool m_outputEdited = false;
@@ -91,6 +119,11 @@ private:
     QStackedWidget* m_stack = nullptr;
 
     // Film
+    QComboBox* m_episode = nullptr;
+    QPushButton* m_newEpisode = nullptr;
+    QPushButton* m_renameEpisode = nullptr;
+    QPushButton* m_removeEpisode = nullptr;
+    QLabel* m_filmHint = nullptr;
     QListWidget* m_film = nullptr;
     QPushButton* m_up = nullptr;
     QPushButton* m_down = nullptr;
@@ -115,6 +148,7 @@ private:
     QLabel* m_summary = nullptr;
     QLabel* m_ffmpegNote = nullptr;
     QPushButton* m_export = nullptr;
+    QPushButton* m_addQueue = nullptr;
     QLabel* m_result = nullptr; ///< Outcome of the last export (errors stay visible)
 
     // Progress
@@ -124,6 +158,15 @@ private:
     QLabel* m_eta = nullptr;
     QPushButton* m_cancel = nullptr;
     QListWidget* m_history = nullptr;
+
+    // Queue
+    QListWidget* m_queueList = nullptr;
+    QPushButton* m_addAll = nullptr;
+    QPushButton* m_startQueue = nullptr;
+    QPushButton* m_stopQueue = nullptr;
+    QPushButton* m_removeTask = nullptr;
+    QPushButton* m_clearTasks = nullptr;
+    QLabel* m_queueStatus = nullptr;
 };
 
 } // namespace cf::ui

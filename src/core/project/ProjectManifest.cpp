@@ -7,6 +7,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 
+#include <algorithm>
+
 namespace cf {
 
 namespace {
@@ -28,6 +30,8 @@ const QString film = QStringLiteral("film");
 const QString story = QStringLiteral("story");
 const QString order = QStringLiteral("order");
 const QString excluded = QStringLiteral("excluded");
+const QString episodes = QStringLiteral("episodes");
+const QString scenes = QStringLiteral("scenes");
 } // namespace key
 
 QString toIso(const QDateTime& dt) { return dt.isValid() ? dt.toUTC().toString(Qt::ISODateWithMs) : QString(); }
@@ -98,6 +102,15 @@ QJsonObject ProjectManifest::toJson() const
     } else {
         json.remove(key::film);
     }
+    if (!episodes.isEmpty()) {
+        QJsonArray list;
+        for (const Episode& e : episodes)
+            list.append(QJsonObject{{key::id, e.id}, {key::name, e.name},
+                                    {key::scenes, QJsonArray::fromStringList(e.scenes)}});
+        json[key::episodes] = list;
+    } else {
+        json.remove(key::episodes);
+    }
     if (!story.isEmpty())
         json[key::story] = story.toJson();
     else if (!unknownFields.contains(key::story)) // a story this build could not read is kept as it was
@@ -117,6 +130,32 @@ QStringList FilmOrder::arrange(const QStringList& allSceneIds) const
             ids << id;
     }
     return ids;
+}
+
+QStringList Episode::resolve(const QStringList& allSceneIds) const
+{
+    QStringList ids;
+    for (const QString& id : scenes) {
+        if (allSceneIds.contains(id) && !ids.contains(id))
+            ids << id;
+    }
+    return ids;
+}
+
+QStringList Episode::arrange(const QStringList& allSceneIds) const
+{
+    QStringList ids = resolve(allSceneIds);
+    for (const QString& id : allSceneIds) {
+        if (!ids.contains(id))
+            ids << id;
+    }
+    return ids;
+}
+
+Episode makeEpisode(const QString& name, const QStringList& sceneIds)
+{
+    return Episode{QUuid::createUuid().toString(QUuid::WithoutBraces), name.simplified().left(kMaxEpisodeNameLength),
+                   sceneIds};
 }
 
 QStringList FilmOrder::resolve(const QStringList& allSceneIds) const
@@ -188,6 +227,26 @@ Result<ProjectManifest> ProjectManifest::fromJson(const QJsonObject& input)
     m.film.order.removeAll(QString());
     m.film.excluded.removeAll(QString());
 
+    // Episodes: a damaged entry is skipped rather than refusing the project.
+    for (const QJsonValue& v : json.value(key::episodes).toArray()) {
+        const QJsonObject o = v.toObject();
+        Episode e;
+        e.id = o.value(key::id).toString();
+        e.name = o.value(key::name).toString().simplified().left(kMaxEpisodeNameLength);
+        for (const QJsonValue& id : o.value(key::scenes).toArray()) {
+            if (const QString s = id.toString(); !s.isEmpty() && !e.scenes.contains(s))
+                e.scenes << s;
+        }
+        if (e.id.isEmpty() || std::any_of(m.episodes.begin(), m.episodes.end(),
+                                          [&](const Episode& x) { return x.id == e.id; }))
+            continue;
+        if (e.name.isEmpty())
+            e.name = QStringLiteral("Episode %1").arg(m.episodes.size() + 1);
+        m.episodes << e;
+        if (m.episodes.size() == kMaxEpisodes)
+            break;
+    }
+
     if (json.contains(key::story)) {
         auto story = story::StoryDocument::fromJson(json.value(key::story).toObject());
         if (story.ok())
@@ -199,7 +258,7 @@ Result<ProjectManifest> ProjectManifest::fromJson(const QJsonObject& input)
     static const QStringList known = {key::format,      key::formatVersion, key::appVersion,
                                       key::id,          key::name,          key::description,
                                       key::createdUtc,  key::modifiedUtc,   key::video,
-                                      key::film,        key::story};
+                                      key::film,        key::story,         key::episodes};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             m.unknownFields.insert(it.key(), it.value());

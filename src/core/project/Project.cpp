@@ -342,7 +342,7 @@ void Project::updateDirty()
 
 ProjectMetadata Project::metadata() const
 {
-    return {m_manifest.name, m_manifest.description, m_manifest.video, m_manifest.film};
+    return {m_manifest.name, m_manifest.description, m_manifest.video, m_manifest.film, m_manifest.episodes};
 }
 
 void Project::applyMetadata(const ProjectMetadata& metadata)
@@ -351,6 +351,7 @@ void Project::applyMetadata(const ProjectMetadata& metadata)
     m_manifest.description = metadata.description;
     m_manifest.video = metadata.video;
     m_manifest.film = metadata.film;
+    m_manifest.episodes = metadata.episodes;
     emit metadataChanged();
 }
 
@@ -389,6 +390,48 @@ Status Project::setStory(const story::StoryDocument& story, const QString& undoT
         return Status::success();
     m_undo->push(new StoryCommand(*this, m_manifest.story, story, undoText, mergeKey));
     return Status::success();
+}
+
+const Episode* Project::episode(const QString& id) const
+{
+    for (const Episode& e : m_manifest.episodes) {
+        if (e.id == id)
+            return &e;
+    }
+    return nullptr;
+}
+
+Status Project::setEpisodes(const QList<Episode>& episodes, const QString& undoText)
+{
+    if (episodes.size() > kMaxEpisodes)
+        return Status::failure(tr("A project can have at most %1 episodes.").arg(kMaxEpisodes));
+    QStringList ids;
+    for (const Episode& e : episodes) {
+        if (e.id.isEmpty() || ids.contains(e.id))
+            return Status::failure(tr("Each episode needs its own id."));
+        if (e.name.trimmed().isEmpty())
+            return Status::failure(tr("An episode needs a name."));
+        if (e.name.size() > kMaxEpisodeNameLength)
+            return Status::failure(tr("An episode name can be at most %1 characters.").arg(kMaxEpisodeNameLength));
+        ids << e.id;
+    }
+    ProjectMetadata m = metadata();
+    m.episodes = episodes;
+    pushMetadata(m, undoText);
+    return Status::success();
+}
+
+QStringList Project::filmSceneIds(const QString& episodeId) const
+{
+    if (episodeId.isEmpty())
+        return filmSceneIds();
+    const Episode* e = episode(episodeId);
+    if (!e)
+        return {};
+    QStringList all;
+    for (const scene::Scene& s : m_scenes->scenes())
+        all << s.id;
+    return e->resolve(all);
 }
 
 QStringList Project::filmSceneIds() const

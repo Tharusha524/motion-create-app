@@ -18,6 +18,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -44,6 +45,7 @@ namespace {
 constexpr int kSceneIdRole = Qt::UserRole + 1;
 constexpr int kOutputRole = Qt::UserRole + 2;
 constexpr int kLogRole = Qt::UserRole + 3;
+constexpr int kEpisodeRole = Qt::UserRole + 4;
 
 QString duration(double seconds)
 {
@@ -67,6 +69,50 @@ ProductionStudioWorkspace::ProductionStudioWorkspace(AppSettings& settings, QWid
     : Workspace(QStringLiteral("production"), tr("Production Studio"), loadIcon(QStringLiteral("production")), parent)
     , m_settings(settings)
 {
+    m_queue = std::make_unique<render::RenderQueue>(
+        [this](const render::RenderTask& task, QStringList* warnings) {
+            return m_project ? render::makeExportInput(*m_project, task.sceneIds, ffmpegPath(), warnings)
+                             : render::ExportInput{};
+        },
+        [this](const render::RenderTask& task) {
+            return m_project
+                       ? render::logPathFor(*m_project, QFileInfo(task.settings.outputPath).completeBaseName())
+                       : QString();
+        });
+    connect(m_queue.get(), &render::RenderQueue::changed, this, [this] { refreshQueue(); });
+    connect(m_queue.get(), &render::RenderQueue::taskStarted, this, [this](int index) {
+        const render::RenderTask& t = m_queue->tasks().at(index);
+        m_progressBox->show();
+        m_stage->setText(tr("Starting…"));
+        m_stage->setToolTip(t.warnings.join(QLatin1Char('\n')));
+        m_progress->setRange(0, 1);
+        m_progress->setValue(0);
+        m_eta->clear();
+        m_cancel->setEnabled(true);
+        m_result->hide();
+        emit statusMessage(tr("Queue: making \"%1\"…").arg(t.title));
+    });
+    connect(m_queue.get(), &render::RenderQueue::progress, this,
+            [this](int, const render::ExportProgress& p) { onProgress(p); });
+    connect(m_queue.get(), &render::RenderQueue::taskFinished, this, [this](int, const render::ExportResult& r) {
+        m_lastResult = r;
+        addHistory(r);
+        emit exportFinished(r);
+    });
+    connect(m_queue.get(), &render::RenderQueue::finished, this, [this](int done, int failed, bool stopped) {
+        m_progressBox->hide();
+        refreshFfmpeg(); // Export is free again
+        const QString text = stopped ? tr("The queue was stopped: %n made, the rest still waits.", nullptr, done)
+                             : failed > 0 ? tr("The queue is finished: %1 made, %2 failed (see their logs).")
+                                                .arg(done)
+                                                .arg(failed)
+                                          : tr("The queue is finished: %n made.", nullptr, done);
+        m_queueStatus->setText(text);
+        emit statusMessage(text);
+        m_outputEdited = false;
+        suggestOutputPath(true);
+    });
+
     m_stack = new QStackedWidget(this);
     auto* emptyPage = new QWidget(m_stack);
     {
@@ -117,10 +163,57 @@ QWidget* ProductionStudioWorkspace::buildFilmPanel(QWidget* parent)
     auto* title = new QLabel(tr("Film"), panel);
     title->setObjectName(QStringLiteral("SectionTitle"));
     l->addWidget(title);
-    auto* hint = new QLabel(tr("The scenes play in this order. Untick a scene to leave it out."), panel);
-    hint->setObjectName(QStringLiteral("Muted"));
-    hint->setWordWrap(true);
-    l->addWidget(hint);
+    // Episodes (TD-050): the main film or one of the episodes.
+    auto* episodeRow = new QHBoxLayout;
+    m_episode = new QComboBox(panel);
+    m_episode->setObjectName(QStringLiteral("EpisodeCombo"));
+    m_episode->setToolTip(tr("The whole film, or an episode: a film of its own made of chosen scenes"));
+    connect(m_episode, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_updating)
+            return;
+        reloadFilm();
+        m_outputEdited = false;
+        suggestOutputPath(true);
+    });
+    episodeRow->addWidget(m_episode, 1);
+    m_newEpisode = new QPushButton(tr("New Episode…"), panel);
+    m_newEpisode->setObjectName(QStringLiteral("NewEpisode"));
+    m_newEpisode->setToolTip(tr("Make an episode: tick the scenes it has and put them in order"));
+    connect(m_newEpisode, &QPushButton::clicked, this, [this] {
+        if (!m_project)
+            return;
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("New Episode"), tr("Name of the episode:"),
+                                                   QLineEdit::Normal,
+                                                   tr("Episode %1").arg(m_project->episodes().size() + 1), &ok);
+        if (ok && !name.trimmed().isEmpty())
+            addEpisode(name);
+    });
+    episodeRow->addWidget(m_newEpisode);
+    m_renameEpisode = new QPushButton(tr("Rename…"), panel);
+    m_renameEpisode->setObjectName(QStringLiteral("RenameEpisode"));
+    connect(m_renameEpisode, &QPushButton::clicked, this, [this] {
+        const Episode* e = m_project ? m_project->episode(currentEpisode()) : nullptr;
+        if (!e)
+            return;
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Rename Episode"), tr("Name of the episode:"),
+                                                   QLineEdit::Normal, e->name, &ok);
+        if (ok)
+            renameEpisode(e->id, name);
+    });
+    episodeRow->addWidget(m_renameEpisode);
+    m_removeEpisode = new QPushButton(tr("Delete"), panel);
+    m_removeEpisode->setObjectName(QStringLiteral("RemoveEpisode"));
+    m_removeEpisode->setToolTip(tr("Delete the episode (its scenes stay in the project)"));
+    connect(m_removeEpisode, &QPushButton::clicked, this, [this] { removeEpisode(currentEpisode()); });
+    episodeRow->addWidget(m_removeEpisode);
+    l->addLayout(episodeRow);
+
+    m_filmHint = new QLabel(panel);
+    m_filmHint->setObjectName(QStringLiteral("Muted"));
+    m_filmHint->setWordWrap(true);
+    l->addWidget(m_filmHint);
 
     m_film = new QListWidget(panel);
     m_film->setObjectName(QStringLiteral("FilmList"));
@@ -321,7 +414,15 @@ QWidget* ProductionStudioWorkspace::buildExportPanel(QWidget* parent)
     m_export->setDefault(true);
     m_export->setMinimumHeight(34);
     connect(m_export, &QPushButton::clicked, this, [this] { startExport(); });
-    l->addWidget(m_export);
+    m_addQueue = new QPushButton(tr("Add to Queue"), page);
+    m_addQueue->setObjectName(QStringLiteral("AddToQueue"));
+    m_addQueue->setMinimumHeight(34);
+    m_addQueue->setToolTip(tr("Make it later, one after another with other exports"));
+    connect(m_addQueue, &QPushButton::clicked, this, [this] { addToQueue(); });
+    auto* exportRow = new QHBoxLayout;
+    exportRow->addWidget(m_export, 2);
+    exportRow->addWidget(m_addQueue, 1);
+    l->addLayout(exportRow);
     m_result = new QLabel(page);
     m_result->setObjectName(QStringLiteral("ExportResult"));
     m_result->setWordWrap(true);
@@ -343,11 +444,58 @@ QWidget* ProductionStudioWorkspace::buildExportPanel(QWidget* parent)
     etaRow->addWidget(m_eta, 1);
     m_cancel = new QPushButton(tr("Cancel"), m_progressBox);
     m_cancel->setObjectName(QStringLiteral("CancelExport"));
-    connect(m_cancel, &QPushButton::clicked, this, &ProductionStudioWorkspace::cancelExport);
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        if (m_queue->isRunning())
+            stopQueue();
+        else
+            cancelExport();
+    });
     etaRow->addWidget(m_cancel);
     pl->addLayout(etaRow);
     m_progressBox->hide();
     l->addWidget(m_progressBox);
+
+    // The render queue (TD-050).
+    auto* queueBox = new QGroupBox(tr("Render queue"), page);
+    auto* ql = new QVBoxLayout(queueBox);
+    m_queueList = new QListWidget(queueBox);
+    m_queueList->setObjectName(QStringLiteral("QueueList"));
+    m_queueList->setMinimumHeight(80);
+    connect(m_queueList, &QListWidget::currentRowChanged, this, [this] { refreshButtons(); });
+    ql->addWidget(m_queueList);
+    auto* qButtons = new QHBoxLayout;
+    m_startQueue = new QPushButton(tr("Start Queue"), queueBox);
+    m_startQueue->setObjectName(QStringLiteral("StartQueue"));
+    connect(m_startQueue, &QPushButton::clicked, this, [this] { startQueue(); });
+    m_stopQueue = new QPushButton(tr("Stop"), queueBox);
+    m_stopQueue->setObjectName(QStringLiteral("StopQueue"));
+    m_stopQueue->setToolTip(tr("Stop the export being made; the others keep waiting"));
+    connect(m_stopQueue, &QPushButton::clicked, this, [this] { stopQueue(); });
+    m_addAll = new QPushButton(tr("Add All Episodes"), queueBox);
+    m_addAll->setObjectName(QStringLiteral("AddAllEpisodes"));
+    m_addAll->setToolTip(tr("Queue every episode with the settings above"));
+    connect(m_addAll, &QPushButton::clicked, this, [this] { addAllEpisodesToQueue(); });
+    m_removeTask = new QPushButton(tr("Remove"), queueBox);
+    m_removeTask->setObjectName(QStringLiteral("RemoveTask"));
+    connect(m_removeTask, &QPushButton::clicked, this, [this] { m_queue->remove(m_queueList->currentRow()); });
+    m_clearTasks = new QPushButton(tr("Clear Finished"), queueBox);
+    m_clearTasks->setObjectName(QStringLiteral("ClearFinishedTasks"));
+    connect(m_clearTasks, &QPushButton::clicked, this, [this] { m_queue->clearFinished(); });
+    // Two rows, so the panel stays narrow.
+    for (QPushButton* b : {m_startQueue, m_stopQueue, m_addAll})
+        qButtons->addWidget(b);
+    qButtons->addStretch();
+    ql->addLayout(qButtons);
+    auto* qButtons2 = new QHBoxLayout;
+    for (QPushButton* b : {m_removeTask, m_clearTasks})
+        qButtons2->addWidget(b);
+    qButtons2->addStretch();
+    ql->addLayout(qButtons2);
+    m_queueStatus = new QLabel(queueBox);
+    m_queueStatus->setObjectName(QStringLiteral("Muted"));
+    m_queueStatus->setWordWrap(true);
+    ql->addWidget(m_queueStatus);
+    l->addWidget(queueBox);
 
     auto* historyBox = new QGroupBox(tr("Finished exports"), page);
     auto* hl = new QVBoxLayout(historyBox);
@@ -389,6 +537,9 @@ void ProductionStudioWorkspace::setProject(Project* project)
         m_job.reset(); // waits for the worker
         m_progressBox->hide();
     }
+    m_queue->clear();
+    m_progressBox->hide();
+    m_queueStatus->clear();
     if (m_project) {
         disconnect(&m_project->scenes(), nullptr, this, nullptr);
         disconnect(m_project, nullptr, this, nullptr);
@@ -421,6 +572,26 @@ void ProductionStudioWorkspace::reloadFilm()
     m_updating = true;
     const QString currentId = m_film->currentItem() ? m_film->currentItem()->data(kSceneIdRole).toString() : QString();
     const QString exportScene = m_scene->currentData().toString();
+    // The episode list (TD-050).
+    QString episodeId = m_episode->currentData().toString();
+    m_episode->clear();
+    m_episode->addItem(tr("Whole film"), QString());
+    if (m_project) {
+        for (const Episode& e : m_project->episodes())
+            m_episode->addItem(e.name, e.id);
+    }
+    const int ei = m_episode->findData(episodeId);
+    m_episode->setCurrentIndex(ei >= 0 ? ei : 0);
+    episodeId = m_episode->currentData().toString();
+    const Episode* episode = m_project ? m_project->episode(episodeId) : nullptr;
+    m_renameEpisode->setEnabled(episode != nullptr);
+    m_removeEpisode->setEnabled(episode != nullptr);
+    m_newEpisode->setEnabled(m_project != nullptr);
+    m_filmHint->setText(episode ? tr("Tick the scenes this episode has; they play in this order.")
+                                : tr("The scenes play in this order. Untick a scene to leave it out."));
+    m_wholeFilm->setText(episode ? tr("Whole episode") : tr("Whole film"));
+    const QString outText = episode ? tr("not in the episode") : tr("not in the film");
+
     m_film->clear();
     m_scene->clear();
     double seconds = 0;
@@ -430,15 +601,16 @@ void ProductionStudioWorkspace::reloadFilm()
         for (const scene::Scene& s : m_project->scenes().scenes())
             all << s.id;
         const FilmOrder& film = m_project->manifest().film;
+        const QStringList inEpisode = episode ? episode->resolve(all) : QStringList();
         const double fps = std::max(1, m_project->manifest().video.fps);
         int number = 0;
-        for (const QString& id : film.arrange(all)) {
+        for (const QString& id : episode ? episode->arrange(all) : film.arrange(all)) {
             const scene::Scene* s = m_project->scenes().find(id);
-            const bool in = !film.excluded.contains(id);
+            const bool in = episode ? inEpisode.contains(id) : !film.excluded.contains(id);
             const double length = s->animation.durationFrames / fps;
             auto* item = new QListWidgetItem(
                 in ? tr("%1.  %2   (%3)").arg(++number).arg(s->name, duration(length))
-                   : tr("–   %1   (%2, not in the film)").arg(s->name, duration(length)),
+                   : tr("–   %1   (%2, %3)").arg(s->name, duration(length), outText),
                 m_film);
             item->setData(kSceneIdRole, id);
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
@@ -457,8 +629,9 @@ void ProductionStudioWorkspace::reloadFilm()
     const int i = m_scene->findData(exportScene);
     m_scene->setCurrentIndex(i >= 0 ? i : 0);
     m_updating = false;
-    m_filmLength->setText(m_project ? tr("%n scene(s) in the film, %1 long", nullptr, included).arg(duration(seconds))
-                                    : QString());
+    m_filmLength->setText(!m_project ? QString()
+                          : episode  ? tr("%n scene(s) in the episode, %1 long", nullptr, included).arg(duration(seconds))
+                                     : tr("%n scene(s) in the film, %1 long", nullptr, included).arg(duration(seconds)));
     const int row = m_film->currentRow();
     m_up->setEnabled(row > 0);
     m_down->setEnabled(row >= 0 && row < m_film->count() - 1);
@@ -467,7 +640,67 @@ void ProductionStudioWorkspace::reloadFilm()
 
 QStringList ProductionStudioWorkspace::filmSceneIds() const
 {
-    return m_project ? m_project->filmSceneIds() : QStringList();
+    return m_project ? m_project->filmSceneIds(currentEpisode()) : QStringList();
+}
+
+QString ProductionStudioWorkspace::currentEpisode() const
+{
+    const QString id = m_episode->currentData().toString();
+    return (m_project && m_project->episode(id)) ? id : QString();
+}
+
+bool ProductionStudioWorkspace::setCurrentEpisode(const QString& episodeId)
+{
+    const int i = m_episode->findData(episodeId);
+    if (i < 0)
+        return false;
+    m_episode->setCurrentIndex(i);
+    return true;
+}
+
+QString ProductionStudioWorkspace::addEpisode(const QString& name, const QStringList& sceneIds)
+{
+    if (!m_project || name.trimmed().isEmpty())
+        return {};
+    QList<Episode> list = m_project->episodes();
+    const Episode e = makeEpisode(name, sceneIds);
+    list << e;
+    if (auto st = m_project->setEpisodes(list, tr("New episode")); !st.ok()) {
+        emit statusMessage(st.error());
+        return {};
+    }
+    reloadFilm();
+    setCurrentEpisode(e.id);
+    emit statusMessage(sceneIds.isEmpty() ? tr("Episode \"%1\" made: tick the scenes it has.").arg(e.name)
+                                          : tr("Episode \"%1\" made.").arg(e.name));
+    return e.id;
+}
+
+bool ProductionStudioWorkspace::renameEpisode(const QString& episodeId, const QString& name)
+{
+    if (!m_project || name.trimmed().isEmpty())
+        return false;
+    QList<Episode> list = m_project->episodes();
+    for (Episode& e : list) {
+        if (e.id == episodeId) {
+            if (e.name == name.simplified())
+                return false;
+            e.name = name.simplified().left(kMaxEpisodeNameLength);
+            return m_project->setEpisodes(list, tr("Rename episode")).ok();
+        }
+    }
+    return false;
+}
+
+bool ProductionStudioWorkspace::removeEpisode(const QString& episodeId)
+{
+    if (!m_project)
+        return false;
+    QList<Episode> list = m_project->episodes();
+    const auto removed = list.removeIf([&](const Episode& e) { return e.id == episodeId; });
+    if (removed == 0)
+        return false;
+    return m_project->setEpisodes(list, tr("Delete episode")).ok();
 }
 
 bool ProductionStudioWorkspace::moveScene(const QString& sceneId, int delta)
@@ -477,6 +710,26 @@ bool ProductionStudioWorkspace::moveScene(const QString& sceneId, int delta)
     QStringList all;
     for (const scene::Scene& s : m_project->scenes().scenes())
         all << s.id;
+    if (const Episode* episode = m_project->episode(currentEpisode())) {
+        // Only the episode's own scenes have an order.
+        Episode e = *episode;
+        QStringList order = e.resolve(all);
+        const int from = order.indexOf(sceneId);
+        const int to = from + delta;
+        if (from < 0 || to < 0 || to >= order.size())
+            return false;
+        order.move(from, to);
+        e.scenes = order;
+        QList<Episode> list = m_project->episodes();
+        for (Episode& x : list) {
+            if (x.id == e.id)
+                x = e;
+        }
+        m_project->setEpisodes(list, tr("Move scene in the episode"));
+        if (QListWidgetItem* item = m_film->item(to); item && item->data(kSceneIdRole).toString() == sceneId)
+            m_film->setCurrentItem(item);
+        return true;
+    }
     FilmOrder film = m_project->manifest().film;
     QStringList order = film.arrange(all);
     const int from = order.indexOf(sceneId);
@@ -495,6 +748,21 @@ bool ProductionStudioWorkspace::setSceneIncluded(const QString& sceneId, bool in
 {
     if (!m_project || !m_project->scenes().find(sceneId))
         return false;
+    if (const Episode* episode = m_project->episode(currentEpisode())) {
+        QList<Episode> list = m_project->episodes();
+        for (Episode& e : list) {
+            if (e.id != episode->id)
+                continue;
+            if (included == e.scenes.contains(sceneId))
+                return false;
+            if (included)
+                e.scenes << sceneId; // joins at the end of the episode
+            else
+                e.scenes.removeAll(sceneId);
+        }
+        return m_project->setEpisodes(list, included ? tr("Put scene in the episode") : tr("Take scene out of the episode"))
+            .ok();
+    }
     FilmOrder film = m_project->manifest().film;
     if (included == !film.excluded.contains(sceneId))
         return false;
@@ -581,6 +849,8 @@ QString ProductionStudioWorkspace::exportBaseName() const
 {
     if (m_oneScene->isChecked() && m_scene->currentIndex() >= 0)
         return m_scene->currentText();
+    if (const Episode* e = m_project ? m_project->episode(currentEpisode()) : nullptr)
+        return e->name;
     return m_project ? m_project->name() : QString();
 }
 
@@ -607,6 +877,7 @@ void ProductionStudioWorkspace::refreshFfmpeg()
     m_ffmpegNote->setText(tr("FFmpeg was not found, so MP4 and GIF cannot be made. Set the location of "
                              "ffmpeg.exe in Settings, or export a PNG sequence or WAV."));
     m_export->setEnabled(!isExporting() && (!needs || found));
+    refreshButtons();
 }
 
 void ProductionStudioWorkspace::refreshSummary()
@@ -655,7 +926,8 @@ void ProductionStudioWorkspace::suggestOutputPath(bool force)
     if (force)
         m_outputEdited = false;
     m_output->setText(
-        QDir::toNativeSeparators(render::defaultOutputPath(*m_project, exportBaseName(), exportSettings().format)));
+        QDir::toNativeSeparators(render::defaultOutputPath(*m_project, exportBaseName(), exportSettings().format,
+                                                           queuedOutputs())));
 }
 
 void ProductionStudioWorkspace::loadPreferences()
@@ -700,32 +972,27 @@ void ProductionStudioWorkspace::savePreferences() const
 // Export
 // --------------------------------------------------------------------------
 
-bool ProductionStudioWorkspace::isExporting() const { return m_job && m_job->isRunning(); }
+bool ProductionStudioWorkspace::isExporting() const
+{
+    return (m_job && m_job->isRunning()) || (m_queue && m_queue->isRunning());
+}
 
 bool ProductionStudioWorkspace::startExport(bool confirmOverwrite)
 {
     if (!m_project || isExporting())
         return false;
-    // The project size preset follows the project's current settings.
-    if (m_preset->currentData().toString() == QLatin1String("project"))
-        setPreset(QStringLiteral("project"));
-    render::ExportSettings s = exportSettings();
-    s.outputPath = QDir::fromNativeSeparators(s.outputPath);
-    if (!s.outputPath.isEmpty() && QFileInfo(s.outputPath).isRelative())
-        s.outputPath = QDir(QDir(m_project->rootPath()).filePath(QStringLiteral("renders"))).filePath(s.outputPath);
     const QStringList ids = m_oneScene->isChecked() ? QStringList{m_scene->currentData().toString()} : filmSceneIds();
     if (ids.isEmpty() || (ids.size() == 1 && ids.first().isEmpty())) {
         QMessageBox::information(this, tr("Export"), tr("There is nothing to export. Tick at least one scene."));
         return false;
     }
-    if (auto st = render::validateExportSettings(s); !st.ok()) {
-        QMessageBox::warning(this, tr("Export"), st.error());
+    QString error;
+    const std::optional<render::ExportSettings> ready = readySettings(&error);
+    if (!ready) {
+        QMessageBox::warning(this, tr("Export"), error);
         return false;
     }
-    if (render::needsFfmpeg(s.format) && ffmpegPath().isEmpty()) {
-        QMessageBox::warning(this, tr("Export"), m_ffmpegNote->text());
-        return false;
-    }
+    const render::ExportSettings s = *ready;
     if (s.format != ExportFormat::PngSequence && QFileInfo::exists(s.outputPath) && confirmOverwrite) {
         if (QMessageBox::question(this, tr("Export"),
                                   tr("\"%1\" already exists. Replace it?").arg(QFileInfo(s.outputPath).fileName()))
@@ -774,9 +1041,15 @@ void ProductionStudioWorkspace::cancelExport()
 
 void ProductionStudioWorkspace::onProgress(const render::ExportProgress& p)
 {
-    if (!m_job)
+    if (!m_job && !m_queue->isRunning())
         return;
-    m_stage->setText(p.stage);
+    if (m_queue->isRunning()) {
+        const int i = m_queue->runningIndex();
+        const int total = int(m_queue->tasks().size());
+        m_stage->setText(tr("Queue %1 of %2: %3 — %4").arg(i + 1).arg(total).arg(m_queue->tasks().at(i).title, p.stage));
+    }
+    if (!m_queue->isRunning())
+        m_stage->setText(p.stage);
     if (p.totalFrames > 0) {
         m_progress->setRange(0, p.totalFrames);
         m_progress->setValue(p.frame);
@@ -794,6 +1067,17 @@ void ProductionStudioWorkspace::onProgress(const render::ExportProgress& p)
 void ProductionStudioWorkspace::onFinished(const render::ExportResult& result)
 {
     m_lastResult = result;
+    addHistory(result);
+    m_progressBox->hide();
+    // The job emitted this signal: delete it once the signal has returned.
+    m_job.release()->deleteLater();
+    refreshFfmpeg();
+    showResult(result);
+    emit exportFinished(result);
+}
+
+void ProductionStudioWorkspace::addHistory(const render::ExportResult& result)
+{
     const QString name = QFileInfo(result.outputPath).fileName();
     QString text;
     if (result.status.ok())
@@ -808,11 +1092,11 @@ void ProductionStudioWorkspace::onFinished(const render::ExportResult& result)
     item->setToolTip(result.status.ok() ? QDir::toNativeSeparators(result.outputPath) : result.status.error());
     m_history->insertItem(0, item);
     m_history->setCurrentItem(item);
+}
 
-    m_progressBox->hide();
-    // The job emitted this signal: delete it once the signal has returned.
-    m_job.release()->deleteLater();
-    refreshFfmpeg();
+void ProductionStudioWorkspace::showResult(const render::ExportResult& result)
+{
+    const QString name = QFileInfo(result.outputPath).fileName();
     m_result->show();
     if (result.status.ok()) {
         m_result->setObjectName(QStringLiteral("Muted"));
@@ -837,7 +1121,183 @@ void ProductionStudioWorkspace::onFinished(const render::ExportResult& result)
     // Object names drive the stylesheet colour.
     m_result->style()->unpolish(m_result);
     m_result->style()->polish(m_result);
-    emit exportFinished(result);
+}
+
+// --------------------------------------------------------------------------
+// Render queue (TD-050)
+// --------------------------------------------------------------------------
+
+std::optional<render::ExportSettings> ProductionStudioWorkspace::readySettings(QString* error)
+{
+    if (!m_project)
+        return std::nullopt;
+    // The project size preset follows the project's current settings.
+    if (m_preset->currentData().toString() == QLatin1String("project"))
+        setPreset(QStringLiteral("project"));
+    render::ExportSettings s = exportSettings();
+    s.outputPath = QDir::fromNativeSeparators(s.outputPath);
+    if (!s.outputPath.isEmpty() && QFileInfo(s.outputPath).isRelative())
+        s.outputPath = QDir(QDir(m_project->rootPath()).filePath(QStringLiteral("renders"))).filePath(s.outputPath);
+    if (auto st = render::validateExportSettings(s); !st.ok()) {
+        if (error)
+            *error = st.error();
+        return std::nullopt;
+    }
+    if (render::needsFfmpeg(s.format) && ffmpegPath().isEmpty()) {
+        if (error)
+            *error = m_ffmpegNote->text();
+        return std::nullopt;
+    }
+    return s;
+}
+
+QStringList ProductionStudioWorkspace::queuedOutputs() const
+{
+    QStringList out;
+    if (!m_queue)
+        return out;
+    for (const render::RenderTask& t : m_queue->tasks()) {
+        if (t.state == render::TaskState::Waiting || t.state == render::TaskState::Running)
+            out << t.settings.outputPath;
+    }
+    return out;
+}
+
+bool ProductionStudioWorkspace::addToQueue()
+{
+    if (!m_project)
+        return false;
+    const QStringList ids = m_oneScene->isChecked() ? QStringList{m_scene->currentData().toString()} : filmSceneIds();
+    if (ids.isEmpty() || (ids.size() == 1 && ids.first().isEmpty())) {
+        m_queueStatus->setText(tr("There is nothing to add: tick at least one scene."));
+        return false;
+    }
+    QString error;
+    const std::optional<render::ExportSettings> s = readySettings(&error);
+    if (!s) {
+        m_queueStatus->setText(error);
+        return false;
+    }
+    render::RenderTask task;
+    task.title = tr("%1 (%2)").arg(QFileInfo(s->outputPath).completeBaseName(), render::displayName(s->format));
+    task.episodeId = m_oneScene->isChecked() ? QString() : currentEpisode();
+    task.sceneIds = ids;
+    task.settings = *s;
+    if (m_queue->add(task) < 0) {
+        m_queueStatus->setText(tr("Another export in the queue saves to the same file: choose another name."));
+        return false;
+    }
+    savePreferences();
+    m_queueStatus->setText(tr("Added \"%1\". Click Start Queue when everything is in.").arg(task.title));
+    m_outputEdited = false;
+    suggestOutputPath(true);
+    return true;
+}
+
+int ProductionStudioWorkspace::addAllEpisodesToQueue()
+{
+    if (!m_project)
+        return 0;
+    QString error;
+    const std::optional<render::ExportSettings> base = readySettings(&error);
+    if (!base) {
+        m_queueStatus->setText(error);
+        return 0;
+    }
+    int added = 0, empty = 0;
+    for (const Episode& e : m_project->episodes()) {
+        const QStringList ids = m_project->filmSceneIds(e.id);
+        if (ids.isEmpty()) {
+            ++empty;
+            continue;
+        }
+        render::RenderTask task;
+        task.settings = *base;
+        task.settings.outputPath = render::defaultOutputPath(*m_project, e.name, base->format, queuedOutputs());
+        task.title = tr("%1 (%2)").arg(e.name, render::displayName(base->format));
+        task.episodeId = e.id;
+        task.sceneIds = ids;
+        added += m_queue->add(task) >= 0 ? 1 : 0;
+    }
+    if (added > 0)
+        savePreferences();
+    m_queueStatus->setText(m_project->episodes().isEmpty() ? tr("The project has no episodes yet: click New Episode.")
+                           : empty > 0 ? tr("%n episode(s) added; %1 without scenes left out.", nullptr, added).arg(empty)
+                                       : tr("%n episode(s) added. Click Start Queue.", nullptr, added));
+    m_outputEdited = false;
+    suggestOutputPath(true);
+    return added;
+}
+
+bool ProductionStudioWorkspace::startQueue()
+{
+    if (!m_project || (m_job && m_job->isRunning()))
+        return false;
+    for (const render::RenderTask& t : m_queue->tasks()) {
+        if (t.state == render::TaskState::Waiting && render::needsFfmpeg(t.settings.format) && ffmpegPath().isEmpty()) {
+            m_queueStatus->setText(m_ffmpegNote->text());
+            return false;
+        }
+    }
+    if (!m_queue->start())
+        return false;
+    m_queueStatus->setText(tr("Making the queue… You can keep working."));
+    refreshButtons();
+    return true;
+}
+
+void ProductionStudioWorkspace::stopQueue()
+{
+    if (!m_queue->isRunning())
+        return;
+    m_queue->stop();
+    m_cancel->setEnabled(false);
+    m_stage->setText(tr("Stopping…"));
+}
+
+void ProductionStudioWorkspace::refreshQueue()
+{
+    const int row = m_queueList->currentRow();
+    m_queueList->clear();
+    const QList<render::RenderTask>& tasks = m_queue->tasks();
+    for (int i = 0; i < tasks.size(); ++i) {
+        const render::RenderTask& t = tasks.at(i);
+        QString mark;
+        switch (t.state) {
+        case render::TaskState::Waiting: mark = QStringLiteral("…"); break;
+        case render::TaskState::Running: mark = QStringLiteral("▶"); break;
+        case render::TaskState::Done: mark = QStringLiteral("✔"); break;
+        case render::TaskState::Failed:
+        case render::TaskState::Cancelled: mark = QStringLiteral("✖"); break;
+        }
+        auto* item = new QListWidgetItem(tr("%1 %2 — %3").arg(mark, t.title, render::displayName(t.state)), m_queueList);
+        item->setData(kOutputRole, t.settings.outputPath);
+        item->setData(kEpisodeRole, t.episodeId);
+        item->setToolTip(t.state == render::TaskState::Failed ? t.result.status.error()
+                                                              : QDir::toNativeSeparators(t.settings.outputPath));
+    }
+    if (row >= 0 && row < m_queueList->count())
+        m_queueList->setCurrentRow(row);
+    refreshButtons();
+}
+
+void ProductionStudioWorkspace::refreshButtons()
+{
+    if (!m_queueList)
+        return;
+    const bool queueRuns = m_queue->isRunning();
+    const bool jobRuns = m_job && m_job->isRunning();
+    const int row = m_queueList->currentRow();
+    m_addQueue->setEnabled(m_project != nullptr);
+    m_addAll->setEnabled(m_project && !m_project->episodes().isEmpty());
+    m_startQueue->setEnabled(!queueRuns && !jobRuns && m_queue->count(render::TaskState::Waiting) > 0);
+    m_stopQueue->setEnabled(queueRuns);
+    m_removeTask->setEnabled(row >= 0 && row != m_queue->runningIndex());
+    m_clearTasks->setEnabled(m_queue->count(render::TaskState::Done) + m_queue->count(render::TaskState::Failed) +
+                                 m_queue->count(render::TaskState::Cancelled) >
+                             0);
+    if (queueRuns)
+        m_export->setEnabled(false);
 }
 
 } // namespace cf::ui

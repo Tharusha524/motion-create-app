@@ -1212,3 +1212,29 @@ Drawing on white and cutting out reuses the cut-out code and needs no
 second model (no background-removal network).
 
 **Consequences:** see KI-073.
+
+## TD-050 — Episodes and a render queue (2026-12-13)
+
+**Decision:** a project keeps, beside the whole film (`FilmOrder`), a list
+of **episodes** (`Episode`: id, name, scene ids in play order) in
+project.json (`episodes`), changed as part of the project metadata so each
+change is one undo step. Unlike the film, an episode holds only the scenes
+put in it: a new scene does not join it by itself. Production Studio shows
+the whole film or an episode in the Film list (chosen at the top); ticking
+adds a scene at the episode's end, Earlier/Later reorder its scenes, and
+*Whole episode* exports it with the episode's name.
+
+The **render queue** (`RenderQueue`, core) holds tasks — a title, the
+scene ids, the export settings and a state — and runs them one at a time
+with the existing `ExportJob`. The export input is made just before each
+task runs (so it uses the project as it is then). A failed task does not
+stop the queue; Stop cancels the running task and puts it back to waiting.
+Two waiting tasks may not write the same file, and default output names
+skip the files queued tasks will write. Single Export and the queue never
+run at once. The queue is not saved.
+
+**Why:** the user wants to make a series — several stories, each its own
+video — and to leave the computer making them; one film per project and
+one export at a time made that slow and manual.
+
+**Consequences:** see KI-074.

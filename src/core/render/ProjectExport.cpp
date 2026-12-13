@@ -8,6 +8,7 @@
 #include "core/scene/SceneLibrary.h"
 #include "core/util/FileUtils.h"
 
+#include <algorithm>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -86,7 +87,8 @@ ExportInput makeExportInput(Project& project, const QStringList& sceneIds, const
     return in;
 }
 
-QString defaultOutputPath(const Project& project, const QString& baseName, ExportFormat format)
+QString defaultOutputPath(const Project& project, const QString& baseName, ExportFormat format,
+                          const QStringList& taken)
 {
     const QDir renders(QDir(project.rootPath()).filePath(QStringLiteral("renders")));
     const QString name = fs::sanitizeFileName(baseName.isEmpty() ? project.name() : baseName);
@@ -97,7 +99,10 @@ QString defaultOutputPath(const Project& project, const QString& baseName, Expor
     };
     for (int n = 1; n < 1000; ++n) {
         const QString path = candidate(n);
-        if (!QFileInfo::exists(path))
+        const bool queued = std::any_of(taken.begin(), taken.end(), [&](const QString& t) {
+            return QDir::cleanPath(QDir::fromNativeSeparators(t)).compare(path, Qt::CaseInsensitive) == 0;
+        });
+        if (!QFileInfo::exists(path) && !queued)
             return path;
     }
     return candidate(1000);

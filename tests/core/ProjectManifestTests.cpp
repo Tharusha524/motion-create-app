@@ -1,6 +1,8 @@
 #include "core/project/ProjectManifest.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimeZone>
 
 #include <gtest/gtest.h>
@@ -107,4 +109,39 @@ TEST(VideoSettings, Validation)
     EXPECT_FALSE(validateVideoSettings({8, 8, 24}).ok());
     EXPECT_FALSE(validateVideoSettings({1920, 1080, 0}).ok());
     EXPECT_FALSE(validateVideoSettings({1920, 1080, 500}).ok());
+}
+
+// Episodes (TD-050): saved in order; damaged entries are skipped, not fatal.
+TEST(ProjectManifest, EpisodesRoundTrip)
+{
+    ProjectManifest m = sample();
+    EXPECT_FALSE(m.toJson().contains(QStringLiteral("episodes"))); // none: not written
+    const Episode one = makeEpisode(QStringLiteral("  Episode 1:   The shop "), {QStringLiteral("s1"), QStringLiteral("s2")});
+    EXPECT_EQ(one.name, QStringLiteral("Episode 1: The shop"));
+    EXPECT_FALSE(one.id.isEmpty());
+    m.episodes = {one, makeEpisode(QStringLiteral("Episode 2"))};
+    auto back = ProjectManifest::fromJson(m.toJson());
+    ASSERT_TRUE(back.ok()) << back.error().toStdString();
+    EXPECT_EQ(back.value().episodes, m.episodes);
+    EXPECT_FALSE(back.value().unknownFields.contains(QStringLiteral("episodes")));
+
+    // A missing id, a repeated id and repeated scenes.
+    QJsonObject json = m.toJson();
+    QJsonArray list = json.value(QStringLiteral("episodes")).toArray();
+    list.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("No id")}});
+    list.append(QJsonObject{{QStringLiteral("id"), one.id}, {QStringLiteral("name"), QStringLiteral("Copy")}});
+    list.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("e3")},
+                            {QStringLiteral("scenes"), QJsonArray{QStringLiteral("a"), QStringLiteral("a"), 5}}});
+    json[QStringLiteral("episodes")] = list;
+    auto damaged = ProjectManifest::fromJson(json);
+    ASSERT_TRUE(damaged.ok());
+    ASSERT_EQ(damaged.value().episodes.size(), 3);
+    EXPECT_EQ(damaged.value().episodes.at(2).scenes, (QStringList{QStringLiteral("a")}));
+    EXPECT_EQ(damaged.value().episodes.at(2).name, QStringLiteral("Episode 3")); // a name is given
+
+    // Order: the episode's scenes that exist, then the others.
+    const Episode e{QStringLiteral("e"), QStringLiteral("E"), {QStringLiteral("c"), QStringLiteral("gone"), QStringLiteral("a")}};
+    const QStringList all{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")};
+    EXPECT_EQ(e.resolve(all), (QStringList{QStringLiteral("c"), QStringLiteral("a")}));
+    EXPECT_EQ(e.arrange(all), (QStringList{QStringLiteral("c"), QStringLiteral("a"), QStringLiteral("b")}));
 }

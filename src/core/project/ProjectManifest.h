@@ -44,6 +44,28 @@ struct FilmOrder {
     friend bool operator==(const FilmOrder&, const FilmOrder&) = default;
 };
 
+/// An episode (TD-050): a named film of its own, made of chosen scenes in
+/// order. Unlike the main film, a new scene does not join an episode by
+/// itself.
+struct Episode {
+    QString id;         ///< Stable id (a UUID without braces)
+    QString name;       ///< "Episode 1: The biscuit"
+    QStringList scenes; ///< Scene ids in play order (ids of deleted scenes are ignored)
+
+    /// The episode's scene ids that still exist, in order.
+    QStringList resolve(const QStringList& allSceneIds) const;
+    /// Every scene id: the episode's in order, then the others in library order.
+    QStringList arrange(const QStringList& allSceneIds) const;
+
+    friend bool operator==(const Episode&, const Episode&) = default;
+};
+
+inline constexpr int kMaxEpisodes = 200;
+inline constexpr int kMaxEpisodeNameLength = 200;
+
+/// A new episode with a fresh id.
+Episode makeEpisode(const QString& name, const QStringList& sceneIds = {});
+
 /// Checks dimensions (even numbers, required by H.264) and frame rate.
 Status validateVideoSettings(const VideoSettings& video);
 
@@ -62,6 +84,7 @@ struct ProjectManifest {
     QDateTime modifiedUtc;
     VideoSettings video;
     FilmOrder film;
+    QList<Episode> episodes;    ///< TD-050; empty = only the main film
     story::StoryDocument story; ///< Story Studio text and storyboard (TD-022)
     QJsonObject unknownFields;
 

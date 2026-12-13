@@ -1,5 +1,16 @@
 # Test Report
 
+## Run: 2026-12-13 — episodes and render queue, version 0.8.24
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **336 passed**, 13 skipped (need real models or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **92 / 92 passed**; the two new tests also passed 5 times in a row (`--gtest_repeat=5`) |
+
+New tests: **ProjectManifest.EpisodesRoundTrip**, **ProductionStudio.EpisodesHaveTheirOwnScenes** and
+**ProductionStudio.RenderQueueMakesExportsInTurn** (two episodes as WAV plus a scene as PNG frames;
+stop at once, then start again; files checked).
+
 ## Run: 2026-12-13 — AI-drawn things, version 0.8.23
 
 | Run | Command | Result |

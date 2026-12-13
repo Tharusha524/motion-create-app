@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-13 — version 0.8.23_
+_Last updated: 2026-12-13 — version 0.8.24_
 
 ## Current phase: Phase 9 — Finalization (started)
 
@@ -14,6 +14,7 @@ _Last updated: 2026-12-13 — version 0.8.23_
 | Picture characters (0.8.12) | ✅ Done | Character Studio → **Picture Character…**: pictures of one character (files or a split sheet, background removed) for standing, walking, running, sitting, waving and faces; the picture follows the pose, so every motion and story works; three clicks on eyes and mouth give blinking, talking and face changes (TD-038) |
 | Sharper pictures (0.8.13) | ✅ Done | **Make Sharper** / **Make All Small Sharper** in the Picture Character window: small pictures become 4× bigger and sharper with a local AI upscaler (Real-ESRGAN anime model run by the drawing program, about 20 s a picture on the laptop), else the simple way; face marks stay (TD-039) |
 | Smooth picture characters (0.8.14) | ✅ Done | Click 13 joints on the standing picture (front or side view): it is cut into body, head, upper arms, forearms, thighs and shins along its outlines, the body behind the arms is filled in, and every motion bends the parts smoothly (walking, waving, both arms up, knees bending with the feet on the ground, head tilts); "Try a move" shows it in the window; an eraser clears background left inside a picture (TD-040) |
+| Episodes and render queue (0.8.24) | ✅ Done | Production Studio: **episodes** — named films of chosen scenes in their own order, beside the whole film (New Episode / Rename / Delete, undoable, saved in project.json); **render queue** — **Add to Queue** / **Add All Episodes**, then **Start Queue**: exports made one after another in the background, **Stop** keeps the rest waiting, a failed one does not stop the others (TD-050) |
 | AI-drawn things (0.8.23) | ✅ Done | Story Studio → **Draw Things…** (also from Check Story): the AI drawing model draws each thing the story names (biscuit packet, cup, ball …) alone on white; it is cut out, cropped, takes the style colours and is used in every scene that names it, held and given like before; things not drawn stay simple shapes (TD-049) |
 | Fix-up brush for pictures (0.8.22) | ✅ Done | Picture Character window → *Click on the picture to → Fix with a brush*: **Mend** covers stray lines, spots and leftover background with the colours around it; **Paint a colour** (right-click the picture to take a colour); **Erase**; brush size as seen; **Undo** for brush strokes and background erasing (TD-048) |
 | Effects and transitions (0.8.21) | ✅ Done | Weather over a scene (rain, snow, falling leaves, sparkles, fog, smoke, dust) with amount and wind; glow and blur of the whole picture; scenes start with a cut, fade, dissolve or wipe in the finished video; story words ("raining", "misty", "වැස්ස", "මීදුම") set the weather and story scenes fade in (TD-047) |
