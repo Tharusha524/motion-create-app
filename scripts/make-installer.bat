@@ -70,10 +70,11 @@ rem The application and its helper programs.
 for %%f in (CartoonForgeStudio.exe cf_llm.exe) do (
     if exist "%BIN%\%%f" copy /y "%BIN%\%%f" "%STAGE%\" >nul || exit /b 1
 )
-rem Qt: only what the app loads (KI-008: not Qt Test or Qt Network, the unused SQL
-rem drivers, the DirectX shader compiler - Windows 10 and 11 have their own
-rem D3Dcompiler_47.dll - or the software OpenGL).
-for %%f in (Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll Qt6Sql.dll Qt6Svg.dll) do (
+rem Qt: only what the app loads (KI-008: not Qt Test, the unused SQL drivers, the
+rem DirectX shader compiler - Windows 10 and 11 have their own D3Dcompiler_47.dll -
+rem or the software OpenGL). Qt Network and the Windows TLS plugin are for the
+rem optional Gemini helper (TD-053); OpenSSL is not shipped.
+for %%f in (Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll Qt6Sql.dll Qt6Svg.dll Qt6Network.dll) do (
     copy /y "%BIN%\%%f" "%STAGE%\" >nul || exit /b 1
 )
 for %%d in (platforms styles imageformats iconengines) do (
@@ -81,6 +82,8 @@ for %%d in (platforms styles imageformats iconengines) do (
 )
 mkdir "%STAGE%\sqldrivers"
 copy /y "%BIN%\sqldrivers\qsqlite.dll" "%STAGE%\sqldrivers\" >nul || exit /b 1
+mkdir "%STAGE%\tls"
+copy /y "%BIN%\tls\qschannelbackend.dll" "%STAGE%\tls\" >nul || exit /b 1
 
 rem Voices (ONNX Runtime) and speech recognition (whisper.cpp).
 if exist "%BIN%\onnxruntime" xcopy /e /i /q /y "%BIN%\onnxruntime" "%STAGE%\onnxruntime" >nul

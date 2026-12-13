@@ -8,6 +8,8 @@ add_library(cf_core STATIC
     util/Result.h
     util/FileUtils.h            util/FileUtils.cpp
     util/Logging.h              util/Logging.cpp
+    util/Secret.h               util/Secret.cpp
+    online/Gemini.h             online/Gemini.cpp
     project/ProjectFormat.h
     project/ProjectManifest.h   project/ProjectManifest.cpp
     project/ProjectDatabase.h   project/ProjectDatabase.cpp
@@ -90,5 +92,6 @@ target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_p
 target_include_directories(cf_core SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/whisper/include")
 
 target_link_libraries(cf_core
-    PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql cf_model3d
-    PRIVATE $<$<PLATFORM_ID:Windows>:psapi> $<$<PLATFORM_ID:Windows>:sapi> $<$<PLATFORM_ID:Windows>:ole32>)
+    PUBLIC  Qt6::Core Qt6::Gui Qt6::Sql Qt6::Network cf_model3d
+    PRIVATE $<$<PLATFORM_ID:Windows>:psapi> $<$<PLATFORM_ID:Windows>:sapi> $<$<PLATFORM_ID:Windows>:ole32>
+            $<$<PLATFORM_ID:Windows>:crypt32>)

@@ -171,6 +171,33 @@ DrawBackgroundsDialog::~DrawBackgroundsDialog()
         m_job->disconnect(this);
         delete m_job; // stops the program
     }
+    if (m_gemini) {
+        m_gemini->disconnect(this);
+        delete m_gemini; // stops the request
+    }
+}
+
+namespace {
+const QString kGeminiId = QStringLiteral("gemini");
+} // namespace
+
+void DrawBackgroundsDialog::setOnline(const online::GeminiSettings& settings)
+{
+    m_online = settings;
+    setFolder(m_folder);
+}
+
+bool DrawBackgroundsDialog::usingGemini() const { return m_model->currentData().toString() == kGeminiId; }
+
+draw::DrawingModel DrawBackgroundsDialog::currentModel() const
+{
+    if (usingGemini()) {
+        draw::DrawingModel online;
+        online.side = 1024; // Gemini draws about 1K pictures
+        return online;
+    }
+    const int i = m_model->currentIndex();
+    return i >= 0 && i < m_models.size() ? m_models.at(i) : draw::DrawingModel{};
 }
 
 void DrawBackgroundsDialog::setFolder(const QString& folder)
@@ -186,6 +213,9 @@ void DrawBackgroundsDialog::setFolder(const QString& folder)
         m_model->clear();
         for (const draw::DrawingModel& m : m_models)
             m_model->addItem(m.name, m.id);
+        // Last, so the local models keep their places (TD-053).
+        if (m_online.usable())
+            m_model->addItem(tr("Gemini online (%1)").arg(m_online.imageModel), kGeminiId);
         const int i = m_model->findData(wanted);
         m_model->setCurrentIndex(i >= 0 ? i : 0);
     }
@@ -195,11 +225,23 @@ void DrawBackgroundsDialog::setFolder(const QString& folder)
 
 QString DrawBackgroundsDialog::modelId() const { return m_model->currentData().toString(); }
 
-bool DrawBackgroundsDialog::canDraw() const { return !m_engine.isEmpty() && m_model->currentIndex() >= 0; }
+bool DrawBackgroundsDialog::canDraw() const
+{
+    if (usingGemini())
+        return m_online.usable();
+    return !m_engine.isEmpty() && m_model->currentIndex() >= 0 && m_model->currentIndex() < m_models.size();
+}
 
 void DrawBackgroundsDialog::refreshTools()
 {
     QStringList lines;
+    if (usingGemini()) {
+        m_tools->setText(tr("<b>Gemini online</b> (%1): pictures in seconds. It needs the internet, may cost money "
+                            "on your Google account, and the words describing each picture are sent to Google.")
+                             .arg(m_online.imageModel.toHtmlEscaped()));
+        refreshButtons();
+        return;
+    }
     if (m_engine.isEmpty())
         lines << tr("<b>Drawing program not found.</b> Put stable-diffusion.cpp's <i>sd-cli.exe</i> (with its DLL "
                     "files) in an <i>engine</i> folder inside the drawing folder.");
@@ -284,11 +326,7 @@ QString DrawBackgroundsDialog::promptFor(int scene) const
 {
     if (scene < 0 || scene >= entryCount())
         return {};
-    const int i = m_model->currentIndex();
-    draw::DrawingModel model;
-    if (i >= 0 && i < m_models.size())
-        model = m_models.at(i);
-    return requestFor(scene, model).prompt;
+    return requestFor(scene, currentModel()).prompt;
 }
 
 QHash<QString, QString> DrawBackgroundsDialog::thingChanges() const
@@ -398,12 +436,40 @@ void DrawBackgroundsDialog::drawNext()
     }
     if (m_tries == 0)
         m_current = m_queue.takeFirst();
-    const draw::DrawingModel model = m_models.at(m_model->currentIndex());
+    const draw::DrawingModel model = currentModel();
     draw::DrawRequest request = requestFor(m_current, model);
     request.seed = (request.seed + quint32(m_tries) * 7919u) & 0x7fffffff; // another try: another picture
     const QString out = QDir(m_work).filePath(
         QStringLiteral("%1-%2.png").arg(m_kind == Kind::Things ? QStringLiteral("thing") : QStringLiteral("scene"))
             .arg(m_current + 1));
+    if (usingGemini()) {
+        // The same words, sent to Gemini (TD-053); what to leave out is said
+        // in words, as Gemini has no separate negative prompt.
+        QString prompt = request.prompt;
+        if (!request.negative.isEmpty())
+            prompt += QStringLiteral(". Do not show: %1.").arg(request.negative);
+        m_gemini = new online::GeminiJob(m_online, online::GeminiJob::Kind::Image,
+                                         online::imageRequest(prompt, request.size), this);
+        connect(m_gemini, &online::GeminiJob::finished, this, [this, out](const Status& result) {
+            online::GeminiJob* job = m_gemini;
+            m_gemini = nullptr;
+            const bool cancelled = job && job->wasCancelled();
+            Status st = result;
+            if (st.ok() && job && !job->image().save(out, "PNG"))
+                st = Status::failure(tr("The picture could not be saved."));
+            if (job)
+                job->deleteLater();
+            handlePicture(st, out, cancelled, {});
+        });
+        m_status->setText(tr("Gemini is drawing %1 (%2 of %3)…")
+                              .arg(entryTitle(m_current))
+                              .arg(m_done + m_failed + 1)
+                              .arg(total));
+        m_progress->setValue(int(100.0 * (m_done + m_failed) / std::max(1, total)));
+        refreshScenes();
+        m_gemini->start();
+        return;
+    }
     m_job = new draw::DrawJob(m_engine, model, request, out, this);
     connect(m_job, &draw::DrawJob::progress, this, [this, total](int step, int steps) {
         const double part = steps > 0 ? double(step) / steps : 0.0;
@@ -425,8 +491,15 @@ void DrawBackgroundsDialog::pictureDone(const Status& result)
     m_job = nullptr;
     const bool cancelled = job && job->wasCancelled();
     const QString file = job ? job->outputFile() : QString();
+    const QStringList lines = job ? job->lastLines() : QStringList();
     if (job)
         job->deleteLater();
+    handlePicture(result, file, cancelled, lines);
+}
+
+void DrawBackgroundsDialog::handlePicture(const Status& result, const QString& file, bool cancelled,
+                                          const QStringList& lines)
+{
     if (cancelled) {
         m_queue.clear();
         m_current = -1;
@@ -438,8 +511,7 @@ void DrawBackgroundsDialog::pictureDone(const Status& result)
         ++m_failed;
         m_tries = 0;
         m_status->setText(result.error());
-        if (job)
-            qWarning().noquote() << "Drawing failed:" << result.error() << "\n" << job->lastLines().join(u'\n');
+        qWarning().noquote() << "Drawing failed:" << result.error() << "\n" << lines.join(u'\n');
         drawNext();
         return;
     }
@@ -487,6 +559,8 @@ void DrawBackgroundsDialog::stop()
 {
     if (m_job)
         m_job->cancel();
+    if (m_gemini)
+        m_gemini->cancel();
 }
 
 void DrawBackgroundsDialog::useSimpleBackgrounds()
@@ -527,12 +601,19 @@ QString DrawBackgroundsDialog::status() const { return m_status->text(); }
 
 void DrawBackgroundsDialog::reject()
 {
-    if (m_job) {
+    if (isDrawing()) {
         if (QMessageBox::question(this, windowTitle(), tr("Stop drawing and close?")) != QMessageBox::Yes)
             return;
-        m_job->disconnect(this);
-        m_job->cancel();
-        delete m_job;
+        if (m_job) {
+            m_job->disconnect(this);
+            m_job->cancel();
+            delete m_job;
+        }
+        if (m_gemini) {
+            m_gemini->disconnect(this);
+            m_gemini->cancel();
+            delete m_gemini;
+        }
     }
     QDialog::reject();
 }

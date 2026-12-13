@@ -1338,3 +1338,44 @@ joints, TD-046) or a quick click put a point slightly wrong, the only fix
 was to mark everything again.
 
 **Consequences:** see KI-076.
+
+## TD-053 — An optional online helper: Gemini (2026-12-13)
+
+**Decision:** Google's Gemini API is an optional helper, off by default,
+used only with the user's own API key. `cf::online` sends
+`generateContent` requests (`/v1beta/models/<model>:generateContent`) with
+Qt Network over HTTPS (Windows' own TLS, `qschannelbackend`; OpenSSL is not
+shipped), the key in the `x-goog-api-key` header — never in the address,
+which may end up in logs — and a 3-minute limit. Pictures are asked with
+`responseModalities: ["IMAGE"]` and `imageConfig.aspectRatio` (the nearest
+supported shape); the picture is the first part with `inlineData`.
+Blocked requests (`promptFeedback.blockReason`, an empty candidate with a
+SAFETY/PROHIBITED finish reason) and HTTP errors (bad key, 403, 402, 404
+model, 429 limit, 5xx, no connection) become plain messages that never
+contain the key. Defaults: `gemini-3.1-flash-lite-image` ("Nano Banana 2
+Lite", the cheapest image model) and `gemini-3.5-flash-lite` for text,
+both changeable in Settings because Google renames models.
+
+The key is stored in the settings file only encrypted with Windows DPAPI
+for the current user (with app-specific entropy, `cf::secret`); it is
+never written to a project, shown again or logged. `CF_GEMINI_BASE_URL`
+points requests at a stand-in server (tests only).
+
+Uses: (1) Draw Backgrounds / Draw Things offer *Gemini online* as the last
+model; the same prompts are sent (what to leave out is said in words, as
+Gemini has no negative prompt) and the same cut-out and style colouring
+follow (TD-049). (2) **Draw with Gemini…** in the Picture Character window
+asks for the described character full-body, from the front, in a T-pose
+on plain white (4:5), and adds it like a picture, so the background is cut
+away and the joints are found (TD-046). (3) **Ask Gemini** in Check Story
+sends the unknown verbs and the motion ids and names, asks for JSON
+(`responseMimeType`), and uses only known verbs and motion ids from the
+answer.
+
+**Why:** item 8 of the agreed list. The local drawing model is slow on the
+user's laptop and cannot reach the look of the user's reference cartoons;
+the user already made character pictures with an online AI image maker.
+Keeping it optional keeps the app fully offline for anyone who wants that.
+
+**Consequences:** see KI-077. The installer now ships Qt Network and the
+Windows TLS plugin.

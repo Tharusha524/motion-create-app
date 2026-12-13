@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/draw/Drawing.h"
+#include "core/online/Gemini.h"
 #include "core/story/Story.h"
 #include "core/util/Result.h"
 
@@ -52,7 +53,11 @@ public:
     /// Draws the ticked scenes one after the other.
     bool startDrawing();
     void stop();
-    bool isDrawing() const { return m_job != nullptr; }
+    bool isDrawing() const { return m_job != nullptr || m_gemini != nullptr; }
+    /// Offers Gemini online (TD-053) as a way to draw, when it is usable.
+    void setOnline(const online::GeminiSettings& settings);
+    /// True when Gemini online is the chosen way to draw.
+    bool usingGemini() const;
     /// Ticked scenes go back to the app's simple background.
     void useSimpleBackgrounds();
 
@@ -79,6 +84,8 @@ private:
     void refreshButtons();
     void drawNext();
     void pictureDone(const Status& result);
+    void handlePicture(const Status& result, const QString& file, bool cancelled, const QStringList& lines);
+    draw::DrawingModel currentModel() const;
     void finish(const QString& text, bool ok);
     QString placeFor(const story::StoryScene& scene) const;
     QString lightFor(const story::StoryScene& scene) const;
@@ -106,6 +113,8 @@ private:
     int m_done = 0;
     int m_failed = 0;
     QPointer<draw::DrawJob> m_job;
+    QPointer<online::GeminiJob> m_gemini;
+    online::GeminiSettings m_online;
     QHash<int, QString> m_changes;
     QHash<int, QImage> m_previews;
 

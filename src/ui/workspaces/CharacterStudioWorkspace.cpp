@@ -751,6 +751,8 @@ void CharacterStudioWorkspace::openNewPictureCharacter()
         return;
     PictureCharacterDialog dialog(m_project->characters().uniqueName(tr("New character")), {}, this);
     dialog.setDrawingFolder(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory());
+    if (m_settings)
+        dialog.setOnline(m_settings->geminiSettings()); // TD-053
     if (dialog.exec() == QDialog::Accepted)
         createPictureCharacter(dialog.name(), dialog.usedItems());
 }
@@ -762,6 +764,8 @@ void CharacterStudioWorkspace::openEditPictures()
         return;
     PictureCharacterDialog dialog(c->name, currentPictures(), this);
     dialog.setDrawingFolder(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory());
+    if (m_settings)
+        dialog.setOnline(m_settings->geminiSettings()); // TD-053
     if (dialog.exec() != QDialog::Accepted)
         return;
     setPictures(dialog.usedItems());

@@ -13,6 +13,7 @@ class AppSettings;
 
 namespace cf::ui {
 
+class OnlineAiPanel;
 class StoryWriterService;
 class VoiceService;
 
@@ -43,6 +44,7 @@ private:
     QLabel* m_settingsFile = nullptr;
     QLineEdit* m_ffmpegPath = nullptr;
     QLabel* m_ffmpegStatus = nullptr;
+    OnlineAiPanel* m_online = nullptr;
     bool m_loading = false;
 };
 

@@ -29,6 +29,7 @@ add_library(cf_ui STATIC
     dialogs/PictureCharacterDialog.h        dialogs/PictureCharacterDialog.cpp
     story/StoryWriterService.h              story/StoryWriterService.cpp
     story/StoryWriterPanel.h                story/StoryWriterPanel.cpp
+    online/OnlineAiPanel.h                  online/OnlineAiPanel.cpp
     scene/SceneCanvas.h                     scene/SceneCanvas.cpp
     animation/TimelineWidget.h              animation/TimelineWidget.cpp
     animation/CurveEditor.h                 animation/CurveEditor.cpp

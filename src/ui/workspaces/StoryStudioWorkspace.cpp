@@ -699,6 +699,8 @@ void StoryStudioWorkspace::openCheckStory()
     commitText();
     const character::CharacterLibrary* lib = &m_project->characters();
     CheckStoryDialog dialog(m_project->story().board, [lib](const QString& id) { return lib->find(id); }, this);
+    if (m_settings)
+        dialog.setOnline(m_settings->geminiSettings()); // TD-053
     if (dialog.exec() != QDialog::Accepted)
         return;
     if (dialog.changed())
@@ -747,6 +749,8 @@ void StoryStudioWorkspace::openDrawing(bool things)
                                  m_settings ? m_settings->drawingModel() : QString(),
                                  m_project->story().board.scenes, m_project->story().style, QSizeF(v.width, v.height),
                                  work, import, this);
+    if (m_settings)
+        dialog.setOnline(m_settings->geminiSettings()); // TD-053
     const bool accepted = dialog.exec() == QDialog::Accepted;
     QDir(work).removeRecursively();
     if (m_settings) {

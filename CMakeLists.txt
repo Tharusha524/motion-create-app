@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.8.26
+    VERSION 0.8.27
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -14,7 +14,7 @@ option(CF_BUILD_TESTS "Build the automated test suites" ON)
 option(CF_ASAN "Build with AddressSanitizer (MSVC; for test runs only)" OFF)
 
 # Qt is linked dynamically (shared Qt build) to keep LGPL-3.0 compliance.
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Sql Svg Concurrent)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Sql Svg Concurrent Network)
 qt_standard_project_setup()
 
 if(MSVC)

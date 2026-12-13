@@ -1,5 +1,7 @@
 #include "core/settings/AppSettings.h"
 
+#include "core/util/Secret.h"
+
 #include "core/Version.h"
 
 #include <QDir>
@@ -37,6 +39,10 @@ const QString storyModel = QStringLiteral("storyWriter/model");
 const QString drawingDir = QStringLiteral("drawing/dir");
 const QString drawingModel = QStringLiteral("drawing/model");
 const QString exportPrefs = QStringLiteral("export/preferences");
+const QString geminiEnabled = QStringLiteral("online/geminiEnabled");
+const QString geminiKey = QStringLiteral("online/geminiKeyProtected");
+const QString geminiImageModel = QStringLiteral("online/geminiImageModel");
+const QString geminiTextModel = QStringLiteral("online/geminiTextModel");
 const QString geometry = QStringLiteral("window/geometry");
 const QString state = QStringLiteral("window/state");
 } // namespace key
@@ -297,6 +303,90 @@ void AppSettings::setDrawingDirectory(const QString& path)
 QString AppSettings::drawingModel() const { return m_settings->value(key::drawingModel).toString(); }
 
 void AppSettings::setDrawingModel(const QString& modelId) { m_settings->setValue(key::drawingModel, modelId); }
+
+bool AppSettings::geminiEnabled() const { return m_settings->value(key::geminiEnabled, false).toBool(); }
+
+void AppSettings::setGeminiEnabled(bool enabled)
+{
+    if (enabled == geminiEnabled())
+        return;
+    m_settings->setValue(key::geminiEnabled, enabled);
+    emit onlineSettingsChanged();
+}
+
+QString AppSettings::geminiKey() const
+{
+    auto key = secret::unprotect(m_settings->value(key::geminiKey).toString());
+    return key.ok() ? key.value() : QString();
+}
+
+Status AppSettings::setGeminiKey(const QString& keyText)
+{
+    const QString trimmed = keyText.trimmed();
+    if (trimmed.isEmpty()) {
+        m_settings->remove(key::geminiKey);
+        emit onlineSettingsChanged();
+        return Status::success();
+    }
+    auto sealed = secret::protect(trimmed);
+    if (!sealed.ok())
+        return sealed.status();
+    m_settings->setValue(key::geminiKey, sealed.value());
+    m_settings->sync();
+    emit onlineSettingsChanged();
+    return Status::success();
+}
+
+bool AppSettings::hasGeminiKey() const { return !geminiKey().isEmpty(); }
+
+QString AppSettings::geminiImageModel() const
+{
+    const QString m = m_settings->value(key::geminiImageModel).toString().trimmed();
+    return m.isEmpty() ? online::kDefaultImageModel : m;
+}
+
+void AppSettings::setGeminiImageModel(const QString& model)
+{
+    const QString m = model.trimmed();
+    if (m == geminiImageModel())
+        return;
+    if (m.isEmpty() || m == online::kDefaultImageModel)
+        m_settings->remove(key::geminiImageModel);
+    else
+        m_settings->setValue(key::geminiImageModel, m);
+    emit onlineSettingsChanged();
+}
+
+QString AppSettings::geminiTextModel() const
+{
+    const QString m = m_settings->value(key::geminiTextModel).toString().trimmed();
+    return m.isEmpty() ? online::kDefaultTextModel : m;
+}
+
+void AppSettings::setGeminiTextModel(const QString& model)
+{
+    const QString m = model.trimmed();
+    if (m == geminiTextModel())
+        return;
+    if (m.isEmpty() || m == online::kDefaultTextModel)
+        m_settings->remove(key::geminiTextModel);
+    else
+        m_settings->setValue(key::geminiTextModel, m);
+    emit onlineSettingsChanged();
+}
+
+online::GeminiSettings AppSettings::geminiSettings() const
+{
+    online::GeminiSettings s;
+    s.enabled = geminiEnabled();
+    s.apiKey = geminiKey();
+    s.imageModel = geminiImageModel();
+    s.textModel = geminiTextModel();
+    // Tests point requests at a stand-in server on this computer.
+    if (const QString test = qEnvironmentVariable("CF_GEMINI_BASE_URL"); !test.isEmpty())
+        s.baseUrl = test;
+    return s;
+}
 
 QString AppSettings::ffmpegPath() const { return m_settings->value(key::ffmpeg).toString(); }
 

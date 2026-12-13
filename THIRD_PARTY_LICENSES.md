@@ -7,7 +7,7 @@ _Last reviewed: 2026-12-11 (Phase 7, text-to-speech). This is the dependency inv
 
 | Component | Version | Licence | How it is used | Obligations |
 |---|---|---|---|---|
-| Qt — Core, Gui, Widgets, Sql, Svg, Concurrent | 6.8.3 | LGPL-3.0 (open-source option) | Dynamically linked DLLs and plugins, unmodified | Ship the LGPL-3.0 and GPL-3.0 texts; state that Qt is used (Help → About Qt); provide Qt source or a written offer; allow users to replace the Qt DLLs; no EULA terms that forbid reverse engineering for that purpose |
+| Qt — Core, Gui, Widgets, Sql, Svg, Concurrent, Network (with the Windows TLS plugin `qschannelbackend`) | 6.8.3 | LGPL-3.0 (open-source option) | Dynamically linked DLLs and plugins, unmodified | Ship the LGPL-3.0 and GPL-3.0 texts; state that Qt is used (Help → About Qt); provide Qt source or a written offer; allow users to replace the Qt DLLs; no EULA terms that forbid reverse engineering for that purpose |
 | SQLite | bundled inside Qt's `qsqlite` plugin | Public domain | Project database | None |
 | miniaudio | 0.11.26 (vendored header, SHA-256 `6b376c7f…c3e0e`) | Public domain (Unlicense) or MIT-0, at the user's choice | Compiled into `cf_core` (`third_party/miniaudio`): sound decoding, playback, recording | None; licence text kept in `third_party/miniaudio/LICENSE` |
 | ONNX Runtime C API headers | 1.31.1 (`onnxruntime_c_api.h`, `onnxruntime_ep_c_api.h`, `onnxruntime_error_code.h`) | MIT | Compiled into `cf_core` (`third_party/onnxruntime`): declarations only, to call `onnxruntime.dll` when it is present (TD-024) | Keep the licence text (`third_party/onnxruntime/LICENSE`) |

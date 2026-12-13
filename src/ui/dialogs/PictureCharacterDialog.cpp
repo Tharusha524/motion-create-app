@@ -15,6 +15,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QImageReader>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -402,6 +403,22 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     });
     adds->addWidget(addSheetButton);
     ll->addLayout(adds);
+    // Gemini online (TD-053): shown when turned on in Settings.
+    m_drawGemini = new QPushButton(tr("Draw with Gemini…"), left);
+    m_drawGemini->setObjectName(QStringLiteral("DrawWithGemini"));
+    m_drawGemini->setToolTip(tr("Describe the character: Gemini draws it full-body in a T-pose, ready for smooth "
+                                "moves. Needs the internet; may cost money; the description is sent to Google."));
+    m_drawGemini->hide();
+    connect(m_drawGemini, &QPushButton::clicked, this, [this] {
+        bool ok = false;
+        const QString text = QInputDialog::getMultiLineText(
+            this, tr("Draw with Gemini"),
+            tr("Describe the character (who, age, clothes, colours, hair):"),
+            tr("a cheerful 10-year-old girl with two black braids, yellow t-shirt, blue shorts, red sneakers"), &ok);
+        if (ok && !text.trimmed().isEmpty())
+            drawWithGemini(text);
+    });
+    ll->addWidget(m_drawGemini);
     m_list = new QListWidget(left);
     m_list->setObjectName(QStringLiteral("PictureList"));
     m_list->setIconSize(QSize(48, 64));
@@ -1000,6 +1017,63 @@ int PictureCharacterDialog::addFiles(const QStringList& files)
     if (!failed.isEmpty() && isVisible())
         QMessageBox::warning(this, windowTitle(), tr("These pictures could not be read:\n%1").arg(failed.join(u'\n')));
     return added;
+}
+
+void PictureCharacterDialog::addImage(const QImage& image, const QString& source)
+{
+    if (image.isNull())
+        return;
+    Item item;
+    item.image = prepare(image);
+    item.source = source;
+    item.role = nextFreeRole();
+    item.joints = character::findTPoseJoints(item.image); // TD-046
+    m_items << item;
+    refreshList();
+    setCurrent(int(m_items.size()) - 1);
+}
+
+void PictureCharacterDialog::setOnline(const online::GeminiSettings& settings)
+{
+    m_online = settings;
+    m_drawGemini->setVisible(settings.usable());
+}
+
+QString PictureCharacterDialog::geminiStatus() const { return m_sharpenStatus->text(); }
+
+bool PictureCharacterDialog::drawWithGemini(const QString& description)
+{
+    if (isAskingGemini() || !m_online.usable() || description.trimmed().isEmpty())
+        return false;
+    // Taller than wide: a standing figure with its arms out.
+    m_gemini = new online::GeminiJob(m_online, online::GeminiJob::Kind::Image,
+                                     online::imageRequest(online::characterPrompt(description), QSize(4, 5)), this);
+    connect(m_gemini, &online::GeminiJob::finished, this, [this, description](const Status& result) {
+        online::GeminiJob* job = m_gemini;
+        m_gemini = nullptr;
+        const QImage image = job ? job->image() : QImage();
+        if (job)
+            job->deleteLater();
+        m_drawGemini->setEnabled(true);
+        if (!result.ok() || image.isNull()) {
+            m_sharpenStatus->setText(result.ok() ? tr("Gemini gave no picture.") : result.error());
+            m_sharpenStatus->show();
+            emit geminiFinished(false);
+            return;
+        }
+        addImage(image, tr("Gemini: %1").arg(description.simplified().left(40)));
+        const bool rigged = m_items.last().isRigged();
+        m_sharpenStatus->setText(rigged ? tr("Gemini drew it, and its joints were found: try a move.")
+                                        : tr("Gemini drew it. Its joints were not found by themselves: mark them, "
+                                             "or ask again."));
+        m_sharpenStatus->show();
+        emit geminiFinished(true);
+    });
+    m_drawGemini->setEnabled(false);
+    m_sharpenStatus->setText(tr("Gemini is drawing the character… (usually under a minute)"));
+    m_sharpenStatus->show();
+    m_gemini->start();
+    return true;
 }
 
 int PictureCharacterDialog::addSheet(const QString& file)

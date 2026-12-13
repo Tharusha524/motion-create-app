@@ -1,5 +1,7 @@
 #include "ui/workspaces/SettingsWorkspace.h"
 
+#include "ui/online/OnlineAiPanel.h"
+
 #include "core/settings/AppSettings.h"
 #include "core/render/Ffmpeg.h"
 #include "ui/audio/RecognitionPanel.h"
@@ -183,12 +185,16 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices
     }
     if (writer)
         layout->addWidget(new StoryWriterPanel(*writer, content));
+    m_online = new OnlineAiPanel(m_settings, content);
+    layout->addWidget(m_online);
 
     // --- Privacy ---------------------------------------------------------
     auto* privacy = new QGroupBox(tr("Privacy"), content);
     auto* privacyLayout = new QVBoxLayout(privacy);
     auto* privacyText = new QLabel(tr("CartoonForge Studio works offline. It does not collect usage data, has no "
-                                      "telemetry and never uploads your projects, stories or assets."),
+                                      "telemetry and never uploads your projects, stories or assets. Only when you "
+                                      "turn on Online AI and ask it to draw or answer are the words of that request "
+                                      "sent to Google."),
                                    privacy);
     privacyText->setWordWrap(true);
     privacyLayout->addWidget(privacyText);
@@ -208,7 +214,11 @@ SettingsWorkspace::SettingsWorkspace(AppSettings& settings, VoiceService* voices
     loadFromSettings();
 }
 
-void SettingsWorkspace::activated() { loadFromSettings(); }
+void SettingsWorkspace::activated()
+{
+    loadFromSettings();
+    m_online->reload();
+}
 
 void SettingsWorkspace::loadFromSettings()
 {

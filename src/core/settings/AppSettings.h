@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/online/Gemini.h"
 #include "core/project/ProjectManifest.h"
 
 #include <QByteArray>
@@ -110,6 +111,22 @@ public:
     QString drawingModel() const;
     void setDrawingModel(const QString& modelId);
 
+    /// Online AI (Gemini, TD-053): off until turned on. The key is stored
+    /// encrypted for this Windows user (cf::secret), never in a project.
+    bool geminiEnabled() const;
+    void setGeminiEnabled(bool enabled);
+    /// The key ("" when none, or when it cannot be read here).
+    QString geminiKey() const;
+    /// Stores the key ("" removes it); fails when it cannot be stored safely.
+    Status setGeminiKey(const QString& key);
+    bool hasGeminiKey() const;
+    QString geminiImageModel() const;
+    void setGeminiImageModel(const QString& model);
+    QString geminiTextModel() const;
+    void setGeminiTextModel(const QString& model);
+    /// Everything a Gemini request needs.
+    online::GeminiSettings geminiSettings() const;
+
     /// Last export choices of the Production Studio (opaque to settings).
     QVariantMap exportPreferences() const;
     void setExportPreferences(const QVariantMap& preferences);
@@ -129,6 +146,7 @@ signals:
     void ffmpegPathChanged(const QString& path);
     void voiceSettingsChanged();
     void storyWriterSettingsChanged();
+    void onlineSettingsChanged();
 
 private:
     explicit AppSettings(std::unique_ptr<QSettings> settings);

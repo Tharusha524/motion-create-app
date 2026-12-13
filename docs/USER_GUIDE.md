@@ -76,7 +76,10 @@ Design the characters of your cartoon (**Ctrl+2**).
   for example by an AI image maker, in the style of a cartoon you like.
   Add one picture per pose (**Add Pictures…**) or a whole character sheet
   (**Add a Sheet…**: it is split into separate pictures and its labels are
-  left out); plain backgrounds are removed. Choose what each picture is:
+  left out); plain backgrounds are removed. With Online AI turned on,
+  **Draw with Gemini…** draws the character you describe, full-body in a
+  T-pose on white: it is added like a picture, and its joints are found by
+  themselves. Choose what each picture is:
   **Standing** (the main one), **Walking** (and **Walking, other step**),
   **Running**, **Sitting**, **Waving**, **Both arms up**, or a **Face**
   (happy, sad, angry …). Then click the **eyes** and the **mouth** on the
@@ -524,7 +527,9 @@ drawn once and used in every scene that names it, and characters can
 hold, give and eat it. Click **Draw**, then **Use Pictures** and **Build
 Scenes**. A thing the model cannot draw clearly is tried twice, then stays
 a simple shape. **Use Simple Shapes** takes the ticked pictures away
-again. Things drawn before start unticked.
+again. Things drawn before start unticked. With Online AI turned on, both windows also offer
+**Gemini online** as the model: each picture takes seconds instead of
+minutes, and the words describing it are sent to Google.
 
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
@@ -674,6 +679,17 @@ Use it to bring your own pictures and sounds into a project.
 - **Voices:** the voice manager; see *Voices* below.
 - **Speech recognition:** models and language; see *Speech recognition*
   below.
+- **Online AI (Gemini):** optional, and off until you turn it on. Google's
+  Gemini draws backgrounds, things and character pictures in seconds and
+  suggests motions for verbs the app does not know. It **needs the
+  internet**, **may cost money** on your Google account, and **sends the
+  words of each request to Google** (Google's terms apply;
+  its pictures carry Google's invisible SynthID mark). Get a key at
+  aistudio.google.com/apikey, tick **Use Gemini online**, paste the key
+  and click **Save Key**, then **Test**. The key is stored encrypted for
+  your Windows user — never in a project, never shown again; **Forget
+  Key** removes it. **Picture model** and **Text model** can be changed when
+  Google renames its models (empty = the cheapest).
 - **AI story writer:** the language models found (size, memory, licence),
   the one to use and the **Models** folder (default
   `D:\CartoonForge\StoryModels`). Put a GGUF chat model there, for example
@@ -746,7 +762,11 @@ are a first draft.
 
 CartoonForge Studio works completely offline. It collects no usage data and
 never uploads your projects, stories or files. Voices, speech recognition
-and the AI writer run on this computer too.
+and the AI writer run on this computer too. The only exception is the
+optional **Online AI (Gemini)**: when you turn it on and ask it to draw or
+choose motions, the words of that one request (a description, a place, a
+thing, or verbs and motion names) go to Google. Your pictures and projects
+are not sent.
 
 ## Where things are stored
 

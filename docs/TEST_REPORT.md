@@ -1,5 +1,23 @@
 # Test Report
 
+## Run: 2026-12-13 — optional Gemini helper, version 0.8.27
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **344 passed**, 14 skipped (need real models, a Gemini key or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **98 / 98 passed** |
+| Real HTTPS | `Gemini.RealService` with `CF_TEST_GEMINI_HTTPS=1` (a made-up key, one tiny request to Google) | Google answered over HTTPS; the made-up key became "Google did not accept the API key" — the address and the key header are right |
+| Installer | `scripts/make-installer.bat` | `CartoonForgeStudio-0.8.27-Setup.exe`, 36 MB, with Qt Network and `tls\qschannelbackend.dll`; the gathered app starts with a bare `PATH` and loads its own Qt Network |
+
+New tests (against a stand-in Gemini server on 127.0.0.1, no key or money needed):
+**Gemini.RequestsAreWrittenRight**, **Gemini.AnswersAndErrorsAreRead**, **Gemini.JobsTalkToTheServer**
+(the key only in the header; 429; turned off sends nothing; no connection),
+**Gemini.TheKeyIsStoredEncrypted** (DPAPI round trip; the key not in the settings file),
+**GeminiUi.SettingsKeepTheKeySafeAndTestIt**, **GeminiUi.DrawsThingsOnline**,
+**GeminiUi.DrawsACharacterInATPose** (cut out, joints found; a blocked request adds nothing) and
+**GeminiUi.ChoosesMotionsForUnknownVerbs**. Not run: real drawing with a real key (it costs money);
+`CF_TEST_GEMINI_KEY` runs it.
+
 ## Run: 2026-12-13 — fixing joints and face marks by hand, version 0.8.26
 
 | Run | Command | Result |

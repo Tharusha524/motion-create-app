@@ -1,8 +1,10 @@
 #pragma once
 
 #include "core/character/CharacterPictures.h"
+#include "core/online/Gemini.h"
 
 #include <QDialog>
+#include <QPointer>
 #include <QImage>
 #include <QList>
 #include <QPointF>
@@ -80,6 +82,16 @@ public:
     /// Adds one picture per file (background removed, cropped); the first
     /// pose picture becomes the standing one. Returns how many were added.
     int addFiles(const QStringList& files);
+    /// Adds one picture (background cut away, cropped, T-pose joints found).
+    void addImage(const QImage& image, const QString& source);
+
+    /// Gemini online (TD-053): offered when usable.
+    void setOnline(const online::GeminiSettings& settings);
+    /// Asks Gemini for a full-body T-pose picture of the description; it is
+    /// added when it comes. geminiFinished() says how it went.
+    bool drawWithGemini(const QString& description);
+    bool isAskingGemini() const { return m_gemini != nullptr; }
+    QString geminiStatus() const;
     /// Splits a sheet of many pictures; each piece is added unused (the
     /// first becomes the standing picture when there is none).
     int addSheet(const QString& file);
@@ -163,6 +175,7 @@ public:
 
 signals:
     void sharpeningFinished();
+    void geminiFinished(bool ok);
 
 private:
     void sharpenNext();
@@ -225,6 +238,9 @@ private:
     int m_queueDone = 0;
     draw::DrawJob* m_job = nullptr;
     std::unique_ptr<QTemporaryDir> m_temp;
+    online::GeminiSettings m_online;
+    QPointer<online::GeminiJob> m_gemini;
+    QPushButton* m_drawGemini = nullptr;
 };
 
 } // namespace cf::ui

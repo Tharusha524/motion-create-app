@@ -72,12 +72,23 @@ CheckStoryDialog::CheckStoryDialog(const story::Storyboard& board,
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(false);
     l->addWidget(m_tree, 1);
+    m_geminiStatus = new QLabel(this);
+    m_geminiStatus->setObjectName(QStringLiteral("CheckGeminiStatus"));
+    m_geminiStatus->setWordWrap(true);
+    m_geminiStatus->hide();
+    l->addWidget(m_geminiStatus);
 
     auto* box = new QDialogButtonBox(this);
     m_nearest = box->addButton(tr("Use Nearest Motions"), QDialogButtonBox::ActionRole);
     m_nearest->setObjectName(QStringLiteral("UseNearestMotions"));
     m_nearest->setToolTip(tr("For every action the app has no motion for, use the motion that comes closest"));
     connect(m_nearest, &QPushButton::clicked, this, [this] { useNearestMotions(); });
+    m_askGemini = box->addButton(tr("Ask Gemini"), QDialogButtonBox::ActionRole);
+    m_askGemini->setObjectName(QStringLiteral("CheckAskGemini"));
+    m_askGemini->setToolTip(tr("Ask Gemini online which motion fits each verb the app does not know (the verbs "
+                               "and the motion names are sent to Google)"));
+    m_askGemini->hide();
+    connect(m_askGemini, &QPushButton::clicked, this, [this] { askGemini(); });
     m_draw = box->addButton(tr("Draw Backgrounds…"), QDialogButtonBox::ActionRole);
     m_draw->setObjectName(QStringLiteral("CheckDrawBackgrounds"));
     connect(m_draw, &QPushButton::clicked, this, [this] { finish(DrawBackgrounds); });
@@ -109,6 +120,87 @@ bool CheckStoryDialog::chooseMotion(int item, const QString& motionId)
     refresh();
     return true;
 }
+
+void CheckStoryDialog::setOnline(const online::GeminiSettings& settings)
+{
+    m_online = settings;
+    refresh();
+}
+
+QStringList CheckStoryDialog::missingVerbs() const
+{
+    QStringList verbs;
+    for (const CheckItem& i : m_check.items) {
+        if (i.kind == CheckKind::Action && i.state == CheckState::Missing && !verbs.contains(i.name, Qt::CaseInsensitive))
+            verbs << i.name;
+    }
+    return verbs;
+}
+
+int CheckStoryDialog::useMotions(const QHash<QString, QString>& motions)
+{
+    int used = 0;
+    for (int k = int(m_check.items.size()) - 1; k >= 0; --k) {
+        const CheckItem& i = m_check.items.at(k);
+        if (i.kind != CheckKind::Action || i.state != CheckState::Missing || i.beat < 0)
+            continue;
+        for (auto it = motions.constBegin(); it != motions.constEnd(); ++it) {
+            if (it.key().compare(i.name, Qt::CaseInsensitive) == 0 && !it.value().isEmpty()) {
+                m_board = story::withMotion(m_board, i.scene, i.beat, it.value());
+                ++used;
+                break;
+            }
+        }
+    }
+    if (used > 0) {
+        m_changed = true;
+        refresh();
+    }
+    return used;
+}
+
+bool CheckStoryDialog::askGemini()
+{
+    const QStringList verbs = missingVerbs();
+    if (isAskingGemini() || !m_online.usable() || verbs.isEmpty())
+        return false;
+    QList<std::pair<QString, QString>> motions;
+    QStringList ids;
+    for (const scene::AnimationPreset& p : scene::animationPresets()) {
+        motions << std::pair{p.id, p.name};
+        ids << p.id;
+    }
+    m_gemini = new online::GeminiJob(m_online, online::GeminiJob::Kind::Text,
+                                     online::textRequest(online::motionPrompt(verbs, motions), true), this);
+    connect(m_gemini, &online::GeminiJob::finished, this, [this, verbs, ids](const Status& result) {
+        online::GeminiJob* job = m_gemini;
+        m_gemini = nullptr;
+        const QString answer = job ? job->text() : QString();
+        if (job)
+            job->deleteLater();
+        if (!result.ok()) {
+            m_geminiStatus->setText(result.error());
+            refresh();
+            emit geminiFinished(false);
+            return;
+        }
+        const QHash<QString, QString> chosen = online::motionsFromAnswer(answer, verbs, ids);
+        const int used = useMotions(chosen);
+        m_geminiStatus->setText(used > 0 ? tr("Gemini chose motions for %n moment(s); the rest stay still or can "
+                                              "be chosen by hand.",
+                                              nullptr, used)
+                                         : tr("Gemini found no motion that fits these verbs."));
+        refresh();
+        emit geminiFinished(true);
+    });
+    m_geminiStatus->setText(tr("Asking Gemini about %n verb(s)…", nullptr, int(verbs.size())));
+    m_geminiStatus->show();
+    m_gemini->start();
+    refresh();
+    return true;
+}
+
+QString CheckStoryDialog::geminiStatus() const { return m_geminiStatus->text(); }
 
 int CheckStoryDialog::useNearestMotions()
 {
@@ -201,6 +293,9 @@ void CheckStoryDialog::refresh()
         return i.kind == CheckKind::Action && i.state == CheckState::Missing && !i.fix.isEmpty();
     });
     m_nearest->setEnabled(anyActions);
+    m_askGemini->setVisible(m_online.usable());
+    m_askGemini->setEnabled(m_online.usable() && !isAskingGemini() &&
+                            m_check.count(CheckKind::Action, CheckState::Missing) > 0);
     m_draw->setEnabled(m_check.count(CheckKind::Place, CheckState::Missing) > 0);
     m_drawThings->setEnabled(m_check.count(CheckKind::Object, CheckState::Missing) > 0);
 }

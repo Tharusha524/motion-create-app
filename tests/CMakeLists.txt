@@ -64,6 +64,7 @@ add_executable(cf_core_tests
     core/AnimationTests.cpp
     core/AudioExportTests.cpp
     core/TransparentExportTests.cpp
+    core/GeminiTests.cpp
     core/StoryTests.cpp
     core/StoryCheckTests.cpp
     core/HoldingTests.cpp
@@ -106,6 +107,7 @@ add_executable(cf_ui_tests
     ui/ProductionStudioTests.cpp
     ui/AudioStudioTests.cpp
     ui/StoryStudioTests.cpp
+    ui/GeminiUiTests.cpp
     ui/VoiceTests.cpp
     ui/StoryWriterTests.cpp
 )
