@@ -122,10 +122,12 @@ const QHash<QString, QString>& nearestMotions()
         add(QStringLiteral("talk"), {"ask", "beg", "request", "buy", "order", "call", "shout", "yell", "whisper",
                                      "sing", "tell", "reply", "answer", "explain", "greet", "pray", "argue",
                                      "complain", "promise", "scold", "warn", "invite", "introduce"});
-        add(QStringLiteral("point"), {"give", "hand", "pass", "offer", "pay", "show", "sell", "deliver", "return",
-                                      "take", "grab", "pick", "catch", "receive", "collect", "get", "accept",
-                                      "open", "close", "push", "pull", "knock", "touch", "press", "put", "place",
-                                      "drop", "share", "bring", "carry", "hold", "lift", "fetch"});
+        add(QStringLiteral("give"), {"pay", "sell", "deliver", "return", "share", "lend", "donate", "serve"});
+        add(QStringLiteral("take"), {"catch", "collect", "get", "buy", "borrow", "steal", "fetch"});
+        add(QStringLiteral("hold"), {"bring", "lift", "keep"});
+        add(QStringLiteral("pick"), {"gather"});
+        add(QStringLiteral("point"), {"show", "open", "close", "push", "pull", "knock", "touch", "press", "put",
+                                      "place", "drop"});
         add(QStringLiteral("hug"), {"embrace", "kiss", "cuddle"});
         add(QStringLiteral("eat"), {"drink", "taste", "bite", "chew", "sip", "swallow", "lick", "feed"});
         add(QStringLiteral("look"), {"see", "watch", "stare", "search", "find", "notice", "peek", "glance",

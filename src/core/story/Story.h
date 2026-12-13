@@ -55,6 +55,15 @@ struct StoryBeat {
     friend bool operator==(const StoryBeat&, const StoryBeat&) = default;
 };
 
+/// A thing drawn for a scene (TD-044): the story's word for it and its
+/// picture. Things a scene's moments name without one are simple shapes.
+struct StoryProp {
+    QString name;    ///< "biscuit packet"
+    QString assetId; ///< Picture (transparent background)
+
+    friend bool operator==(const StoryProp&, const StoryProp&) = default;
+};
+
 struct StoryScene {
     QString title;
     QString setting = QStringLiteral("blank"); ///< Scene template id
@@ -68,6 +77,8 @@ struct StoryScene {
     /// Background picture drawn by AI (asset id, TD-037); empty = the
     /// scene template's shapes.
     QString picture;
+    /// Things drawn for this scene (TD-044).
+    QList<StoryProp> props;
     QString sceneId; ///< Scene built from this one (empty = not built yet)
 
     /// Length of the scene's beats (without the lead-in and the end pause).

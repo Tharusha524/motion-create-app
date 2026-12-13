@@ -103,6 +103,13 @@ const WordMap& motionWords()
                             "sipped", "munch", "munches", "munched", "nibble", "nibbles", "nibbled", "gobble",
                             "gobbles", "gobbled"});
         addForms(m, "throw", {"throw", "throws", "threw", "thrown", "throwing", "toss", "tosses", "tossed"});
+        // Holding things (TD-044).
+        addForms(m, "give", {"give", "gives", "gave", "giving", "hand", "hands", "handed", "handing", "pass",
+                             "passes", "passed", "passing", "offer", "offers", "offered", "offering"});
+        addForms(m, "take", {"take", "takes", "took", "taking", "grab", "grabs", "grabbed", "grabbing", "receive",
+                             "receives", "received", "receiving", "accept", "accepts", "accepted", "accepting"});
+        addForms(m, "hold", {"hold", "holds", "held", "holding", "carry", "carries", "carried", "carrying"});
+        addForms(m, "pick", {"pick", "picks", "picked", "picking"});
         return m;
     }();
     return map;
@@ -300,6 +307,10 @@ const QList<Stem>& sinhalaMotionStems()
         {"lie", {"හාන්සි", "වැතිර", "දිගා වෙ", "දිගා වු"}},
         {"eat", {"කනවා", "කෑවා", "කයි", "කෑම කන", "බොනවා", "බිව්වා", "බීවා", "බොයි"}},
         {"throw", {"විසි", "වීසි", "දමා ගැහ"}},
+        {"give", {"දෙනවා", "දුන්න", "දෙයි", "දීල", "දුන්නා"}},
+        {"take", {"ගන්නවා", "ගත්ත", "ගනී", "ගත්තා"}},
+        {"hold", {"අල්ලාගෙන", "අල්ලගෙන", "රැගෙන", "අරගෙන"}},
+        {"pick", {"අහුලන", "අහුලා", "අහුලු"}},
     });
     return stems;
 }

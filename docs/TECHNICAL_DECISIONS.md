@@ -1051,3 +1051,37 @@ use what the app has. Drawing missing things and holding them come next
 (the agreed order).
 
 **Consequences:** see KI-067 — word lists, not understanding.
+
+## TD-044 — Holding things (2026-12-13)
+
+**Decision:** any thing (picture or shape) can be held: a new text property
+**Held by** ("<character object id>|r" or "|l", stepped like Expression;
+saved as `heldBy`) says who holds it. When drawing (`withHeldThings`,
+used by `paintScene`), a held thing is moved to that hand — the hand at its
+top, the thing hanging a quarter of its height below — and drawn right
+after its holder. `handPoint` gives a hand's position for a pose: the arm's
+end for characters made from parts, the bent hand joint for rigged
+pictures, a point at the side for other pictures.
+
+New motions (35 in all): **give** (the right hand reaches out at chest
+height and comes back), **take** (reaches out, then holds), **hold** (holds
+in front of the body), **pick up** (bends down with the feet kept on the
+ground, then holds). Their arm values are written as values, not offsets,
+so a take can follow a give.
+
+Story building (`addHeldThings`): the first thing a moment names
+(`objectsInText`) comes into the scene once — the scene's drawn picture
+for it (`StoryScene::props`) or a coloured rounded shape about a seventh of
+the character's height — on the ground beside the character. "Give" puts
+it in the giver's hand, turns giver and receiver (the other character the
+moment names) to face each other, makes the receiver take, and hands it
+over 55 % through; "take" and "pick up" put it in the hand half-way;
+"hold"/"carry" from the start; "eat"/"drink" holds it and food is gone at
+the end. Things the scene template already has (bench, tree) are not
+added again.
+
+**Why:** stories give and take things (the user's example: a kid and a
+shop owner and a biscuit packet); the app had no way to show it. Using the
+pose's hand keeps every motion working with a thing in hand.
+
+**Consequences:** see KI-068.

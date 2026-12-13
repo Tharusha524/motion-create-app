@@ -1262,6 +1262,17 @@ double wrapDegrees(double a)
 
 } // namespace
 
+QPointF handPoint(const Character& c, const Pose& pose, bool right, const ImageResolver& images)
+{
+    if (c.kind == CharacterKind::Parts)
+        return limbPoints(c, pose, right ? LimbId::RightArm : LimbId::LeftArm).end;
+    if (c.isPictureCharacter())
+        return pictureHandPoint(c, pose, right, images);
+    const QRectF b = characterBounds(c, images);
+    return QPointF(right ? b.right() - b.width() * 0.1 : b.left() + b.width() * 0.1, b.top() + b.height() * 0.55) +
+           pose.bodyOffset;
+}
+
 LimbPoints limbPoints(const Character& character, const Pose& pose, LimbId limb)
 {
     if (character.kind != CharacterKind::Parts)

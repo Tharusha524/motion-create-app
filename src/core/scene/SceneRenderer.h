@@ -54,6 +54,16 @@ void paintObject(QPainter& painter, const SceneObject& object, const SceneContex
 /// back at the light's angle, flattened.
 QTransform shadowTransform(const SceneObject& object, const SceneContext& context, const Lighting& lighting);
 
+/// The scene with held things in their holders' hands (TD-044): each thing
+/// whose heldBy names a character in the scene is moved to that hand (the
+/// hand at its top, the thing hanging a little below) and drawn right after
+/// the character. A holder that is missing leaves the thing where it is.
+Scene withHeldThings(const Scene& scene, const SceneContext& context);
+
+/// The hand a heldBy text names: {character object id, right hand}.
+std::pair<QString, bool> parseHeldBy(const QString& heldBy);
+QString heldByText(const QString& characterObjectId, bool right = true);
+
 /// Draws the background colour over area and every visible object, with
 /// the scene's lighting: shadows, the colour of the light and glows.
 void paintScene(QPainter& painter, const Scene& scene, const SceneContext& context, const QRectF& area);

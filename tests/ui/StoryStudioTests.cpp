@@ -671,8 +671,8 @@ TEST(StoryStudio, CheckStoryListsAndFixesThenBuilds)
 {
     StoryFixture f;
     f.studio->setShowBuildTour(false);
-    f.studio->setStoryText(s("The kid walks to the shop. The kid gives money to the shop owner. "
-                             "The shop owner gives the kid a biscuit packet. The kid hugs the shop owner."));
+    f.studio->setStoryText(s("The kid walks to the shop. The kid pays money to the shop owner. "
+                             "The shop owner sells the kid a biscuit packet. The kid hugs the shop owner."));
     ASSERT_TRUE(f.studio->makeStoryboard(false));
     auto* check = f.find<QPushButton>("CheckStoryButton");
     ASSERT_TRUE(check);
@@ -682,7 +682,7 @@ TEST(StoryStudio, CheckStoryListsAndFixesThenBuilds)
     CheckStoryDialog dialog(*f.studio->storyboard(), [lib](const QString& id) { return lib->find(id); });
     const story::StoryCheck& c = dialog.check();
     EXPECT_EQ(c.count(story::CheckKind::Character, story::CheckState::WillMake), 2); // kid, shop owner
-    EXPECT_GE(c.count(story::CheckKind::Action, story::CheckState::Missing), 2);     // gives, gives
+    EXPECT_GE(c.count(story::CheckKind::Action, story::CheckState::Missing), 2);     // pays, sells
     EXPECT_EQ(c.count(story::CheckKind::Place, story::CheckState::Missing), 1);      // the shop
     EXPECT_GE(c.count(story::CheckKind::Object, story::CheckState::Missing), 2);     // money, biscuit packet
     auto* list = dialog.findChild<QTreeWidget*>(QStringLiteral("CheckList"));

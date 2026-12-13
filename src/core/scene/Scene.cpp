@@ -108,6 +108,8 @@ QJsonObject objectToJson(const SceneObject& o)
         j[QStringLiteral("shadow")] = o.castShadow;
     if (o.glow > 0.0)
         j[QStringLiteral("glow")] = o.glow;
+    if (!o.heldBy.isEmpty() && o.kind != SceneObjectKind::Character)
+        j[QStringLiteral("heldBy")] = o.heldBy;
     switch (o.kind) {
     case SceneObjectKind::Character:
         if (!o.expressionId.isEmpty())
@@ -181,6 +183,8 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
     o.modelClip = model.value(QStringLiteral("clip")).toString();
     o.modelStyle = model.value(QStringLiteral("style")).toString();
     o.modelOutline = model.value(QStringLiteral("outline")).toBool(true);
+    if (o.kind != SceneObjectKind::Character)
+        o.heldBy = j.value(QStringLiteral("heldBy")).toString().left(200);
 
     static const QStringList known = {
         QStringLiteral("id"),      QStringLiteral("name"),     QStringLiteral("kind"),     QStringLiteral("ref"),
@@ -188,6 +192,7 @@ Result<SceneObject> objectFromJson(const QJsonObject& j)
         QStringLiteral("opacity"), QStringLiteral("visible"),  QStringLiteral("locked"),   QStringLiteral("expression"),
         QStringLiteral("pose"),    QStringLiteral("size"),     QStringLiteral("shape"),    QStringLiteral("fill"),
         QStringLiteral("fill2"),   QStringLiteral("depth"),    QStringLiteral("shadow"),   QStringLiteral("glow"),
+        QStringLiteral("heldBy"),
         QStringLiteral("model")};
     for (auto it = j.constBegin(); it != j.constEnd(); ++it) {
         if (!known.contains(it.key()))

@@ -633,6 +633,67 @@ void writeEat(Writer& w, double fps)
     w.absolute(1, Property::MouthOpen, 0.0, Interpolation::Step);
 }
 
+// Holding things (TD-044): the right hand reaches out at chest height to
+// give or take, or holds a thing in front of the body. The arm's values are
+// written as they are (not added), so a take can follow a give.
+constexpr double kReachShoulder = 75.0, kReachElbow = -10.0;
+constexpr double kHoldShoulder = 20.0, kHoldElbow = -75.0;
+
+void armTo(Writer& w, double t, double shoulder, double elbow)
+{
+    w.absolute(t, Property::RightShoulder, shoulder);
+    w.absolute(t, Property::RightElbow, elbow);
+}
+
+void armFromHere(Writer& w)
+{
+    w.absolute(0, Property::RightShoulder, propertyValue(w.current(), Property::RightShoulder));
+    w.absolute(0, Property::RightElbow, propertyValue(w.current(), Property::RightElbow));
+}
+
+void writeGive(Writer& w)
+{
+    armFromHere(w);
+    armTo(w, 0.35, kReachShoulder, kReachElbow);
+    armTo(w, 0.7, kReachShoulder, kReachElbow);
+    armTo(w, 1, 0, 0);
+    w.absolute(0, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+    w.absolute(0.25, Property::LookX, 0.8, Interpolation::Linear);
+    w.absolute(1, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+}
+
+void writeTake(Writer& w)
+{
+    armFromHere(w);
+    armTo(w, 0.35, kReachShoulder, kReachElbow);
+    armTo(w, 0.6, kReachShoulder, kReachElbow);
+    armTo(w, 1, kHoldShoulder, kHoldElbow);
+    w.absolute(0, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+    w.absolute(0.25, Property::LookX, 0.8, Interpolation::Linear);
+    w.absolute(1, Property::LookX, propertyValue(w.current(), Property::LookX), Interpolation::Linear);
+}
+
+void writeHold(Writer& w)
+{
+    armFromHere(w);
+    armTo(w, 0.2, kHoldShoulder, kHoldElbow);
+    armTo(w, 1, kHoldShoulder, kHoldElbow);
+}
+
+void writePickUp(Writer& w, const character::Character* c)
+{
+    const character::Pose start = w.current().pose;
+    const character::Pose down = crouchPose(c, start, character::kStandardHeight * 0.16);
+    w.poseAt(0, start);
+    w.poseAt(0.4, down);
+    w.poseAt(0.55, down);
+    w.poseAt(1, start);
+    armFromHere(w);
+    armTo(w, 0.4, 8, 0);
+    armTo(w, 0.55, 8, 0);
+    armTo(w, 1, kHoldShoulder, kHoldElbow);
+}
+
 void writeThrow(Writer& w)
 {
     const double lean = w.current().flipped ? 6 : -6;
@@ -688,6 +749,10 @@ QList<AnimationPreset> animationPresets()
         {QStringLiteral("lie"), QStringLiteral("Lie down"), QStringLiteral("Lies down and stays down."), 1.5},
         {QStringLiteral("eat"), QStringLiteral("Eat / drink"), QStringLiteral("Hand to the mouth a few times."), 2.5},
         {QStringLiteral("throw"), QStringLiteral("Throw"), QStringLiteral("Winds up and throws with the right arm."), 1.0},
+        {QStringLiteral("give"), QStringLiteral("Give"), QStringLiteral("Reaches out with the right hand to give something."), 1.5},
+        {QStringLiteral("take"), QStringLiteral("Take"), QStringLiteral("Reaches out, takes something and holds it."), 1.5},
+        {QStringLiteral("hold"), QStringLiteral("Hold"), QStringLiteral("Holds something in front of the body."), 2.0},
+        {QStringLiteral("pick"), QStringLiteral("Pick up"), QStringLiteral("Bends down, picks something up and holds it."), 1.5},
     };
 }
 
@@ -737,6 +802,10 @@ Result<Scene> applyAnimationPreset(const Scene& scene, const QString& objectId, 
     else if (presetId == QLatin1String("lie")) writeLie(w);
     else if (presetId == QLatin1String("eat")) writeEat(w, fps);
     else if (presetId == QLatin1String("throw")) writeThrow(w);
+    else if (presetId == QLatin1String("give")) writeGive(w);
+    else if (presetId == QLatin1String("take")) writeTake(w);
+    else if (presetId == QLatin1String("hold")) writeHold(w);
+    else if (presetId == QLatin1String("pick")) writePickUp(w, character);
     else return Status::failure(QStringLiteral("Unknown motion preset \"%1\".").arg(presetId));
 
     Scene out = scene;

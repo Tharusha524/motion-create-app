@@ -1,4 +1,5 @@
 #include "core/story/StoryBuilder.h"
+#include "core/story/StoryCheck.h"
 #include "core/story/StoryRoles.h"
 
 #include "core/assets/AssetManager.h"
@@ -8,6 +9,7 @@
 #include "core/scene/AnimationPresets.h"
 #include "core/scene/SceneAnimation.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/scene/SceneRenderer.h"
 #include "core/scene/SceneTemplates.h"
 
 #include <QHash>
@@ -475,6 +477,184 @@ void addFaceLife(scene::Scene& s, const StoryScene& story, const QList<std::pair
         s = scene::addBlinks(s, id, 0, last, fps, stableHash(story.title + s.object(id)->name));
 }
 
+/// Things the moments name (TD-044): each one comes into the scene once —
+/// its drawn picture, or a simple shape — and is held, given, taken, picked
+/// up or eaten as the moments say.
+void addHeldThings(scene::Scene& s, const StoryScene& story, const QList<std::pair<int, int>>& timing,
+                   const QHash<QString, QString>& objectIds, const QHash<QString, const character::Character*>& cast,
+                   const BuildContext& ctx)
+{
+    static const QSet<QString> holding = {QStringLiteral("give"), QStringLiteral("take"), QStringLiteral("hold"),
+                                          QStringLiteral("pick"), QStringLiteral("eat")};
+    static const QSet<QString> food = {QStringLiteral("biscuit"), QStringLiteral("cookie"), QStringLiteral("cake"),
+                                       QStringLiteral("bread"), QStringLiteral("apple"), QStringLiteral("banana"),
+                                       QStringLiteral("mango"), QStringLiteral("candy"), QStringLiteral("chocolate"),
+                                       QStringLiteral("ice cream"), QStringLiteral("sandwich"), QStringLiteral("pizza"),
+                                       QStringLiteral("egg"), QStringLiteral("fruit"), QStringLiteral("snack")};
+    QHash<QString, QString> things; // thing → object id
+    QHash<QString, QString> holder; // thing object id → holding object id ("" = none)
+
+    auto characterNamed = [&](const QString& text, const QString& except) {
+        // Another character the moment names ("gives it to the shop owner").
+        for (auto it = objectIds.constBegin(); it != objectIds.constEnd(); ++it) {
+            if (it.value() != except && text.contains(it.key(), Qt::CaseInsensitive))
+                return it.value();
+        }
+        return QString();
+    };
+    auto sceneHasThing = [&](const QString& thing) {
+        const QString head = thing.section(QLatin1Char(' '), -1);
+        return std::any_of(s.objects.begin(), s.objects.end(), [&](const scene::SceneObject& o) {
+            const QString n = o.name.toLower();
+            return o.kind != scene::SceneObjectKind::Character && (n == thing || n.startsWith(head)) &&
+                   !things.values().contains(o.id);
+        });
+    };
+    auto setHeld = [&](const QString& thingId, int frame, const QString& by) {
+        if (holder.value(thingId, QStringLiteral("?")) == by)
+            return;
+        const bool isNew = s.animation.track(thingId, anim::Property::HeldBy) == nullptr;
+        anim::Track& t = s.animation.ensureTrack(thingId, anim::Property::HeldBy);
+        if (isNew && frame > 0) {
+            anim::Keyframe k0;
+            k0.frame = 0;
+            k0.text = holder.value(thingId);
+            k0.interpolation = anim::Interpolation::Step;
+            t.setKey(k0);
+        }
+        anim::Keyframe k;
+        k.frame = frame;
+        k.text = scene::heldByText(by);
+        k.interpolation = anim::Interpolation::Step;
+        t.setKey(k);
+        holder.insert(thingId, by);
+    };
+    auto placeKey = [&](const QString& thingId, int frame, const QPointF& at) {
+        for (auto [p, v] : {std::pair{anim::Property::PositionX, at.x()}, std::pair{anim::Property::PositionY, at.y()}}) {
+            const bool isNew = s.animation.track(thingId, p) == nullptr;
+            anim::Track& t = s.animation.ensureTrack(thingId, p);
+            if (isNew && frame > 0) {
+                anim::Keyframe k0;
+                k0.frame = 0;
+                k0.value = scene::propertyValue(*s.object(thingId), p);
+                k0.interpolation = anim::Interpolation::Step;
+                t.setKey(k0);
+            }
+            anim::Keyframe k;
+            k.frame = frame;
+            k.value = v;
+            k.interpolation = anim::Interpolation::Step;
+            t.setKey(k);
+        }
+    };
+    // Where a thing put down near a character lands: on the ground in front.
+    auto groundBeside = [&](const QString& actorId, int frame, const QSizeF& size) {
+        const scene::Scene at = scene::sceneAtFrame(s, frame);
+        const scene::SceneObject* a = at.object(actorId);
+        const double h = a ? character::kStandardHeight * a->scale : 300.0;
+        const double side = (a && a->flipped) ? -1.0 : 1.0;
+        return QPointF((a ? a->position.x() : 0.0) + side * h * 0.28, (a ? a->position.y() : 0.0) - size.height() / 2);
+    };
+    auto ensureThing = [&](const QString& thing, const QString& actorId, int frame) -> QString {
+        if (const QString id = things.value(thing); !id.isEmpty())
+            return id;
+        const scene::SceneObject* actor = s.object(actorId);
+        const double h = (actor ? character::kStandardHeight * actor->scale : 300.0) * 0.14;
+        scene::SceneObject o;
+        QString asset;
+        for (const StoryProp& p : story.props) {
+            if (p.name.compare(thing, Qt::CaseInsensitive) == 0)
+                asset = p.assetId;
+        }
+        const QSize pixels = (!asset.isEmpty() && ctx.pictureSize) ? ctx.pictureSize(asset) : QSize();
+        if (!pixels.isEmpty()) {
+            o = scene::makeImageObject(asset, thing, pixels, QPointF(), ctx.videoSize);
+            o.size = QSizeF(pixels).scaled(QSizeF(h * 3, h), Qt::KeepAspectRatio);
+        } else {
+            // No picture yet: a simple coloured shape of about the right size.
+            QRandomGenerator random(stableHash(thing));
+            o = scene::makeShapeObject(scene::ShapeType::RoundedRect, thing, QRectF(-h * 0.4, -h * 0.5, h * 0.8, h),
+                                       QColor::fromHsv(int(random.bounded(360)), 150, 225));
+            o.size = QSizeF(h * 0.8, h);
+        }
+        o.name = thing;
+        o.scale = 1.0;
+        o.castShadow = false;
+        o.position = groundBeside(actorId, frame, o.size);
+        things.insert(thing, o.id);
+        holder.insert(o.id, QString());
+        s.objects << o;
+        return o.id;
+    };
+
+    for (int i = 0; i < story.beats.size(); ++i) {
+        const StoryBeat& b = story.beats.at(i);
+        const QString actorId = objectIds.value(b.character.toLower());
+        if (actorId.isEmpty())
+            continue;
+        QStringList named = objectsInText(b.text);
+        named.removeIf([&](const QString& t) { return sceneHasThing(t); });
+        if (named.isEmpty())
+            continue;
+        const QString thing = named.first();
+        const auto [start, frames] = timing.at(i);
+        const int handOver = start + int(frames * 0.55);
+        const QString id = ensureThing(thing, actorId, start);
+        if (!holding.contains(b.motion))
+            continue;
+        if (b.motion == QLatin1String("give")) {
+            setHeld(id, start, actorId);
+            const QString receiver = characterNamed(b.text, actorId);
+            if (!receiver.isEmpty()) {
+                // Face each other: the right hand reaches out towards them.
+                const double ax = xAtFrame(s, actorId, start), rx = xAtFrame(s, receiver, start);
+                s = scene::keyFacing(s, actorId, start, rx < ax);
+                s = scene::keyFacing(s, receiver, start, ax < rx);
+                const scene::SceneObject* r = s.object(receiver);
+                const character::Character* rc = nullptr;
+                for (auto it = objectIds.constBegin(); it != objectIds.constEnd(); ++it) {
+                    if (it.value() == receiver)
+                        rc = cast.value(it.key());
+                }
+                if (r && rc) {
+                    if (auto taken = scene::applyAnimationPreset(s, receiver, QStringLiteral("take"), start, frames,
+                                                                 ctx.fps, rc);
+                        taken.ok())
+                        s = taken.value();
+                }
+                setHeld(id, handOver, receiver);
+            } else {
+                setHeld(id, handOver, QString());
+                placeKey(id, handOver, groundBeside(actorId, handOver, s.object(id)->size));
+            }
+        } else if (b.motion == QLatin1String("take") || b.motion == QLatin1String("pick")) {
+            setHeld(id, b.motion == QLatin1String("pick") ? start + frames / 2 : handOver, actorId);
+        } else if (b.motion == QLatin1String("hold")) {
+            setHeld(id, start, actorId);
+        } else if (b.motion == QLatin1String("eat")) {
+            setHeld(id, start, actorId);
+            if (food.contains(thing) || food.contains(thing.section(QLatin1Char(' '), 0, 0))) {
+                // Eaten: gone at the end of the moment.
+                anim::Track& t = s.animation.ensureTrack(id, anim::Property::Opacity);
+                anim::Keyframe on, off;
+                on.frame = start;
+                on.value = 1.0;
+                on.interpolation = anim::Interpolation::Step;
+                off.frame = start + frames - 1;
+                off.value = 0.0;
+                off.interpolation = anim::Interpolation::Step;
+                if (start > 0) {
+                    anim::Keyframe k0 = on;
+                    k0.frame = 0;
+                    t.setKey(k0);
+                }
+                t.setKey(on);
+                t.setKey(off);
+            }
+        }
+    }
+}
+
 Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId, const QString& name,
                                 const QHash<QString, const character::Character*>& cast, const BuildContext& ctx,
                                 QStringList& warnings)
@@ -633,6 +813,7 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
             soundTrack(s, narrator ? QObject::tr("Narrator") : QObject::tr("Dialogue")).clips << clip;
         }
     }
+    addHeldThings(s, story, timing, objectIds, cast, ctx);
     addFaceLife(s, story, timing, objectIds, cast, ctx.fps);
     // A video whose camera hardly moves gives still scenes too.
     if (ctx.style.isEmpty() || !ctx.style.stillCamera)

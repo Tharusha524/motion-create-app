@@ -91,18 +91,20 @@ TEST(StoryCheck, ThingsAStoryNames)
 
 TEST(StoryCheck, NearestMotions)
 {
-    EXPECT_EQ(closestMotion(s("gives")), s("point"));
+    EXPECT_EQ(closestMotion(s("gives")), s("give"));
+    EXPECT_EQ(closestMotion(s("pays")), s("give"));
     EXPECT_EQ(closestMotion(s("hugged")), s("hug"));
     EXPECT_EQ(closestMotion(s("stopped")), s("idle"));
     EXPECT_EQ(closestMotion(s("drinking")), s("eat"));
-    EXPECT_EQ(closestMotion(s("picks up")), s("point"));
+    EXPECT_EQ(closestMotion(s("picks up")), s("pick"));
+    EXPECT_EQ(closestMotion(s("knocks")), s("point"));
     EXPECT_TRUE(closestMotion(s("xyzzy")).isEmpty());
 }
 
 TEST(StoryCheck, ListsWhatIsReadyMadeOrMissing)
 {
     const ParseResult r = parseStory(s("Characters: Mia\n"
-                                       "Mia walks to the shop. The kid gives money to the shop owner. "
+                                       "Mia walks to the shop. The kid pays money to the shop owner. "
                                        "The shop owner gives the kid a biscuit packet. Mia waves."));
     // Mia is in the library already.
     character::Character mia = character::makeCharacter(s("Mia"));
@@ -131,11 +133,12 @@ TEST(StoryCheck, ListsWhatIsReadyMadeOrMissing)
     EXPECT_EQ(find(c, CheckKind::Object, s("biscuit packet"))->state, CheckState::Missing);
     ASSERT_NE(find(c, CheckKind::Object, s("money")), nullptr);
 
-    // "gives" has no motion: point comes nearest; walking and waving are fine.
-    const CheckItem* gives = find(c, CheckKind::Action, s("gives"));
+    // "pays" has no motion: giving comes nearest; walking and waving are fine.
+    const CheckItem* gives = find(c, CheckKind::Action, s("pays"));
     ASSERT_NE(gives, nullptr);
     EXPECT_EQ(gives->state, CheckState::Missing);
-    EXPECT_EQ(gives->fix, s("point"));
+    EXPECT_EQ(gives->fix, s("give"));
+    EXPECT_NE(find(c, CheckKind::Action, s("Give")), nullptr); // "gives" is a motion now
     EXPECT_GE(gives->scene, 0);
     EXPECT_GE(gives->beat, 0);
     EXPECT_NE(find(c, CheckKind::Action, s("Walk")), nullptr);
@@ -144,7 +147,7 @@ TEST(StoryCheck, ListsWhatIsReadyMadeOrMissing)
     // Choosing the motion fixes the moment.
     const Storyboard fixed = withMotion(board, gives->scene, gives->beat, gives->fix);
     const StoryBeat& b = fixed.scenes.at(gives->scene).beats.at(gives->beat);
-    EXPECT_EQ(b.motion, s("point"));
+    EXPECT_EQ(b.motion, s("give"));
     EXPECT_TRUE(b.note.isEmpty());
     const StoryCheck again = checkStory(fixed, [&](const QString& id) { return id == mia.id ? &mia : nullptr; });
     EXPECT_LT(again.count(CheckKind::Action, CheckState::Missing), c.count(CheckKind::Action, CheckState::Missing));

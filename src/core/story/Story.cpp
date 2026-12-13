@@ -146,6 +146,12 @@ QJsonObject StoryDocument::toJson() const
             o[key::camera] = QStringLiteral("still");
         if (!s.picture.isEmpty())
             o[key::picture] = s.picture;
+        if (!s.props.isEmpty()) {
+            QJsonArray props;
+            for (const StoryProp& p : s.props)
+                props.append(QJsonObject{{QStringLiteral("name"), p.name}, {QStringLiteral("asset"), p.assetId}});
+            o[QStringLiteral("props")] = props;
+        }
         scenes.append(o);
     }
     QJsonArray cast;
@@ -185,6 +191,10 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
         s.characters.removeAll(QString());
         s.sceneId = so.value(key::scene).toString();
         s.picture = so.value(key::picture).toString();
+        for (const QJsonValue& v : so.value(QStringLiteral("props")).toArray()) {
+            const QJsonObject po = v.toObject();
+            s.props << StoryProp{po.value(QStringLiteral("name")).toString(), po.value(QStringLiteral("asset")).toString()};
+        }
         for (const QJsonValue& bv : so.value(key::beats).toArray()) {
             const QJsonObject bo = bv.toObject();
             StoryBeat b;
@@ -281,6 +291,13 @@ Status validateStory(const StoryDocument& story)
                 QStringLiteral("Storyboard scene \"%1\" has more than %2 moments.").arg(s.title).arg(kMaxBeatsPerScene));
         if (s.picture.size() > 64)
             return Status::failure(QStringLiteral("Storyboard scene \"%1\" has an invalid picture.").arg(s.title));
+        if (s.props.size() > 100)
+            return Status::failure(QStringLiteral("Storyboard scene \"%1\" has too many things.").arg(s.title));
+        for (const StoryProp& p : s.props) {
+            if (p.name.trimmed().isEmpty() || p.name.size() > kMaxNameLength || p.assetId.isEmpty() ||
+                p.assetId.size() > 64)
+                return Status::failure(QStringLiteral("Storyboard scene \"%1\" has an invalid thing.").arg(s.title));
+        }
         if (!s.sceneId.isEmpty()) {
             if (sceneIds.contains(s.sceneId))
                 return Status::failure(QStringLiteral("Two storyboard scenes point to the same scene."));

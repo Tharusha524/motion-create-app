@@ -48,6 +48,11 @@ QRectF pictureRect(const Character& c, const CharacterPicture& picture, const Im
 /// Area all pose pictures can cover.
 QRectF picturesBounds(const Character& c, const ImageResolver& images);
 
+/// Where a hand of a picture character is for a pose (TD-044), in
+/// character units: a rigged picture's hand joint as bent, else a point at
+/// the picture's side a little above its middle.
+QPointF pictureHandPoint(const Character& c, const Pose& pose, bool right, const ImageResolver& images);
+
 /// Draws a picture character (used by paintCharacter).
 void paintPictures(QPainter& painter, const Character& c, const Expression& expression, const Pose& pose,
                    const ImageResolver& images, bool groundShadow);

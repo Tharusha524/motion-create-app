@@ -73,6 +73,7 @@ double propertyValue(const SceneObject& o, Property p)
     case Property::Expression:
     case Property::MouthShape:
     case Property::ModelClip:
+    case Property::HeldBy:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom:
@@ -122,6 +123,7 @@ void setPropertyValue(SceneObject& o, Property p, double v)
     case Property::Expression:
     case Property::MouthShape:
     case Property::ModelClip:
+    case Property::HeldBy:
     case Property::CameraX:
     case Property::CameraY:
     case Property::CameraZoom:
@@ -144,6 +146,8 @@ QString propertyText(const SceneObject& o, Property p)
         return o.pose.mouthShape;
     if (p == Property::ModelClip)
         return o.modelClip;
+    if (p == Property::HeldBy)
+        return o.heldBy;
     return {};
 }
 
@@ -155,6 +159,8 @@ void setPropertyText(SceneObject& o, Property p, const QString& text)
         o.pose.mouthShape = character::isMouthShape(text) ? text : QString();
     else if (p == Property::ModelClip && o.kind == SceneObjectKind::Model)
         o.modelClip = text;
+    else if (p == Property::HeldBy && o.kind != SceneObjectKind::Character)
+        o.heldBy = text;
 }
 
 double cameraValue(const Camera& c, Property p)
@@ -248,7 +254,10 @@ QList<Property> animatableProperties(const SceneObject& o)
     for (Property p : anim::allProperties()) {
         if (anim::isCameraProperty(p) || anim::isLightProperty(p))
             continue;
-        if (anim::isModelProperty(p)) {
+        if (p == Property::HeldBy) {
+            if (o.kind == SceneObjectKind::Character)
+                continue; // characters hold things; things are held
+        } else if (anim::isModelProperty(p)) {
             if (o.kind != SceneObjectKind::Model)
                 continue;
         } else if ((anim::isPoseProperty(p) || anim::isTextProperty(p)) && o.kind != SceneObjectKind::Character) {

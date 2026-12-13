@@ -351,8 +351,62 @@ QTransform shadowTransform(const SceneObject& o, const SceneContext& ctx, const 
     return QTransform::fromTranslate(-g.x(), -g.y()) * m * QTransform::fromTranslate(g.x(), g.y());
 }
 
-void paintScene(QPainter& p, const Scene& scene, const SceneContext& ctx, const QRectF& area)
+std::pair<QString, bool> parseHeldBy(const QString& heldBy)
 {
+    const qsizetype bar = heldBy.lastIndexOf(QLatin1Char('|'));
+    if (bar < 0)
+        return {heldBy, true};
+    return {heldBy.left(bar), heldBy.mid(bar + 1) != QLatin1String("l")};
+}
+
+QString heldByText(const QString& characterObjectId, bool right)
+{
+    return characterObjectId.isEmpty() ? QString() : characterObjectId + (right ? QStringLiteral("|r") : QStringLiteral("|l"));
+}
+
+Scene withHeldThings(const Scene& scene, const SceneContext& ctx)
+{
+    const bool any = std::any_of(scene.objects.begin(), scene.objects.end(), [](const SceneObject& o) {
+        return !o.heldBy.isEmpty() && o.kind != SceneObjectKind::Character;
+    });
+    if (!any)
+        return scene;
+    Scene s = scene;
+    QList<SceneObject> held;
+    for (qsizetype i = s.objects.size() - 1; i >= 0; --i) {
+        SceneObject& o = s.objects[i];
+        if (o.heldBy.isEmpty() || o.kind == SceneObjectKind::Character)
+            continue;
+        const auto [holderId, right] = parseHeldBy(o.heldBy);
+        const SceneObject* holder = s.object(holderId);
+        const character::Character* c = holder ? findCharacter(*holder, ctx) : nullptr;
+        if (!c)
+            continue;
+        const QPointF hand = objectTransform(*holder).map(character::handPoint(*c, holder->pose, right, ctx.images));
+        const QRectF r = objectLocalRect(o, ctx);
+        o.position = hand + QPointF(0, r.height() * o.scale * 0.25);
+        o.rotation = 0;
+        held.prepend(o);
+        s.objects.removeAt(i);
+    }
+    // Each one just after (in front of) its holder.
+    for (const SceneObject& o : held) {
+        const QString holderId = parseHeldBy(o.heldBy).first;
+        qsizetype at = s.objects.size();
+        for (qsizetype i = 0; i < s.objects.size(); ++i) {
+            if (s.objects.at(i).id == holderId) {
+                at = i + 1;
+                break;
+            }
+        }
+        s.objects.insert(at, o);
+    }
+    return s;
+}
+
+void paintScene(QPainter& p, const Scene& sceneIn, const SceneContext& ctx, const QRectF& area)
+{
+    const Scene scene = withHeldThings(sceneIn, ctx);
     p.fillRect(area, scene.background);
     const Lighting& light = scene.lighting;
     for (const SceneObject& o : scene.objects) {

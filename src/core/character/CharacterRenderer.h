@@ -71,4 +71,10 @@ LimbPoints limbPoints(const Character& character, const Pose& pose, LimbId limb)
 /// the current pose. Other joints are unchanged.
 Pose solveLimbIK(const Character& character, const Pose& pose, LimbId limb, const QPointF& target);
 
+/// Where a hand is in the character's own coordinates (feet at 0,0) for a
+/// pose (TD-044): right = the hand on the right as drawn. Characters built
+/// from parts and rigged pictures follow the arm; other pictures and layers
+/// give a point at the side, a little above the middle.
+QPointF handPoint(const Character& character, const Pose& pose, bool right, const ImageResolver& images = {});
+
 } // namespace cf::character

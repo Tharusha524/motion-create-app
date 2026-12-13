@@ -65,6 +65,7 @@ add_executable(cf_core_tests
     core/AudioExportTests.cpp
     core/StoryTests.cpp
     core/StoryCheckTests.cpp
+    core/HoldingTests.cpp
     core/FaceTests.cpp
     core/ParallaxTests.cpp
     core/LightingTests.cpp

@@ -360,8 +360,16 @@ characters that you then change in the other studios.
    motion for an action the app has no motion for (or **Use Nearest
    Motions**: "gives" → point, "asks" → talk, "drinks" → eat …), or **Draw
    Backgrounds…** for a place shown with a stand-in ("Room" for a shop).
-   Then **Build Scenes** from there. Things the scene does not have yet
-   (a biscuit packet) are listed; drawing and holding them comes next.
+   Then **Build Scenes** from there.
+   **Things in hands:** a moment that names a thing — "Mia picks up a
+   book", "The shop owner gives a biscuit packet to the kid", "The kid eats
+   the biscuit" — puts the thing in the scene and in the character's hand:
+   **give** reaches out and the other character **takes** it (they turn to
+   face each other), **pick up** bends down for it, **hold**/**carry** keeps
+   it in front, and food that is **eaten** is gone at the end. A thing
+   without a picture of its own is a simple coloured shape. In the
+   Animation Studio a thing's **Held by** track says who holds it from
+   which frame (Sinhala: දෙනවා, ගන්නවා, අල්ලාගෙන, අහුලනවා).
 4. **Cast:** for each name, choose a character from your library or keep
    **New character** (one is made for you; the same name always gets the
    same look). If voices are installed, also choose each character's

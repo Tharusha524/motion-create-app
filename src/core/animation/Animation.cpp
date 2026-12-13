@@ -38,6 +38,7 @@ constexpr PropertyInfo kProperties[] = {
     {Property::ModelYaw, "modelYaw", "3D turn"},
     {Property::ModelPitch, "modelPitch", "3D tilt"},
     {Property::ModelClip, "modelClip", "3D motion"},
+    {Property::HeldBy, "heldBy", "Held by"},
     {Property::HeadTilt, "headTilt", "Head tilt"},
     {Property::LeftShoulder, "leftShoulder", "Left shoulder"},
     {Property::LeftElbow, "leftElbow", "Left elbow"},
@@ -172,7 +173,8 @@ bool isPoseProperty(Property p) { return p >= Property::HeadTilt && p <= Propert
 
 bool isTextProperty(Property p)
 {
-    return p == Property::Expression || p == Property::MouthShape || p == Property::ModelClip;
+    return p == Property::Expression || p == Property::MouthShape || p == Property::ModelClip ||
+           p == Property::HeldBy;
 }
 
 bool isModelProperty(Property p)

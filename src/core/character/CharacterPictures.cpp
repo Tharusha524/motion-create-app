@@ -406,8 +406,10 @@ QRectF picturesBounds(const Character& c, const ImageResolver& images)
     return bounds.adjusted(-12, -12, 12, 16);
 }
 
-void paintPictures(QPainter& p, const Character& c, const Expression& expression, const Pose& pose,
-                   const ImageResolver& images, bool groundShadow)
+namespace {
+
+/// The picture shown for a pose and its role.
+QString roleShown(const Character& c, const Pose& pose)
 {
     QString role = poseRoleFor(pose, poseRoles(c));
     // A rigged standing picture bends into every pose (TD-040); only a
@@ -415,6 +417,47 @@ void paintPictures(QPainter& p, const Character& c, const Expression& expression
     if (const CharacterPicture* stand = findPicture(c, kStandRole);
         stand && stand->isRigged() && role != QLatin1String("sit"))
         role = kStandRole;
+    return role;
+}
+
+} // namespace
+
+QPointF pictureHandPoint(const Character& c, const Pose& pose, bool right, const ImageResolver& images)
+{
+    const QString role = roleShown(c, pose);
+    const CharacterPicture* picture = findPicture(c, role);
+    if (!picture)
+        return QPointF(right ? 60 : -60, -kStandardHeight * 0.45);
+    const QImage img = images ? images(picture->assetId) : QImage();
+    const QRectF rect = pictureRect(c, *picture, images);
+    QPointF offset = pose.bodyOffset;
+    if (role == QLatin1String("sit"))
+        offset.setY(0);
+    if (picture->isRigged() && !img.isNull()) {
+        Pose bent = pose;
+        if (role == QLatin1String("sit")) {
+            bent.bodyOffset.setY(0);
+            bent.leftHip = bent.leftKnee = bent.rightHip = bent.rightKnee = 0;
+        }
+        const double sx = rect.width() / img.width(), sy = rect.height() / img.height();
+        const QList<QPointF> joints = jointPixels(*picture, img.size());
+        const auto t = boneTransforms(joints, picture->facing, bent,
+                                      QPointF(bent.bodyOffset.x() / sx, bent.bodyOffset.y() / sy));
+        // From the side the near hand is the one that shows.
+        const bool useRight = picture->facing != 0 ? true : right;
+        const QPointF px = t[int(useRight ? Bone::RightForearm : Bone::LeftForearm)].map(
+            joints.at(useRight ? kRightHand : kLeftHand));
+        return QPointF(rect.left() + px.x() * sx, rect.top() + px.y() * sy);
+    }
+    return QPointF(right ? rect.right() - rect.width() * 0.08 : rect.left() + rect.width() * 0.08,
+                   rect.top() + rect.height() * 0.55) +
+           offset;
+}
+
+void paintPictures(QPainter& p, const Character& c, const Expression& expression, const Pose& pose,
+                   const ImageResolver& images, bool groundShadow)
+{
+    const QString role = roleShown(c, pose);
     const CharacterPicture* picture = findPicture(c, role);
     if (!picture)
         return;

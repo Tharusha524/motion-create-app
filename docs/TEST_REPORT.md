@@ -1,5 +1,21 @@
 # Test Report
 
+## Run: 2026-12-13 — holding things, version 0.8.18
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **324 / 324 passed** (skipped: need real models or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **87 / 87 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| Holding.HeldByIsSavedAndAnimated | Saved and loaded, the text form, things can be held and characters cannot |
+| Holding.ThingsFollowTheHand | The right and left hands at rest and reaching; a held thing drawn in the hand, in front of its holder; a flipped holder; a missing holder |
+| Holding.MotionsForHoldingThings | The four motions exist; give reaches and comes back, take ends holding, pick up bends down |
+| Holding.StoriesGiveTakeAndEatThings | Giving from Mia to Leo (held by each in turn, Leo takes, facing each other); roles with a drawn biscuit packet that is eaten; picking up a book (a shape); a bench the scene has is not added again |
+
 ## Run: 2026-12-13 — Check Story, version 0.8.17
 
 | Run | Command | Result |

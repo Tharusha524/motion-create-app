@@ -59,6 +59,9 @@ enum class Property {
     ModelYaw,   ///< 3D models: turn round, degrees (Phase 8, TD-033)
     ModelPitch, ///< 3D models: seen from above (+) / below (−), degrees
     ModelClip,  ///< 3D models: the model's motion (text); always stepped
+    /// A thing in a character's hand (TD-044): "<character object id>|r"
+    /// (or "|l"), "" = not held. Text, always stepped.
+    HeldBy,
     CameraX,
     CameraY,
     CameraZoom,

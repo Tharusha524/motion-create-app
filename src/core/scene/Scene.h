@@ -97,6 +97,11 @@ struct SceneObject {
     /// not saved.
     double modelFrame = 0.0;
 
+    /// Not a character: the character holding it, "<object id>|r" (right
+    /// hand) or "|l"; "" = it stands where it is (TD-044). While held it
+    /// is drawn in that hand.
+    QString heldBy;
+
     QJsonObject unknownFields;
 
     friend bool operator==(const SceneObject&, const SceneObject&) = default;
