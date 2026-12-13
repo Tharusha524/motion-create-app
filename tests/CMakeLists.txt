@@ -63,6 +63,7 @@ add_executable(cf_core_tests
     core/AssetImportJobTests.cpp
     core/AnimationTests.cpp
     core/AudioExportTests.cpp
+    core/TransparentExportTests.cpp
     core/StoryTests.cpp
     core/StoryCheckTests.cpp
     core/HoldingTests.cpp

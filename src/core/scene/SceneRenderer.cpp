@@ -419,9 +419,85 @@ void paintScene(QPainter& p, const Scene& sceneIn, const SceneContext& ctx, cons
         paintGlow(p, o, ctx);
 }
 
-QImage renderCameraFrame(const Scene& scene, const SceneContext& ctx, const QSize& size)
+Scene withoutBackground(const Scene& scene)
 {
-    QImage image(size.expandedTo(QSize(1, 1)), QImage::Format_ARGB32_Premultiplied);
+    Scene out = scene;
+    out.background = Qt::transparent;
+    out.objects.removeIf([&](const SceneObject& o) {
+        if (o.kind == SceneObjectKind::Character || o.kind == SceneObjectKind::Model)
+            return false;
+        // A thing held now, or at some time in the scene, stays.
+        return o.heldBy.isEmpty() && scene.animation.track(o.id, anim::Property::HeldBy) == nullptr;
+    });
+    return out;
+}
+
+namespace {
+
+/// A see-through frame: the scene's objects and shadows; the light's colour
+/// only where something is drawn (it would tint the empty parts too).
+QImage renderTransparentFrame(const Scene& sceneIn, const SceneContext& ctx, const QSize& size, const QRectF& cam)
+{
+    const Scene scene = withHeldThings(withoutBackground(sceneIn), ctx);
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.scale(image.width() / cam.width(), image.height() / cam.height());
+    p.translate(-cam.topLeft());
+    const Lighting& light = scene.lighting;
+    for (const SceneObject& o : scene.objects) {
+        if (light.shadows && o.castShadow)
+            paintShadow(p, o, ctx, light);
+        paintObject(p, o, ctx);
+    }
+    p.end();
+    const QImage drawn = image; // how much each pixel is covered
+    p.begin(&image);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.scale(image.width() / cam.width(), image.height() / cam.height());
+    p.translate(-cam.topLeft());
+    paintLight(p, light, cam);
+    p.end();
+    // Back to the drawn coverage, keeping the lit colour.
+    for (int y = 0; y < image.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+        const auto* cover = reinterpret_cast<const QRgb*>(drawn.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            const int a = qAlpha(cover[x]);
+            if (a == 0) {
+                line[x] = 0;
+                continue;
+            }
+            const QRgb lit = qUnpremultiply(line[x]);
+            line[x] = qPremultiply(qRgba(qRed(lit), qGreen(lit), qBlue(lit), a));
+        }
+    }
+    p.begin(&image);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.scale(image.width() / cam.width(), image.height() / cam.height());
+    p.translate(-cam.topLeft());
+    paintWeather(p, scene.weather, cam, ctx.time);
+    p.end();
+    applyPictureEffects(image, scene.effects);
+    return image;
+}
+
+} // namespace
+
+QImage renderCameraFrame(const Scene& scene, const SceneContext& ctx, const QSize& sizeIn, bool transparent)
+{
+    const QSize size = sizeIn.expandedTo(QSize(1, 1));
+    if (transparent) {
+        const QRectF cam = cameraRect(scene.camera, ctx.videoSize);
+        if (cam.isEmpty()) {
+            QImage empty(size, QImage::Format_ARGB32_Premultiplied);
+            empty.fill(Qt::transparent);
+            return empty;
+        }
+        return renderTransparentFrame(scene, ctx, size, cam);
+    }
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
     image.fill(scene.background);
     const QRectF cam = cameraRect(scene.camera, ctx.videoSize);
     if (cam.isEmpty())

@@ -71,8 +71,9 @@ for %%f in (CartoonForgeStudio.exe cf_llm.exe) do (
     if exist "%BIN%\%%f" copy /y "%BIN%\%%f" "%STAGE%\" >nul || exit /b 1
 )
 rem Qt: only what the app loads (KI-008: not Qt Test or Qt Network, the unused SQL
-rem drivers, the DirectX shader compilers or the software OpenGL).
-for %%f in (Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll Qt6Sql.dll Qt6Svg.dll D3Dcompiler_47.dll) do (
+rem drivers, the DirectX shader compiler - Windows 10 and 11 have their own
+rem D3Dcompiler_47.dll - or the software OpenGL).
+for %%f in (Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll Qt6Sql.dll Qt6Svg.dll) do (
     copy /y "%BIN%\%%f" "%STAGE%\" >nul || exit /b 1
 )
 for %%d in (platforms styles imageformats iconengines) do (
@@ -91,6 +92,10 @@ mkdir "%STAGE%\ffmpeg"
 copy /y "%CF_FFMPEG_OUT%\bin\ffmpeg.exe" "%STAGE%\ffmpeg\" >nul || exit /b 1
 copy /y "%CF_FFMPEG_OUT%\COPYING.LGPLv2.1.txt" "%STAGE%\ffmpeg\" >nul || exit /b 1
 copy /y "%CF_FFMPEG_OUT%\BUILD-CONFIGURATION.txt" "%STAGE%\ffmpeg\" >nul || exit /b 1
+rem The BSD libraries linked into it (WebM: VP9 and Opus, TD-051).
+copy /y "%CF_FFMPEG_OUT%\LICENSE-libvpx.txt" "%STAGE%\ffmpeg\" >nul || exit /b 1
+copy /y "%CF_FFMPEG_OUT%\PATENTS-libvpx.txt" "%STAGE%\ffmpeg\" >nul || exit /b 1
+copy /y "%CF_FFMPEG_OUT%\LICENSE-opus.txt" "%STAGE%\ffmpeg\" >nul || exit /b 1
 mkdir "%STAGE%\ffmpeg\source"
 copy /y "%CF_FFMPEG_SOURCE%" "%STAGE%\ffmpeg\source\" >nul || exit /b 1
 copy /y "%ROOT%\scripts\build-ffmpeg.sh" "%STAGE%\ffmpeg\source\" >nul || exit /b 1
@@ -99,8 +104,11 @@ copy /y "%ROOT%\scripts\build-ffmpeg.bat" "%STAGE%\ffmpeg\source\" >nul || exit 
     echo This folder holds FFmpeg 8.1, licensed under the GNU Lesser General Public
     echo License 2.1 ^(COPYING.LGPLv2.1.txt^). It is the unmodified FFmpeg source in
     echo source\, built by source\build-ffmpeg.sh with the options listed in
-    echo BUILD-CONFIGURATION.txt: LGPL parts only, no GPL, "nonfree" or OpenH264 code.
+    echo BUILD-CONFIGURATION.txt: LGPL parts and BSD libraries only, no GPL,
+    echo "nonfree" or OpenH264 code.
     echo H.264 video is encoded by Windows itself ^(Media Foundation^).
+    echo WebM uses libvpx ^(VP9^) and libopus, linked in, under BSD licences
+    echo ^(LICENSE-libvpx.txt, PATENTS-libvpx.txt, LICENSE-opus.txt^).
     echo.
     echo CartoonForge Studio runs ffmpeg.exe as a separate program. You may replace it
     echo with another FFmpeg build ^(or choose one in Settings^).

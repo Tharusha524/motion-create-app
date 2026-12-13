@@ -23,13 +23,23 @@ namespace cf::render {
 
 class ExportLog;
 
-enum class ExportFormat { Mp4, Gif, PngSequence, Wav };
+/// WebM (VP9 + Opus) and ProRes (MOV for video editors) can have a
+/// see-through background, like PNG sequences (TD-051).
+enum class ExportFormat { Mp4, Gif, PngSequence, Wav, WebM, ProRes };
 
 QString toString(ExportFormat format);
 QString displayName(ExportFormat format);
 std::optional<ExportFormat> exportFormatFromString(const QString& id);
 QString fileExtension(ExportFormat format); ///< Empty for PNG sequences (a folder)
 bool needsFfmpeg(ExportFormat format);
+/// True for formats that can keep a see-through background.
+bool supportsTransparency(ExportFormat format);
+/// True for formats that can carry sound with the picture.
+bool carriesSound(ExportFormat format);
+/// The FFmpeg encoder the format needs ("" = none, or the H.264 choice).
+QString requiredEncoder(ExportFormat format);
+/// Every format, in the order they are offered.
+QList<ExportFormat> exportFormats();
 
 /// Ready-made output sizes; Custom uses ExportSettings::size.
 struct ExportPreset {
@@ -49,6 +59,9 @@ struct ExportSettings {
     bool includeAudio = true;
     bool subtitleFile = false;  ///< Write an .srt file next to the output (TD-026)
     bool burnSubtitles = false; ///< Draw the subtitles in the picture
+    /// See-through background: only characters and what they hold (TD-051);
+    /// for formats where supportsTransparency().
+    bool transparent = false;
     QString outputPath; ///< A file, or the folder of a PNG sequence
 
     friend bool operator==(const ExportSettings&, const ExportSettings&) = default;
@@ -72,6 +85,8 @@ struct ExportInput {
     QHash<QString, audio::AudioBufferPtr> sounds;
     QString ffmpegPath;
     QString title; ///< For the log
+    /// Frames with a see-through background (set from the export settings).
+    bool transparent = false;
 };
 
 /// Film timing: where each scene starts, in seconds.

@@ -31,6 +31,8 @@ QString toString(ExportFormat format)
     case ExportFormat::Gif: return QStringLiteral("gif");
     case ExportFormat::PngSequence: return QStringLiteral("png");
     case ExportFormat::Wav: return QStringLiteral("wav");
+    case ExportFormat::WebM: return QStringLiteral("webm");
+    case ExportFormat::ProRes: return QStringLiteral("prores");
     }
     return {};
 }
@@ -42,13 +44,15 @@ QString displayName(ExportFormat format)
     case ExportFormat::Gif: return QStringLiteral("Animated GIF");
     case ExportFormat::PngSequence: return QStringLiteral("PNG image sequence");
     case ExportFormat::Wav: return QStringLiteral("WAV sound only");
+    case ExportFormat::WebM: return QStringLiteral("WebM video (VP9)");
+    case ExportFormat::ProRes: return QStringLiteral("MOV for video editors (ProRes)");
     }
     return {};
 }
 
 std::optional<ExportFormat> exportFormatFromString(const QString& id)
 {
-    for (ExportFormat f : {ExportFormat::Mp4, ExportFormat::Gif, ExportFormat::PngSequence, ExportFormat::Wav}) {
+    for (ExportFormat f : exportFormats()) {
         if (toString(f) == id)
             return f;
     }
@@ -62,11 +66,42 @@ QString fileExtension(ExportFormat format)
     case ExportFormat::Gif: return QStringLiteral("gif");
     case ExportFormat::Wav: return QStringLiteral("wav");
     case ExportFormat::PngSequence: return {};
+    case ExportFormat::WebM: return QStringLiteral("webm");
+    case ExportFormat::ProRes: return QStringLiteral("mov");
     }
     return {};
 }
 
-bool needsFfmpeg(ExportFormat format) { return format == ExportFormat::Mp4 || format == ExportFormat::Gif; }
+bool needsFfmpeg(ExportFormat format)
+{
+    return format != ExportFormat::PngSequence && format != ExportFormat::Wav;
+}
+
+bool supportsTransparency(ExportFormat format)
+{
+    return format == ExportFormat::WebM || format == ExportFormat::ProRes || format == ExportFormat::PngSequence;
+}
+
+bool carriesSound(ExportFormat format)
+{
+    return format == ExportFormat::Mp4 || format == ExportFormat::WebM || format == ExportFormat::ProRes;
+}
+
+QString requiredEncoder(ExportFormat format)
+{
+    switch (format) {
+    case ExportFormat::WebM: return QStringLiteral("libvpx-vp9");
+    case ExportFormat::ProRes: return QStringLiteral("prores_ks");
+    case ExportFormat::Gif: return QStringLiteral("gif");
+    default: return {};
+    }
+}
+
+QList<ExportFormat> exportFormats()
+{
+    return {ExportFormat::Mp4,         ExportFormat::WebM, ExportFormat::ProRes, ExportFormat::Gif,
+            ExportFormat::PngSequence, ExportFormat::Wav};
+}
 
 QList<ExportPreset> exportPresets()
 {
@@ -82,8 +117,13 @@ Status validateExportSettings(const ExportSettings& s)
 {
     if (s.size.width() < 16 || s.size.height() < 16 || s.size.width() > 8192 || s.size.height() > 8192)
         return Status::failure(QStringLiteral("The size must be between 16 and 8192 pixels."));
-    if (s.format == ExportFormat::Mp4 && (s.size.width() % 2 || s.size.height() % 2))
-        return Status::failure(QStringLiteral("MP4 needs an even width and height."));
+    if ((s.format == ExportFormat::Mp4 || s.format == ExportFormat::WebM || s.format == ExportFormat::ProRes) &&
+        (s.size.width() % 2 || s.size.height() % 2))
+        return Status::failure(QStringLiteral("%1 needs an even width and height.").arg(displayName(s.format)));
+    if (s.transparent && !supportsTransparency(s.format))
+        return Status::failure(QStringLiteral("%1 cannot have a see-through background: choose WebM, ProRes or "
+                                              "PNG images.")
+                                   .arg(displayName(s.format)));
     if (s.fps < 1 || s.fps > 120)
         return Status::failure(QStringLiteral("The frame rate must be 1–120."));
     if (s.outputPath.trimmed().isEmpty())
@@ -175,7 +215,7 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
 {
     const auto [k, local] = timing.sceneAt(double(frameIndex) / std::max(1, fps), input.scenes, input.projectFps);
     QImage frame(size, QImage::Format_ARGB32_Premultiplied);
-    frame.fill(Qt::black);
+    frame.fill(input.transparent ? QColor(Qt::transparent) : QColor(Qt::black));
     if (k < 0)
         return frame;
 
@@ -201,7 +241,8 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
     }
     auto draw = [&](int index, double at) {
         ctx.time = at / std::max(1.0, input.projectFps);
-        return scene::renderCameraFrame(scene::sceneToDraw(input.scenes.at(index), at), ctx, inner);
+        return scene::renderCameraFrame(scene::sceneToDraw(input.scenes.at(index), at), ctx, inner,
+                                        input.transparent);
     };
     QImage image = draw(k, local);
     // The start of a scene: mixed with the end of the one before (TD-047).
@@ -209,10 +250,14 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
     const double into = local / std::max(1.0, input.projectFps);
     if (!tr.isCut() && into < tr.seconds) {
         QImage before(inner, QImage::Format_ARGB32_Premultiplied);
-        before.fill(Qt::black);
+        before.fill(input.transparent ? QColor(Qt::transparent) : QColor(Qt::black));
         if (k > 0)
             before = draw(k - 1, double(std::max(0, input.scenes.at(k - 1).animation.durationFrames - 1)));
-        image = scene::blendTransition(before, image, tr.kind, into / tr.seconds);
+        // See-through: a fade through black would darken the characters;
+        // they fade in and out of nothing instead.
+        const scene::TransitionKind kind =
+            input.transparent && tr.kind == scene::TransitionKind::Fade ? scene::TransitionKind::Dissolve : tr.kind;
+        image = scene::blendTransition(before, image, kind, into / tr.seconds);
     }
     if (inner == size)
         return image;
@@ -310,6 +355,7 @@ ExportJob::ExportJob(ExportInput input, ExportSettings settings, QString logPath
     m_timing = filmTiming(m_input.scenes, m_input.projectFps);
     m_subtitles = filmSubtitles(m_input.scenes, m_timing, m_input.projectFps);
     m_totalFrames = m_settings.format == ExportFormat::Wav ? 0 : m_timing.frameCount(m_settings.fps);
+    m_input.transparent = m_settings.transparent && supportsTransparency(m_settings.format);
 }
 
 ExportJob::~ExportJob()
@@ -401,6 +447,8 @@ ExportResult ExportJob::run()
                  .arg(m_settings.quality)
                  .arg(m_settings.encoder)
                  .arg(m_settings.includeAudio ? QStringLiteral("on") : QStringLiteral("off")));
+    if (m_input.transparent)
+        log.line(QStringLiteral("See-through background: characters and what they hold only."));
     log.line(QStringLiteral("%1 scene(s), %2 s, %3 frames, output %4")
                  .arg(m_input.scenes.size())
                  .arg(m_timing.totalSeconds, 0, 'f', 2)
@@ -424,7 +472,7 @@ ExportResult ExportJob::run()
         auto v = ffmpeg::version(m_input.ffmpegPath);
         if (!v.ok())
             return done(Status::failure(m_input.ffmpegPath.isEmpty()
-                                            ? QStringLiteral("FFmpeg was not found. MP4 and GIF export need "
+                                            ? QStringLiteral("FFmpeg was not found. Video and GIF export need "
                                                              "ffmpeg.exe; set its location in Settings.")
                                             : v.error()));
         log.line(QStringLiteral("FFmpeg: %1 (%2)").arg(v.value(), m_input.ffmpegPath));
@@ -436,7 +484,7 @@ ExportResult ExportJob::run()
     // Sound first (it is quick), so the video can be muxed in one pass.
     QString wavPath;
     const bool wantSound = m_settings.format == ExportFormat::Wav ||
-                           (m_settings.format == ExportFormat::Mp4 && m_settings.includeAudio && anySound(m_input));
+                           (carriesSound(m_settings.format) && m_settings.includeAudio && anySound(m_input));
     if (wantSound) {
         wavPath = m_settings.format == ExportFormat::Wav ? out + QStringLiteral(".part.wav")
                                                          : out + QStringLiteral(".sound.wav");
@@ -471,7 +519,9 @@ ExportResult ExportJob::run()
         break;
     }
     case ExportFormat::Mp4:
-    case ExportFormat::Gif: {
+    case ExportFormat::Gif:
+    case ExportFormat::WebM:
+    case ExportFormat::ProRes: {
         const QString temp = out + QStringLiteral(".part");
         st = runVideo(log, temp, wavPath);
         if (st.ok() && !replaceFile(temp, out))
@@ -516,7 +566,8 @@ Status ExportJob::runPngSequence(ExportLog& log, const QString& tempDir)
         const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, m_settings.size,
                                              m_settings.burnSubtitles ? &m_subtitles : nullptr);
         const QString name = QStringLiteral("%1_%2.png").arg(base).arg(i + 1, digits, 10, QLatin1Char('0'));
-        if (!frame.convertToFormat(QImage::Format_RGB32).save(QDir(tempDir).filePath(name), "PNG"))
+        if (!frame.convertToFormat(m_input.transparent ? QImage::Format_ARGB32 : QImage::Format_RGB32)
+                 .save(QDir(tempDir).filePath(name), "PNG"))
             return Status::failure(QStringLiteral("Cannot write \"%1\". Is the disk full?").arg(name));
         report(QStringLiteral("Rendering frames"), i + 1, clock.elapsed());
     }
@@ -537,7 +588,39 @@ Status ExportJob::runVideo(ExportLog& log, const QString& tempOut, const QString
     if (!wavPath.isEmpty())
         args << QStringLiteral("-i") << QDir::toNativeSeparators(wavPath);
 
-    if (m_settings.format == ExportFormat::Gif) {
+    const bool alpha = m_input.transparent;
+    if (m_settings.format == ExportFormat::WebM) {
+        // VP9 (libvpx) with Opus sound; yuva420p keeps the see-through parts.
+        args << QStringLiteral("-map") << QStringLiteral("0:v");
+        if (!wavPath.isEmpty())
+            args << QStringLiteral("-map") << QStringLiteral("1:a");
+        args << QStringLiteral("-c:v") << QStringLiteral("libvpx-vp9") << QStringLiteral("-b:v")
+             << QString::number(videoBitrate(size, m_settings.fps, m_settings.quality) * 7 / 10)
+             << QStringLiteral("-deadline") << QStringLiteral("good") << QStringLiteral("-cpu-used")
+             << QStringLiteral("4") << QStringLiteral("-row-mt") << QStringLiteral("1") << QStringLiteral("-pix_fmt")
+             << (alpha ? QStringLiteral("yuva420p") : QStringLiteral("yuv420p"));
+        if (alpha)
+            args << QStringLiteral("-auto-alt-ref") << QStringLiteral("0");
+        if (!wavPath.isEmpty())
+            args << QStringLiteral("-c:a") << QStringLiteral("libopus") << QStringLiteral("-b:a")
+                 << QStringLiteral("160k");
+        args << QStringLiteral("-f") << QStringLiteral("webm");
+    } else if (m_settings.format == ExportFormat::ProRes) {
+        // ProRes 4444 (with alpha) or 422 HQ, with plain 16-bit sound: what
+        // video editors take in best.
+        args << QStringLiteral("-map") << QStringLiteral("0:v");
+        if (!wavPath.isEmpty())
+            args << QStringLiteral("-map") << QStringLiteral("1:a");
+        args << QStringLiteral("-c:v") << QStringLiteral("prores_ks") << QStringLiteral("-profile:v")
+             << (alpha ? QStringLiteral("4") : QStringLiteral("3")) << QStringLiteral("-vendor")
+             << QStringLiteral("apl0") << QStringLiteral("-pix_fmt")
+             << (alpha ? QStringLiteral("yuva444p10le") : QStringLiteral("yuv422p10le"));
+        if (alpha)
+            args << QStringLiteral("-alpha_bits") << QStringLiteral("16");
+        if (!wavPath.isEmpty())
+            args << QStringLiteral("-c:a") << QStringLiteral("pcm_s16le");
+        args << QStringLiteral("-f") << QStringLiteral("mov");
+    } else if (m_settings.format == ExportFormat::Gif) {
         // One palette per frame: streams without keeping every frame in memory.
         args << QStringLiteral("-vf")
              << QStringLiteral("split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer")
@@ -592,8 +675,11 @@ Status ExportJob::runVideo(ExportLog& log, const QString& tempOut, const QString
             stop();
             return Status::failure(QStringLiteral("Cancelled."));
         }
-        const QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, size,
-                                             m_settings.burnSubtitles ? &m_subtitles : nullptr);
+        QImage frame = renderFilmFrame(m_input, m_timing, i, m_settings.fps, size,
+                                       m_settings.burnSubtitles ? &m_subtitles : nullptr);
+        // FFmpeg reads straight (not premultiplied) colours.
+        if (alpha)
+            frame = frame.convertToFormat(QImage::Format_ARGB32);
         const qint64 bytes = qint64(frame.width()) * 4;
         for (int y = 0; y < frame.height(); ++y)
             ffmpeg.write(reinterpret_cast<const char*>(frame.constScanLine(y)), bytes);

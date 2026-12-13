@@ -1278,3 +1278,40 @@ video — and to leave the computer making them; one film per project and
 one export at a time made that slow and manual.
 
 **Consequences:** see KI-074.
+
+## TD-051 — WebM and see-through video (2026-12-13)
+
+**Decision:** two new export formats through FFmpeg: **WebM** (libvpx
+VP9, `-deadline good -cpu-used 4 -row-mt 1`, 70 % of the MP4 bit rate,
+Opus sound at 160 kbit/s) and **MOV for video editors** (FFmpeg's own
+`prores_ks`: 422 HQ, or 4444 with 16-bit alpha; 16-bit PCM sound). A
+**see-through background** is offered for WebM (`yuva420p`,
+`-auto-alt-ref 0`), ProRes 4444 and PNG sequences (ARGB). Frames go to
+FFmpeg as straight (not premultiplied) BGRA. For a see-through frame
+(`renderCameraFrame(…, transparent)`), `withoutBackground` keeps only
+characters, 3D models and things held at any time in the scene (a
+`heldBy` value or a Held by track); the objects and their shadows are
+drawn on a clear picture, the light is then laid over it and the picture
+is put back to the drawn coverage (so a night tint colours the characters
+but not the empty parts), and the weather and picture effects follow. A
+*fade through black* becomes a dissolve, and the gaps outside the camera
+picture stay clear.
+
+The app's own FFmpeg (TD-042) now links libvpx 1.17 and libopus 1.6
+(BSD-3, static, from MSYS2) and has the WebM muxer, `prores_ks`, and the
+`libvpx_vp9` and `prores` decoders (to read the alpha back); the
+program still needs only Windows' own DLLs; their
+licences ship beside it. The Production Studio greys out a format whose
+encoder the FFmpeg in use lacks (`requiredEncoder`, `ffmpeg::encoders`)
+and refuses it with the reason.
+
+To use the encoder check, the installer branch (0.8.16) was merged into
+this line of features.
+
+**Why:** item 6 of the agreed list; a see-through cartoon can be laid over
+real video or other cartoons in any editor, and WebM is the open web
+format. VP9 and ProRes are the formats editors and browsers read with
+alpha; H.264 cannot carry it.
+
+**Consequences:** see KI-075. The shipped `ffmpeg.exe` grows (VP9 and
+Opus encoders).

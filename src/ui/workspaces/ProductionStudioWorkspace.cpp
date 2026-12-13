@@ -294,7 +294,7 @@ QWidget* ProductionStudioWorkspace::buildExportPanel(QWidget* parent)
 
     m_format = new QComboBox(what);
     m_format->setObjectName(QStringLiteral("FormatCombo"));
-    for (ExportFormat f : {ExportFormat::Mp4, ExportFormat::Gif, ExportFormat::PngSequence, ExportFormat::Wav})
+    for (ExportFormat f : render::exportFormats())
         m_format->addItem(render::displayName(f), render::toString(f));
     connect(m_format, &QComboBox::currentIndexChanged, this, [this] {
         if (m_updating)
@@ -376,6 +376,12 @@ QWidget* ProductionStudioWorkspace::buildExportPanel(QWidget* parent)
     subtitleRow->addWidget(m_burnSubtitles);
     subtitleRow->addStretch();
     wf->addRow(tr("Subtitles"), subtitleRow);
+    m_transparent = new QCheckBox(tr("See-through background (characters only)"), what);
+    m_transparent->setObjectName(QStringLiteral("TransparentBackground"));
+    m_transparent->setToolTip(tr("Leave out the background: only the characters and what they hold, to lay over "
+                                 "other video in a video editor. For WebM, ProRes and PNG images."));
+    connect(m_transparent, &QCheckBox::toggled, this, [this] { refreshSummary(); });
+    wf->addRow(QString(), m_transparent);
 
     auto* outRow = new QHBoxLayout;
     m_output = new QLineEdit(what);
@@ -788,6 +794,7 @@ render::ExportSettings ProductionStudioWorkspace::exportSettings() const
     s.quality = m_quality->currentData().toInt();
     s.encoder = m_encoder->currentData().toString();
     s.includeAudio = m_sound->isChecked();
+    s.transparent = m_transparent->isChecked() && render::supportsTransparency(s.format);
     s.subtitleFile = m_subtitleFile->isChecked();
     s.burnSubtitles = m_burnSubtitles->isChecked() && s.format != ExportFormat::Wav;
     s.outputPath = m_output->text().trimmed();
@@ -797,6 +804,22 @@ render::ExportSettings ProductionStudioWorkspace::exportSettings() const
 void ProductionStudioWorkspace::setFormat(ExportFormat format)
 {
     m_format->setCurrentIndex(m_format->findData(render::toString(format)));
+}
+
+void ProductionStudioWorkspace::setTransparent(bool transparent) { m_transparent->setChecked(transparent); }
+
+bool ProductionStudioWorkspace::canMake(ExportFormat format) const
+{
+    if (!render::needsFfmpeg(format))
+        return true;
+    const QString path = ffmpegPath();
+    if (path.isEmpty())
+        return false;
+    const QString needed = render::requiredEncoder(format);
+    if (needed.isEmpty())
+        return true;
+    const QStringList have = ffmpeg::encoders(path);
+    return have.isEmpty() || have.contains(needed); // unknown: let FFmpeg say
 }
 
 void ProductionStudioWorkspace::setPreset(const QString& presetId)
@@ -863,9 +886,10 @@ void ProductionStudioWorkspace::refreshFormatControls()
     m_preset->setEnabled(video);
     for (QSpinBox* box : {m_width, m_height, m_fps})
         box->setEnabled(video && custom);
-    m_quality->setEnabled(f == ExportFormat::Mp4);
+    m_quality->setEnabled(f == ExportFormat::Mp4 || f == ExportFormat::WebM);
+    m_transparent->setEnabled(render::supportsTransparency(f));
     m_encoder->setEnabled(f == ExportFormat::Mp4);
-    m_sound->setEnabled(f == ExportFormat::Mp4);
+    m_sound->setEnabled(render::carriesSound(f));
     m_burnSubtitles->setEnabled(f != ExportFormat::Wav);
     refreshSummary();
 }
@@ -874,10 +898,23 @@ void ProductionStudioWorkspace::refreshFfmpeg()
 {
     const bool needs = render::needsFfmpeg(exportSettings().format);
     const bool found = !ffmpegPath().isEmpty();
-    m_ffmpegNote->setVisible(needs && !found);
-    m_ffmpegNote->setText(tr("FFmpeg was not found, so MP4 and GIF cannot be made. Set the location of "
-                             "ffmpeg.exe in Settings, or export a PNG sequence or WAV."));
-    m_export->setEnabled(!isExporting() && (!needs || found));
+    const ExportFormat format = exportSettings().format;
+    const bool encoder = canMake(format);
+    m_ffmpegNote->setVisible(needs && (!found || !encoder));
+    m_ffmpegNote->setText(!found ? tr("FFmpeg was not found, so videos and GIFs cannot be made. Set the location of "
+                                      "ffmpeg.exe in Settings, or export a PNG sequence or WAV.")
+                                 : tr("This FFmpeg cannot make %1 (it has no %2 encoder). Choose another format, "
+                                      "or set a fuller FFmpeg in Settings.")
+                                       .arg(render::displayName(format), render::requiredEncoder(format)));
+    m_export->setEnabled(!isExporting() && (!needs || (found && encoder)));
+    // Formats this FFmpeg cannot make are greyed out (TD-051).
+    if (auto* model = qobject_cast<QStandardItemModel*>(m_format->model()); model && found) {
+        for (int i = 0; i < m_format->count(); ++i) {
+            const auto f = render::exportFormatFromString(m_format->itemData(i).toString());
+            if (QStandardItem* item = model->item(i); item && f)
+                item->setEnabled(canMake(*f));
+        }
+    }
     // An encoder this FFmpeg does not have cannot be chosen (the FFmpeg that
     // comes with the app has only the Windows encoder, TD-042).
     if (auto* model = qobject_cast<QStandardItemModel*>(m_encoder->model()); model && found) {
@@ -956,6 +993,7 @@ void ProductionStudioWorkspace::loadPreferences()
     m_sound->setChecked(p.value(QStringLiteral("sound"), true).toBool());
     m_subtitleFile->setChecked(p.value(QStringLiteral("subtitleFile"), false).toBool());
     m_burnSubtitles->setChecked(p.value(QStringLiteral("burnSubtitles"), false).toBool());
+    m_transparent->setChecked(p.value(QStringLiteral("transparent"), false).toBool());
     m_updating = false;
     const QString preset = p.value(QStringLiteral("preset"), QStringLiteral("project")).toString();
     setPreset(preset);
@@ -978,7 +1016,8 @@ void ProductionStudioWorkspace::savePreferences() const
                                      {QStringLiteral("encoder"), s.encoder},
                                      {QStringLiteral("sound"), s.includeAudio},
                                      {QStringLiteral("subtitleFile"), s.subtitleFile},
-                                     {QStringLiteral("burnSubtitles"), m_burnSubtitles->isChecked()}});
+                                     {QStringLiteral("burnSubtitles"), m_burnSubtitles->isChecked()},
+                                     {QStringLiteral("transparent"), m_transparent->isChecked()}});
 }
 
 // --------------------------------------------------------------------------
@@ -1159,6 +1198,12 @@ std::optional<render::ExportSettings> ProductionStudioWorkspace::readySettings(Q
     if (render::needsFfmpeg(s.format) && ffmpegPath().isEmpty()) {
         if (error)
             *error = m_ffmpegNote->text();
+        return std::nullopt;
+    }
+    if (!canMake(s.format)) {
+        if (error)
+            *error = tr("This FFmpeg cannot make %1 (it has no %2 encoder).")
+                         .arg(render::displayName(s.format), render::requiredEncoder(s.format));
         return std::nullopt;
     }
     return s;

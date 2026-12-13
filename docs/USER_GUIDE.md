@@ -586,8 +586,17 @@ Put the scenes in order and make the finished video.
   change it (deleting keeps the scenes). Everything is undoable and saved
   with the project. With an episode chosen, *Whole episode* exports it.
 - **Export**: the **Whole film** (or **Whole episode**) or **One scene**, then:
-  - **Format**: MP4 video (H.264 + AAC sound), animated GIF, PNG image
-    sequence (a folder of numbered frames) or WAV sound only.
+  - **Format**: MP4 video (H.264 + AAC sound), **WebM video** (VP9 +
+    Opus sound, for the web), **MOV for video editors** (ProRes, large
+    files that edit well), animated GIF, PNG image sequence (a folder of
+    numbered frames) or WAV sound only. A format the FFmpeg in use cannot
+    make is greyed out.
+  - **See-through background (characters only)** for WebM, ProRes and PNG
+    images: the video has no background — only the characters, 3D models
+    and the things they hold, with their shadows — so a video editor can
+    lay it over other video. The scene's light still colours the
+    characters; weather is drawn over everything (turn it off if you do not
+    want it); a *fade through black* becomes a fade in and out of nothing.
   - **Size**: the project size, 720p 24 fps, 1080p 24 fps, 1080p 30 fps,
     GIF 480p 12 fps, or **Custom** width, height and fps. When the shape
     differs from the project's, the picture is centred with black bars.
@@ -616,7 +625,8 @@ Put the scenes in order and make the finished video.
 - **Finished exports** lists results; **Show in Folder** and **Open Log**
   (each export writes a log in `renders/logs`).
 
-MP4 and GIF need FFmpeg. PNG and WAV export always work.
+MP4, WebM, ProRes and GIF need FFmpeg (the one that comes with the app
+makes all of them). PNG and WAV export always work.
 
 ## Asset Library
 

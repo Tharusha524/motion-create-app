@@ -417,3 +417,48 @@ TEST(ProductionStudio, RenderQueueMakesExportsInTurn)
     EXPECT_EQ(q.clearFinished(), 3);
     EXPECT_EQ(queueList->count(), 0);
 }
+
+// WebM, ProRes and a see-through background (TD-051): offered when the
+// FFmpeg in use can make them, greyed out and refused when it cannot.
+TEST(ProductionStudio, WebmProResAndSeeThrough)
+{
+    ProductionFixture f;
+    auto* format = f.child<QComboBox>(QStringLiteral("FormatCombo"));
+    auto* clear = f.child<QCheckBox>(QStringLiteral("TransparentBackground"));
+    ASSERT_GE(format->findData(QStringLiteral("webm")), 0);
+    ASSERT_GE(format->findData(QStringLiteral("prores")), 0);
+
+    f.studio->setFormat(ExportFormat::Mp4);
+    EXPECT_FALSE(clear->isEnabled());
+    clear->setChecked(true);
+    EXPECT_FALSE(f.studio->exportSettings().transparent); // not for MP4
+    f.studio->setFormat(ExportFormat::PngSequence);
+    EXPECT_TRUE(clear->isEnabled());
+    EXPECT_TRUE(f.studio->exportSettings().transparent);
+    f.studio->setFormat(ExportFormat::ProRes);
+    EXPECT_TRUE(f.child<QCheckBox>(QStringLiteral("IncludeSound"))->isEnabled());
+    EXPECT_FALSE(f.child<QComboBox>(QStringLiteral("EncoderCombo"))->isEnabled());
+    EXPECT_TRUE(f.studio->exportSettings().outputPath.endsWith(QStringLiteral(".mov")));
+
+    f.studio->setFormat(ExportFormat::WebM);
+    EXPECT_TRUE(f.studio->exportSettings().outputPath.endsWith(QStringLiteral(".webm")));
+    const QStringList have = ffmpeg::encoders(f.studio->ffmpegPath());
+    const bool vp9 = have.contains(QStringLiteral("libvpx-vp9"));
+    EXPECT_EQ(f.studio->canMake(ExportFormat::WebM), vp9 || have.isEmpty());
+    if (!f.studio->canMake(ExportFormat::WebM)) {
+        // The FFmpeg in use cannot: said, greyed out, refused.
+        EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("ExportButton"))->isEnabled());
+        EXPECT_TRUE(f.child<QLabel>(QStringLiteral("ErrorText"))->text().contains(QStringLiteral("libvpx-vp9")));
+        EXPECT_FALSE(f.studio->addToQueue());
+        return;
+    }
+    f.studio->setOutputPath(f.out(QStringLiteral("clear.webm")));
+    const render::ExportResult r = f.exportAndWait();
+    ASSERT_TRUE(r.status.ok()) << r.status.error().toStdString();
+    EXPECT_GT(QFileInfo(f.out(QStringLiteral("clear.webm"))).size(), 0);
+    QFile log(r.logPath);
+    ASSERT_TRUE(log.open(QIODevice::ReadOnly));
+    const QByteArray text = log.readAll();
+    EXPECT_TRUE(text.contains("See-through")) << text.toStdString();
+    EXPECT_TRUE(text.contains("yuva420p")) << text.toStdString();
+}

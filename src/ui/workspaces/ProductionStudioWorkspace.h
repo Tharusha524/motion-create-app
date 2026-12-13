@@ -60,6 +60,10 @@ public:
     // Export settings
     render::ExportSettings exportSettings() const;
     void setFormat(render::ExportFormat format);
+    /// See-through background (TD-051), for WebM, ProRes and PNG images.
+    void setTransparent(bool transparent);
+    /// False when the FFmpeg in use lacks the format's encoder.
+    bool canMake(render::ExportFormat format) const;
     void setPreset(const QString& presetId); ///< "project", "custom" or an exportPresets() id
     void setCustomSize(const QSize& size, int fps);
     void setOutputPath(const QString& path);
@@ -143,6 +147,7 @@ private:
     QCheckBox* m_sound = nullptr;
     QCheckBox* m_subtitleFile = nullptr;
     QCheckBox* m_burnSubtitles = nullptr;
+    QCheckBox* m_transparent = nullptr;
     QLineEdit* m_output = nullptr;
     QPushButton* m_browse = nullptr;
     QLabel* m_summary = nullptr;

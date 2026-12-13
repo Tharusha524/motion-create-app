@@ -1,5 +1,28 @@
 # Test Report
 
+## Run: 2026-12-13 — WebM and see-through video, version 0.8.25
+
+The installer branch was merged in first; everything below ran with the
+shipped FFmpeg, rebuilt with libvpx 1.17, libopus 1.6 and ProRes
+(16.5 MB, still only Windows DLLs).
+
+| Run | Command | Result |
+|---|---|---|
+| Merge check | `cf_core_tests`, `cf_ui_tests` after merging, old shipped FFmpeg | **336** and **92 / 92 passed** |
+| Release core | `cf_core_tests` | **340 passed**, 13 skipped (need real models or `CF_TEST_*` files); `Transparent.WebmAndProResThroughFfmpeg` runs (not skipped) |
+| Release UI | `cf_ui_tests` | **93 / 93 passed** (`WebmProResAndSeeThrough` makes a see-through WebM) |
+| Without VP9 | the same two new tests with the old FFmpeg | Pass: WebM greyed out and refused with the encoder named |
+| Encoding speed | the shipped FFmpeg, 96 frames scaled to 1920 × 1080 | H.264 (Windows) 132 fps, VP9 46 fps, VP9 see-through 20 fps, ProRes 4444 16 fps |
+| Installer | `scripts/make-installer.bat` | `CartoonForgeStudio-0.8.25-Setup.exe`, 35 MB, with the libvpx and Opus licences beside FFmpeg; the gathered app starts with a bare `PATH` and loads only its own Qt (no D3Dcompiler) |
+
+New tests: **Transparent.OnlyCharactersAndWhatTheyHold**, **Transparent.FramesAreSeeThroughAndLit**,
+**Transparent.PngImagesKeepTheSeeThroughParts**, **Transparent.WebmAndProResThroughFfmpeg** (alpha
+read back through `alphaextract`; ProRes colours within 6/255; WebM with Opus sound) and
+**ProductionStudio.WebmProResAndSeeThrough**.
+
+Found and fixed: the installer script still copied `D3Dcompiler_47.dll`, which the build no longer
+deploys (it worked before only because an old copy lay in the main build folder); Windows has its own.
+
 ## Run: 2026-12-13 — episodes and render queue, version 0.8.24
 
 | Run | Command | Result |

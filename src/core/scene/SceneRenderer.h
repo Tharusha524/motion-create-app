@@ -70,8 +70,16 @@ QString heldByText(const QString& characterObjectId, bool right = true);
 /// the scene's lighting: shadows, the colour of the light and glows.
 void paintScene(QPainter& painter, const Scene& scene, const SceneContext& context, const QRectF& area);
 
+/// The scene for a see-through video (TD-051): only characters, 3D models
+/// and things a character holds at some time in the scene; no background
+/// colour, scenery shapes or background pictures.
+Scene withoutBackground(const Scene& scene);
+
 /// Renders what the camera sees into an image of the given size. This is
-/// the frame that will be written to video (Phase 5).
-QImage renderCameraFrame(const Scene& scene, const SceneContext& context, const QSize& size);
+/// the frame that will be written to video (Phase 5). With transparent,
+/// the background is see-through (withoutBackground): the light's colour
+/// falls only on what is drawn, and the weather is drawn over everything.
+QImage renderCameraFrame(const Scene& scene, const SceneContext& context, const QSize& size,
+                         bool transparent = false);
 
 } // namespace cf::scene
