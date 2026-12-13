@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/character/CharacterPictures.h"
+
 #include <QDialog>
 #include <QImage>
 #include <QList>
@@ -12,6 +14,7 @@ class QComboBox;
 class QTemporaryDir;
 class QTimer;
 class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -55,7 +58,7 @@ public:
     };
 
     /// What a click on the picture does.
-    enum class ClickMode { Face, Joints, Erase };
+    enum class ClickMode { Face, Joints, Erase, Brush };
     /// Moves shown on a rigged picture to try it.
     enum class TryMove { None, Walk, Wave, Cheer, Squat };
 
@@ -107,6 +110,19 @@ public:
     void setFacing(int index, int facing);
     /// Clears the background left at a place on the current picture.
     bool eraseAt(const QPointF& fraction);
+    /// The fix-up brush (TD-048): what it does, its size (radius in screen
+    /// pixels on the preview) and its paint colour.
+    void setBrush(character::BrushMode mode, double screenRadius, const QColor& colour);
+    character::BrushMode brushMode() const { return m_brushMode; }
+    QColor brushColour() const { return m_brushColour; }
+    /// A brush stroke on the current picture along points (fractions);
+    /// radius is in picture pixels (< 0 = from the brush size).
+    bool brushAt(const QList<QPointF>& fractions, double radius = -1);
+    /// Takes the paint colour from the current picture.
+    void pickColourAt(const QPointF& fraction);
+    /// Undoes the last brush stroke or erase; false when there is none.
+    bool undoPictureEdit();
+    bool canUndoPictureEdit() const { return !m_pictureUndo.isEmpty(); }
     /// Shows the current (rigged) picture moving.
     void setTryMove(TryMove move);
 
@@ -125,6 +141,8 @@ public:
     /// Why it cannot be made yet ("" = it can).
     QString problem() const;
     QString hint() const;
+    /// What a click on the picture does now, in words.
+    QString clickHint() const;
 
     void accept() override;
     void reject() override;
@@ -172,6 +190,22 @@ private:
     QPushButton* m_sharpenAll = nullptr;
     QPushButton* m_stopSharpen = nullptr;
     QLabel* m_sharpenStatus = nullptr;
+    QComboBox* m_brushKind = nullptr;
+    QDoubleSpinBox* m_brushSize = nullptr;
+    QPushButton* m_brushColourButton = nullptr;
+    QPushButton* m_undoEdit = nullptr;
+    QWidget* m_brushRow = nullptr;
+    QFormLayout* m_brushForm = nullptr;
+    character::BrushMode m_brushMode = character::BrushMode::Mend;
+    double m_brushRadius = 10.0;
+    QColor m_brushColour{Qt::black};
+    struct PictureUndo {
+        int index;
+        QImage image;
+        QString assetId;
+    };
+    QList<PictureUndo> m_pictureUndo;
+    void rememberPicture(int index);
     QList<int> m_queue;
     int m_queueTotal = 0;
     int m_queueDone = 0;

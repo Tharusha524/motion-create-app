@@ -1,5 +1,14 @@
 # Test Report
 
+## Run: 2026-12-13 — fix-up brush, version 0.8.22
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **333 passed**, 11 skipped (need real models or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **89 / 89 passed** |
+
+New tests: **PictureCharacter.FixUpBrush** and **CharacterStudio.PictureFixUpBrush**.
+
 ## Run: 2026-12-13 — effects and transitions, version 0.8.21
 
 | Run | Command | Result |

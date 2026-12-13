@@ -412,6 +412,47 @@ TEST(CharacterStudio, PictureCharacterFromPicturesAndASheet)
     EXPECT_NE(findPicture(f.current(), QStringLiteral("sit")), nullptr);
 }
 
+// The fix-up brush in the picture dialog (TD-048): strokes change the
+// picture, right-click takes a colour, and Undo puts it back.
+TEST(CharacterStudio, PictureFixUpBrush)
+{
+    StudioFixture f;
+    const QString stand = writePerson(f.tmp->path(), QStringLiteral("stand.png"), QColor(200, 40, 40), 200, 400);
+    PictureCharacterDialog dialog(QStringLiteral("Nila"));
+    ASSERT_EQ(dialog.addFiles({stand}), 1);
+    dialog.setCurrent(0);
+    const QImage before = dialog.item(0).image;
+    EXPECT_FALSE(dialog.canUndoPictureEdit());
+
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Brush);
+    EXPECT_TRUE(dialog.clickHint().contains(QStringLiteral("Drag"))) << dialog.clickHint().toStdString();
+    // Take the shirt colour, then paint the face with it.
+    dialog.pickColourAt(QPointF(0.5, 0.7));
+    EXPECT_EQ(dialog.brushMode(), BrushMode::Paint);
+    EXPECT_EQ(dialog.brushColour(), QColor(200, 40, 40));
+    ASSERT_TRUE(dialog.brushAt({QPointF(0.5, 0.2)}, 6));
+    const QImage& after = dialog.item(0).image;
+    EXPECT_EQ(after.pixelColor(after.width() / 2, int(after.height() * 0.2)), QColor(200, 40, 40));
+    EXPECT_TRUE(dialog.item(0).assetId.isEmpty());
+    EXPECT_TRUE(dialog.canUndoPictureEdit());
+    auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("BrushKind"));
+    ASSERT_NE(kind, nullptr);
+    EXPECT_TRUE(kind->isEnabled());
+
+    // Erase from the box of brush kinds; a click is a dab.
+    kind->setCurrentIndex(kind->findData(int(BrushMode::Erase)));
+    EXPECT_EQ(dialog.brushMode(), BrushMode::Erase);
+    dialog.clickAt(QPointF(0.5, 0.7));
+    EXPECT_LT(qAlpha(dialog.item(0).image.pixel(dialog.item(0).image.width() / 2,
+                                                int(dialog.item(0).image.height() * 0.7))), 10);
+
+    // Undo twice: back to the first picture.
+    EXPECT_TRUE(dialog.undoPictureEdit());
+    EXPECT_TRUE(dialog.undoPictureEdit());
+    EXPECT_EQ(dialog.item(0).image, before);
+    EXPECT_FALSE(dialog.undoPictureEdit());
+}
+
 // Small pictures are made 4x bigger and sharper (TD-039): with the AI
 // upscaler (here the stand-in program) in the background, else the simple way.
 TEST(CharacterStudio, PicturesAreMadeSharper)

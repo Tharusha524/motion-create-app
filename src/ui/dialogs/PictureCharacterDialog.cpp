@@ -4,6 +4,7 @@
 #include "core/character/CharacterRig.h"
 #include "core/draw/Drawing.h"
 
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -19,6 +20,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -39,6 +41,7 @@ public:
         setObjectName(QStringLiteral("PicturePreview"));
         setMinimumSize(240, 220);
         setCursor(Qt::CrossCursor);
+        setMouseTracking(true);
     }
     void setItem(const PictureCharacterDialog::Item* item)
     {
@@ -46,6 +49,12 @@ public:
         update();
     }
     std::function<void(const QPointF&)> clicked;
+    /// Brush mode (TD-048): a drag is a stroke (fractions of the picture);
+    /// a right click picks a colour.
+    bool brushing = false;
+    double brushRadius = 10.0; ///< Screen pixels
+    std::function<void(const QList<QPointF>&)> stroked;
+    std::function<void(const QPointF&)> picked;
     /// When set and it draws, the picture is shown moving instead.
     std::function<bool(QPainter&, const QRectF&)> drawMoving;
 
@@ -114,17 +123,76 @@ protected:
         mark(m_item->leftEye, QColor(40, 140, 255), tr("eye"));
         mark(m_item->rightEye, QColor(40, 140, 255), tr("eye"));
         mark(m_item->mouth, QColor(235, 70, 90), tr("mouth"));
+        if (brushing) {
+            p.setBrush(Qt::NoBrush);
+            if (m_stroke.size() > 1) {
+                QPainterPath path(m_stroke.first());
+                for (const QPointF& pt : m_stroke)
+                    path.lineTo(pt);
+                p.setPen(QPen(QColor(255, 140, 0, 110), brushRadius * 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.drawPath(path);
+            }
+            if (m_hover.x() >= 0) {
+                p.setPen(QPen(Qt::black, 1));
+                p.drawEllipse(m_hover, brushRadius, brushRadius);
+                p.setPen(QPen(Qt::white, 1, Qt::DashLine));
+                p.drawEllipse(m_hover, brushRadius, brushRadius);
+            }
+        }
+    }
+    QPointF fractionAt(const QPointF& pos) const
+    {
+        const QRectF r = pictureRect();
+        return QPointF((pos.x() - r.left()) / r.width(), (pos.y() - r.top()) / r.height());
     }
     void mousePressEvent(QMouseEvent* event) override
     {
         const QRectF r = pictureRect();
+        if (r.isEmpty())
+            return;
+        if (brushing) {
+            if (event->button() == Qt::RightButton && r.contains(event->position()) && picked)
+                picked(fractionAt(event->position()));
+            else if (event->button() == Qt::LeftButton)
+                m_stroke = {event->position()};
+            update();
+            return;
+        }
         if (event->button() != Qt::LeftButton || !r.contains(event->position()) || !clicked)
             return;
-        clicked(QPointF((event->position().x() - r.left()) / r.width(), (event->position().y() - r.top()) / r.height()));
+        clicked(fractionAt(event->position()));
+    }
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        m_hover = event->position();
+        if (brushing && !m_stroke.isEmpty() && (event->buttons() & Qt::LeftButton) &&
+            QLineF(m_stroke.last(), event->position()).length() >= 1.5)
+            m_stroke << event->position();
+        if (brushing)
+            update();
+    }
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (!brushing || event->button() != Qt::LeftButton || m_stroke.isEmpty())
+            return;
+        QList<QPointF> fractions;
+        for (const QPointF& pt : std::as_const(m_stroke))
+            fractions << fractionAt(pt);
+        m_stroke.clear();
+        if (stroked)
+            stroked(fractions);
+        update();
+    }
+    void leaveEvent(QEvent*) override
+    {
+        m_hover = QPointF(-1, -1);
+        update();
     }
 
 private:
     const PictureCharacterDialog::Item* m_item = nullptr;
+    QList<QPointF> m_stroke; ///< Widget coordinates while dragging
+    QPointF m_hover{-1, -1};
 };
 
 namespace {
@@ -225,6 +293,8 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     rl->setContentsMargins(0, 0, 0, 0);
     m_preview = new PicturePreview(right);
     m_preview->clicked = [this](const QPointF& f) { clickAt(f); };
+    m_preview->stroked = [this](const QList<QPointF>& f) { brushAt(f); };
+    m_preview->picked = [this](const QPointF& f) { pickColourAt(f); };
     rl->addWidget(m_preview, 1);
     auto* form = new QFormLayout;
     m_clickModeBox = new QComboBox(right);
@@ -232,9 +302,52 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     m_clickModeBox->addItem(tr("Mark the face (eyes and mouth)"));
     m_clickModeBox->addItem(tr("Mark the joints (for smooth moves)"));
     m_clickModeBox->addItem(tr("Erase background left inside"));
+    m_clickModeBox->addItem(tr("Fix with a brush"));
     connect(m_clickModeBox, &QComboBox::currentIndexChanged, this,
-            [this](int i) { setClickMode(ClickMode(std::clamp(i, 0, 2))); });
+            [this](int i) { setClickMode(ClickMode(std::clamp(i, 0, 3))); });
     form->addRow(tr("Click on the picture to"), m_clickModeBox);
+
+    // The fix-up brush (TD-048)
+    m_brushRow = new QWidget(right);
+    auto* brushLayout = new QHBoxLayout(m_brushRow);
+    brushLayout->setContentsMargins(0, 0, 0, 0);
+    m_brushKind = new QComboBox(m_brushRow);
+    m_brushKind->setObjectName(QStringLiteral("BrushKind"));
+    m_brushKind->addItem(tr("Mend (fill from around)"), int(character::BrushMode::Mend));
+    m_brushKind->addItem(tr("Paint a colour"), int(character::BrushMode::Paint));
+    m_brushKind->addItem(tr("Erase"), int(character::BrushMode::Erase));
+    m_brushKind->setToolTip(tr("Mend paints over lines, spots and leftovers with the colours around them"));
+    brushLayout->addWidget(m_brushKind, 1);
+    m_brushSize = new QDoubleSpinBox(m_brushRow);
+    m_brushSize->setObjectName(QStringLiteral("BrushSize"));
+    m_brushSize->setRange(1, 80);
+    m_brushSize->setDecimals(0);
+    m_brushSize->setSuffix(tr(" px"));
+    m_brushSize->setValue(m_brushRadius);
+    m_brushSize->setToolTip(tr("Brush size (as seen here)"));
+    brushLayout->addWidget(m_brushSize);
+    m_brushColourButton = new QPushButton(m_brushRow);
+    m_brushColourButton->setObjectName(QStringLiteral("BrushColour"));
+    m_brushColourButton->setToolTip(tr("Paint colour (right-click the picture to take a colour from it)"));
+    m_brushColourButton->setFixedWidth(36);
+    brushLayout->addWidget(m_brushColourButton);
+    m_undoEdit = new QPushButton(tr("Undo"), m_brushRow);
+    m_undoEdit->setObjectName(QStringLiteral("UndoPictureEdit"));
+    connect(m_undoEdit, &QPushButton::clicked, this, [this] { undoPictureEdit(); });
+    brushLayout->addWidget(m_undoEdit);
+    auto brushChanged = [this] {
+        if (!m_updating)
+            setBrush(character::BrushMode(m_brushKind->currentData().toInt()), m_brushSize->value(), m_brushColour);
+    };
+    connect(m_brushKind, &QComboBox::currentIndexChanged, this, brushChanged);
+    connect(m_brushSize, &QDoubleSpinBox::valueChanged, this, brushChanged);
+    connect(m_brushColourButton, &QPushButton::clicked, this, [this] {
+        const QColor c = QColorDialog::getColor(m_brushColour, this, tr("Paint Colour"));
+        if (c.isValid())
+            setBrush(character::BrushMode::Paint, m_brushRadius, c);
+    });
+    form->addRow(tr("Brush"), m_brushRow);
+    m_brushForm = form;
     m_role = new QComboBox(right);
     m_role->setObjectName(QStringLiteral("PictureRole"));
     m_role->addItem(tr("Not used"), QString());
@@ -499,6 +612,7 @@ void PictureCharacterDialog::clickAt(const QPointF& fraction)
     case ClickMode::Face: markAt(fraction); break;
     case ClickMode::Joints: markJointAt(fraction); break;
     case ClickMode::Erase: eraseAt(fraction); break;
+    case ClickMode::Brush: brushAt({fraction}); break;
     }
 }
 
@@ -556,11 +670,87 @@ bool PictureCharacterDialog::eraseAt(const QPointF& fraction)
     const QImage erased = character::eraseArea(item.image, at);
     if (erased.cacheKey() == item.image.cacheKey())
         return false;
+    rememberPicture(i);
     item.image = erased;
     item.assetId.clear(); // a new picture for the project
     refreshList();
     refreshCurrent();
     return true;
+}
+
+void PictureCharacterDialog::setBrush(character::BrushMode mode, double screenRadius, const QColor& colour)
+{
+    m_brushMode = mode;
+    m_brushRadius = std::clamp(screenRadius, 1.0, 80.0);
+    if (colour.isValid())
+        m_brushColour = colour;
+    refreshCurrent();
+}
+
+void PictureCharacterDialog::rememberPicture(int index)
+{
+    m_pictureUndo << PictureUndo{index, m_items.at(index).image, m_items.at(index).assetId};
+    while (m_pictureUndo.size() > 30)
+        m_pictureUndo.removeFirst();
+}
+
+bool PictureCharacterDialog::brushAt(const QList<QPointF>& fractions, double radius)
+{
+    const int i = current();
+    if (i < 0 || fractions.isEmpty())
+        return false;
+    Item& item = m_items[i];
+    if (item.image.isNull())
+        return false;
+    if (radius < 0) {
+        // The brush size is as seen on the preview.
+        const QRectF shown = m_preview->pictureRect();
+        radius = shown.width() > 0 ? m_brushRadius * item.image.width() / shown.width() : m_brushRadius;
+    }
+    QList<QPointF> points;
+    for (const QPointF& f : fractions)
+        points << QPointF(f.x() * item.image.width(), f.y() * item.image.height());
+    const QImage changed = character::brushStroke(item.image, points, radius, m_brushMode, m_brushColour);
+    if (changed == item.image)
+        return false;
+    rememberPicture(i);
+    item.image = changed;
+    item.assetId.clear(); // a new picture for the project
+    refreshList();
+    refreshCurrent();
+    return true;
+}
+
+void PictureCharacterDialog::pickColourAt(const QPointF& fraction)
+{
+    const int i = current();
+    if (i < 0)
+        return;
+    const QImage& image = m_items.at(i).image;
+    const QPoint at(std::clamp(int(fraction.x() * image.width()), 0, image.width() - 1),
+                    std::clamp(int(fraction.y() * image.height()), 0, image.height() - 1));
+    const QColor c = image.pixelColor(at);
+    if (c.alpha() < 20)
+        return;
+    QColor solid = c;
+    solid.setAlpha(255);
+    setBrush(character::BrushMode::Paint, m_brushRadius, solid);
+}
+
+bool PictureCharacterDialog::undoPictureEdit()
+{
+    while (!m_pictureUndo.isEmpty()) {
+        const PictureUndo u = m_pictureUndo.takeLast();
+        if (u.index < 0 || u.index >= m_items.size() || m_items.at(u.index).image.size() != u.image.size())
+            continue; // the picture was removed or changed size
+        m_items[u.index].image = u.image;
+        m_items[u.index].assetId = u.assetId;
+        refreshList();
+        setCurrent(u.index);
+        refreshCurrent();
+        return true;
+    }
+    return false;
 }
 
 void PictureCharacterDialog::setTryMove(TryMove move)
@@ -735,6 +925,8 @@ QString PictureCharacterDialog::problem() const
 
 QString PictureCharacterDialog::hint() const { return m_hint->text(); }
 
+QString PictureCharacterDialog::clickHint() const { return m_markHint->text(); }
+
 QString PictureCharacterDialog::itemText(int index) const
 {
     const Item& i = m_items.at(index);
@@ -808,6 +1000,18 @@ void PictureCharacterDialog::refreshCurrent()
     m_facing->setEnabled(item != nullptr && !character::isFaceRole(item ? item->role : QString()));
     m_facing->setCurrentIndex(item ? std::max(0, m_facing->findData(item->facing)) : 0);
     m_tryMove->setEnabled(item && item->isRigged());
+    // The fix-up brush.
+    const bool brushing = m_clickMode == ClickMode::Brush;
+    m_brushForm->setRowVisible(m_brushRow, brushing || !m_pictureUndo.isEmpty());
+    m_brushKind->setEnabled(brushing && item);
+    m_brushSize->setEnabled(brushing && item);
+    m_brushColourButton->setEnabled(brushing && item);
+    m_brushKind->setCurrentIndex(std::max(0, m_brushKind->findData(int(m_brushMode))));
+    m_brushSize->setValue(m_brushRadius);
+    m_brushColourButton->setStyleSheet(QStringLiteral("background-color: %1;").arg(m_brushColour.name()));
+    m_undoEdit->setEnabled(!m_pictureUndo.isEmpty());
+    m_preview->brushing = brushing && item;
+    m_preview->brushRadius = m_brushRadius;
     // The moving preview.
     if (item && item->isRigged() && m_move != TryMove::None) {
         const Item copy = *item;
@@ -860,6 +1064,9 @@ void PictureCharacterDialog::refreshCurrent()
     m_updating = false;
     if (!item) {
         m_markHint->setText(tr("Add pictures to start."));
+    } else if (m_clickMode == ClickMode::Brush) {
+        m_markHint->setText(tr("Drag over the picture to fix it. <b>Mend</b> covers lines, spots and leftovers with "
+                               "the colours around them; right-click takes a colour for painting."));
     } else if (m_clickMode == ClickMode::Erase) {
         m_markHint->setText(tr("Click background that was left inside the picture (for example between an arm and "
                                "the body) to clear it."));

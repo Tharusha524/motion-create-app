@@ -781,4 +781,141 @@ QList<QRect> findPictures(const QImage& cutOut)
     return out;
 }
 
+QImage brushStroke(const QImage& image, const QList<QPointF>& points, double radius, BrushMode mode,
+                   const QColor& colour)
+{
+    if (image.isNull() || points.isEmpty() || !(radius > 0.0))
+        return image;
+    QImage out = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const QRect area = [&] {
+        // (Zero-size rectangles do not join, so take the edges by hand.)
+        double l = points.first().x(), t = points.first().y(), r = l, bt = t;
+        for (const QPointF& pt : points) {
+            l = std::min(l, pt.x());
+            r = std::max(r, pt.x());
+            t = std::min(t, pt.y());
+            bt = std::max(bt, pt.y());
+        }
+        const QRectF b(QPointF(l, t), QPointF(r, bt));
+        return b.adjusted(-radius - 2, -radius - 2, radius + 2, radius + 2).toAlignedRect() & out.rect();
+    }();
+    if (area.isEmpty())
+        return image;
+
+    // How much the brush covers each pixel of the area, 0 … 255.
+    QImage cover(area.size(), QImage::Format_Grayscale8);
+    cover.fill(0);
+    {
+        QPainter p(&cover);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.translate(-area.topLeft());
+        QPainterPath path(points.first());
+        for (int i = 1; i < points.size(); ++i)
+            path.lineTo(points.at(i));
+        if (points.size() == 1) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            p.drawEllipse(points.first(), radius, radius);
+        } else {
+            p.strokePath(path, QPen(Qt::white, radius * 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        }
+    }
+    const int w = area.width(), h = area.height();
+    auto coverAt = [&](int x, int y) { return int(cover.constScanLine(y)[x]); };
+    auto pixel = [&](int x, int y) -> QRgb& {
+        return reinterpret_cast<QRgb*>(out.scanLine(area.top() + y))[area.left() + x];
+    };
+
+    if (mode == BrushMode::Mend) {
+        // Onion peeling: pixels under the brush are unknown; each round,
+        // those beside known pixels take the average of their known
+        // neighbours, until all are filled.
+        std::vector<QRgb> filled(size_t(w) * h);
+        std::vector<char> known(size_t(w) * h);
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                known[size_t(y) * w + x] = coverAt(x, y) < 128;
+                filled[size_t(y) * w + x] = pixel(x, y);
+            }
+        }
+        // Outside the area counts as known (its pixels are the picture's).
+        auto knownAt = [&](int x, int y, QRgb& c) {
+            if (x < 0 || y < 0 || x >= w || y >= h) {
+                const int ix = area.left() + x, iy = area.top() + y;
+                if (ix < 0 || iy < 0 || ix >= out.width() || iy >= out.height())
+                    return false;
+                c = reinterpret_cast<const QRgb*>(out.constScanLine(iy))[ix];
+                return true;
+            }
+            if (!known[size_t(y) * w + x])
+                return false;
+            c = filled[size_t(y) * w + x];
+            return true;
+        };
+        bool any = true;
+        while (any) {
+            any = false;
+            std::vector<std::pair<int, QRgb>> next;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    if (known[size_t(y) * w + x])
+                        continue;
+                    int r = 0, g = 0, b = 0, a = 0, n = 0;
+                    for (int dy = -1; dy <= 1; ++dy) {
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            QRgb c;
+                            if ((dx || dy) && knownAt(x + dx, y + dy, c)) {
+                                r += qRed(c);
+                                g += qGreen(c);
+                                b += qBlue(c);
+                                a += qAlpha(c);
+                                ++n;
+                            }
+                        }
+                    }
+                    if (n)
+                        next.emplace_back(y * w + x, qRgba(r / n, g / n, b / n, a / n));
+                }
+            }
+            for (const auto& [i, c] : next) {
+                known[size_t(i)] = 1;
+                filled[size_t(i)] = c;
+                any = true;
+            }
+        }
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const int k = coverAt(x, y);
+                if (!k)
+                    continue;
+                const QRgb was = pixel(x, y), now = filled[size_t(y) * w + x];
+                auto mix = [k](int a, int b) { return (a * (255 - k) + b * k) / 255; };
+                pixel(x, y) = qRgba(mix(qRed(was), qRed(now)), mix(qGreen(was), qGreen(now)),
+                                    mix(qBlue(was), qBlue(now)), mix(qAlpha(was), qAlpha(now)));
+            }
+        }
+        return out.convertToFormat(image.format());
+    }
+
+    const QRgb paint = qPremultiply(colour.rgba());
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const int k = coverAt(x, y);
+            if (!k)
+                continue;
+            QRgb& px = pixel(x, y);
+            if (mode == BrushMode::Erase) {
+                const int keep = 255 - k;
+                px = qRgba(qRed(px) * keep / 255, qGreen(px) * keep / 255, qBlue(px) * keep / 255,
+                           qAlpha(px) * keep / 255);
+            } else {
+                auto mix = [k](int a, int b) { return (a * (255 - k) + b * k) / 255; };
+                px = qRgba(mix(qRed(px), qRed(paint)), mix(qGreen(px), qGreen(paint)), mix(qBlue(px), qBlue(paint)),
+                           mix(qAlpha(px), qAlpha(paint)));
+            }
+        }
+    }
+    return out.convertToFormat(image.format());
+}
+
 } // namespace cf::character

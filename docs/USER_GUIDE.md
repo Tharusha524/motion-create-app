@@ -97,6 +97,12 @@ Design the characters of your cartoon (**Ctrl+2**).
   inside the picture (for example between an arm and the body), choose
   *Erase background left inside* and click it. A sitting picture is still
   used for sitting.
+- **Fix-up brush:** choose *Click on the picture to → Fix with a brush*
+  and drag over the picture. **Mend** paints over a stray line, a spot or
+  leftover background with the colours around it; **Paint a colour**
+  paints (click the colour button, or right-click the picture to take a
+  colour from it); **Erase** makes it see-through. Set the brush size;
+  **Undo** takes back brush strokes and background erasing.
 
 **Change the look** (characters built from parts) with the tabs on the
 right:

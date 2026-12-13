@@ -1158,3 +1158,26 @@ as part of automating story → cartoon; drawing from the time keeps preview,
 scrubbing and export identical without particle state.
 
 **Consequences:** see KI-071.
+
+## TD-048 — Fix-up brush for pictures (2026-12-13)
+
+**Decision:** the Picture Character window gets a fourth click mode, *Fix
+with a brush*. `brushStroke` (CharacterPictures) draws the stroke as a
+soft-edged coverage mask (an antialiased round-capped path, radius in
+picture pixels; the size the user sets is as seen on the preview) and
+changes only the pixels under it: **Paint** mixes in a colour, **Erase**
+lowers alpha, **Mend** fills the covered pixels by onion peeling — each
+round, unknown pixels next to known ones take the average of their known
+neighbours (alpha included, so mending at an edge stays see-through) —
+then mixes the result in by coverage. Right-click takes a colour from the
+picture. Brush strokes and *Erase background left inside* share an undo
+list of the last 30 picture changes; a changed picture is imported again
+when the character is saved.
+
+**Why:** pictures from online AI image makers often have stray lines,
+spots, background left between limbs or a sleeve seam (KI-070) that spoil
+the moving parts; a small mend brush fixes them inside the app without an
+outside paint program. Onion peeling is simple, fast for brush-sized areas
+and needs no model.
+
+**Consequences:** see KI-072.

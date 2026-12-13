@@ -70,6 +70,20 @@ QImage removeBackground(const QImage& image, int tolerance = 40);
 /// body). The image is unchanged when the point is already clear.
 QImage eraseArea(const QImage& image, const QPoint& at, int tolerance = 40);
 
+/// What the fix-up brush does (TD-048).
+enum class BrushMode {
+    Mend,  ///< Fills the stroke from the colours around it (lines, spots)
+    Paint, ///< Paints a colour
+    Erase, ///< Makes it see-through
+};
+
+/// One brush stroke along points (picture pixels) with a round brush of
+/// radius pixels and a soft edge. Mend fills what the stroke covers from
+/// the picture just outside it, see-through parts included. The image is
+/// returned unchanged for an empty stroke.
+QImage brushStroke(const QImage& image, const QList<QPointF>& points, double radius, BrushMode mode,
+                   const QColor& colour = Qt::black);
+
 /// Cuts away the transparent border, keeping a small margin.
 QImage cropToContent(const QImage& image, int margin = 4);
 

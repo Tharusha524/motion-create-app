@@ -321,3 +321,40 @@ TEST(PictureCharacter, RealSheet)
     }
 }
 
+
+// The fix-up brush (TD-048): mend covers a stray line with the colours
+// around it, paint and erase change only what the stroke covers.
+TEST(PictureCharacter, FixUpBrush)
+{
+    QImage img(100, 100, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    {
+        QPainter p(&img);
+        p.fillRect(QRect(10, 10, 80, 80), QColor(200, 60, 60)); // a red shirt
+        p.fillRect(QRect(48, 10, 3, 80), Qt::black);            // a stray line across it
+    }
+    // Mend: drag down the line; it turns red like the shirt around it.
+    const QImage mended = brushStroke(img, {QPointF(49.5, 15), QPointF(49.5, 85)}, 4, BrushMode::Mend);
+    const QColor mid = mended.pixelColor(49, 50);
+    EXPECT_GT(mid.red(), 180);
+    EXPECT_LT(mid.green(), 90);
+    EXPECT_EQ(mid.alpha(), 255);
+    EXPECT_EQ(mended.pixelColor(20, 50), img.pixelColor(20, 50)); // away from the stroke: unchanged
+    EXPECT_EQ(mended.pixel(2, 2), img.pixel(2, 2));               // see-through stays see-through
+
+    // Mend at the edge fills from the see-through outside too.
+    const QImage edge = brushStroke(img, {QPointF(5, 50)}, 3, BrushMode::Mend);
+    EXPECT_EQ(qAlpha(edge.pixel(2, 50)), 0);
+
+    // Paint and erase.
+    const QImage painted = brushStroke(img, {QPointF(30, 30)}, 5, BrushMode::Paint, QColor(0, 0, 255));
+    EXPECT_EQ(painted.pixelColor(30, 30), QColor(0, 0, 255));
+    EXPECT_EQ(painted.pixelColor(30, 40), img.pixelColor(30, 40));
+    const QImage erased = brushStroke(img, {QPointF(30, 30), QPointF(70, 30)}, 5, BrushMode::Erase);
+    EXPECT_EQ(qAlpha(erased.pixel(50, 30)), 0);
+    EXPECT_EQ(qAlpha(erased.pixel(50, 60)), 255);
+
+    // Nothing to do: the same picture back.
+    EXPECT_EQ(brushStroke(img, {}, 5, BrushMode::Paint), img);
+    EXPECT_EQ(brushStroke(QImage(), {QPointF(1, 1)}, 5, BrushMode::Paint), QImage());
+}
