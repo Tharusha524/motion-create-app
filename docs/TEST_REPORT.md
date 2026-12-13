@@ -1,5 +1,19 @@
 # Test Report
 
+## Run: 2026-12-13 — fixing joints and face marks by hand, version 0.8.26
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **340 passed**, 13 skipped (need real models or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **94 / 94 passed**; the new test also passed 5 times in a row |
+
+New test: **CharacterStudio.MisplacedJointsAndMarksAreDragged** — a click away from 13 placed joints
+changes nothing; the left elbow dragged with real mouse events lands within 1 % and the others stay;
+arrow keys move it 2 and 10 preview pixels, undone in one step; a press away from the joints drags
+nothing; Undo puts the elbow back; face marks moved (eyes kept left to right), undone, and Clear Face
+starts again. A screenshot showed the name label missing at first (its box was measured from an
+empty bounding rectangle); fixed by measuring the text's width and line height.
+
 ## Run: 2026-12-13 — WebM and see-through video, version 0.8.25
 
 The installer branch was merged in first; everything below ran with the

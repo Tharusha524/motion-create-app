@@ -1315,3 +1315,26 @@ alpha; H.264 cannot carry it.
 
 **Consequences:** see KI-075. The shipped `ffmpeg.exe` grows (VP9 and
 Opus encoders).
+
+## TD-052 — Fixing joints and face marks by hand (2026-12-13)
+
+**Decision:** in the Picture Character window, with *Mark the joints* or
+*Mark the face* chosen, every placed point can be dragged: the preview
+finds the point within 11 pixels of the mouse (the nearest), draws it
+larger with its name (`rigJointName`, or eye / mouth), follows the mouse
+while dragging (kept on the picture) and hands the new place to the dialog
+on release (`movePoint`), as one undo step. The undo list (shared with the
+brush, TD-048) now keeps the whole entry — picture, joints and face marks —
+but not its use and size, which stay as they are. The point last pressed
+can be nudged with the arrow keys by one preview pixel (Shift: ten); a run
+of nudges of the same point is one undo step (`nudgePoint`). Once all 13
+joints (or all three face marks) are placed, a click away from them does
+nothing; before, it started the marking again, which a slightly missed
+drag would now trigger by accident — Clear Joints / Clear Face do it. Eyes
+stay ordered left to right after a move.
+
+**Why:** item 7 of the agreed list: where the automatic steps (T-pose
+joints, TD-046) or a quick click put a point slightly wrong, the only fix
+was to mark everything again.
+
+**Consequences:** see KI-076.

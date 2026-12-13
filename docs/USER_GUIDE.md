@@ -108,6 +108,12 @@ Design the characters of your cartoon (**Ctrl+2**).
   inside the picture (for example between an arm and the body), choose
   *Erase background left inside* and click it. A sitting picture is still
   used for sitting.
+- **A joint or face mark in the wrong place** (found by itself, or clicked
+  a little off): with *Mark the joints* or *Mark the face* chosen, point
+  at it — it grows and shows its name — and **drag** it where it belongs.
+  The **arrow keys** then nudge it one pixel at a time (**Shift**: ten).
+  **Undo** takes back a moved point. Once all marks are placed, a click
+  elsewhere does nothing: **Clear Joints** or **Clear Face** starts again.
 - **Fix-up brush:** choose *Click on the picture to → Fix with a brush*
   and drag over the picture. **Mend** paints over a stray line, a spot or
   leftover background with the colours around it; **Paint a colour**

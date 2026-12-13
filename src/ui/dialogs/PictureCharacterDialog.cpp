@@ -11,9 +11,11 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QImageReader>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -42,6 +44,7 @@ public:
         setMinimumSize(240, 220);
         setCursor(Qt::CrossCursor);
         setMouseTracking(true);
+        setFocusPolicy(Qt::ClickFocus);
     }
     void setItem(const PictureCharacterDialog::Item* item)
     {
@@ -57,6 +60,41 @@ public:
     std::function<void(const QPointF&)> picked;
     /// When set and it draws, the picture is shown moving instead.
     std::function<bool(QPainter&, const QRectF&)> drawMoving;
+    /// Points that can be dragged (TD-052): none, the joints or the face.
+    enum class Drag { None, Joints, Face };
+    Drag dragging = Drag::None;
+    /// A point dragged to a new place (handle as in PictureCharacterDialog).
+    std::function<void(int, const QPointF&)> moved;
+    /// The arrow keys move the chosen point (preview pixels).
+    std::function<void(int, const QPointF&)> nudged;
+
+    /// The draggable point under pos (widget pixels), or -1.
+    int handleAt(const QPointF& pos) const
+    {
+        if (!m_item || dragging == Drag::None || m_movingShown)
+            return -1;
+        const QRectF r = pictureRect();
+        int best = -1;
+        double bestDistance = 11.0; // pixels
+        auto consider = [&](int handle, const QPointF& f) {
+            if (f.x() < 0)
+                return;
+            const double d = QLineF(pos, QPointF(r.left() + f.x() * r.width(), r.top() + f.y() * r.height())).length();
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = handle;
+            }
+        };
+        if (dragging == Drag::Joints) {
+            for (int i = 0; i < m_item->joints.size(); ++i)
+                consider(i, m_item->joints.at(i));
+        } else {
+            consider(PictureCharacterDialog::LeftEyeHandle, m_item->leftEye);
+            consider(PictureCharacterDialog::RightEyeHandle, m_item->rightEye);
+            consider(PictureCharacterDialog::MouthHandle, m_item->mouth);
+        }
+        return best;
+    }
 
     /// Where the picture is drawn.
     QRectF pictureRect() const
@@ -83,16 +121,36 @@ protected:
         if (!m_item)
             return;
         const QRectF r = pictureRect();
+        m_movingShown = false;
         if (drawMoving) {
             // Room for raised arms: the picture a little smaller.
             const QRectF small(r.center().x() - r.width() * 0.36, r.bottom() - r.height() * 0.78, r.width() * 0.72,
                                r.height() * 0.72);
-            if (drawMoving(p, small))
+            if (drawMoving(p, small)) {
+                m_movingShown = true;
                 return;
+            }
         }
         p.drawImage(r, m_item->image);
+        // A point being dragged is drawn where it is going.
+        const auto fractionOf = [&](const QPointF& w) {
+            return QPointF((w.x() - r.left()) / r.width(), (w.y() - r.top()) / r.height());
+        };
+        QList<QPointF> j = m_item->joints;
+        QPointF leftEye = m_item->leftEye, rightEye = m_item->rightEye, mouth = m_item->mouth;
+        if (m_drag >= 0) {
+            const QPointF f = fractionOf(m_dragPos);
+            if (m_drag < j.size())
+                j[m_drag] = f;
+            else if (m_drag == PictureCharacterDialog::LeftEyeHandle)
+                leftEye = f;
+            else if (m_drag == PictureCharacterDialog::RightEyeHandle)
+                rightEye = f;
+            else if (m_drag == PictureCharacterDialog::MouthHandle)
+                mouth = f;
+        }
+        const int lit = m_drag >= 0 ? m_drag : m_hoverHandle >= 0 ? m_hoverHandle : m_chosen;
         // Joints: dots joined into a stick figure.
-        const QList<QPointF>& j = m_item->joints;
         auto at = [&](int i) { return QPointF(r.left() + j[i].x() * r.width(), r.top() + j[i].y() * r.height()); };
         p.setPen(QPen(QColor(255, 140, 0), 2));
         const int bones[][2] = {{character::kNeck, character::kLeftShoulder}, {character::kNeck, character::kRightShoulder},
@@ -105,24 +163,45 @@ protected:
             if (b[0] < j.size() && b[1] < j.size())
                 p.drawLine(at(b[0]), at(b[1]));
         }
+        // The point under the mouse (or dragged): bigger, with its name.
+        auto label = [&](const QPointF& at, const QString& text) {
+            const QFontMetricsF fm(font());
+            const double w = fm.horizontalAdvance(text) + 10, h = fm.height() + 4;
+            // To the right of the point, or to the left near the right edge.
+            const double x = at.x() + 12 + w <= width() ? at.x() + 12 : at.x() - 12 - w;
+            const QRectF place(x, at.y() - h / 2, w, h);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(30, 30, 30, 200));
+            p.drawRoundedRect(place, 3, 3);
+            p.setPen(Qt::white);
+            p.drawText(place, Qt::AlignCenter, text);
+        };
         for (int i = 0; i < j.size(); ++i) {
+            const bool on = i == lit && dragging == Drag::Joints;
             p.setPen(QPen(Qt::white, 2));
-            p.setBrush(QColor(255, 140, 0));
-            p.drawEllipse(at(i), 5, 5);
+            p.setBrush(on ? QColor(255, 210, 0) : QColor(255, 140, 0));
+            p.drawEllipse(at(i), on ? 8 : 5, on ? 8 : 5);
+            if (on)
+                label(at(i), character::rigJointName(i, m_item->facing));
         }
-        auto mark = [&](const QPointF& f, const QColor& c, const QString& label) {
+        auto mark = [&](const QPointF& f, const QColor& c, const QString& name, int handle) {
             if (f.x() < 0)
                 return;
             const QPointF at(r.left() + f.x() * r.width(), r.top() + f.y() * r.height());
+            const bool on = handle == lit && dragging == Drag::Face;
             p.setPen(QPen(Qt::white, 2));
-            p.setBrush(c);
-            p.drawEllipse(at, 6, 6);
-            p.setPen(c.darker(150));
-            p.drawText(at + QPointF(9, 4), label);
+            p.setBrush(on ? c.lighter(130) : c);
+            p.drawEllipse(at, on ? 9 : 6, on ? 9 : 6);
+            if (on) {
+                label(at, name);
+            } else {
+                p.setPen(c.darker(150));
+                p.drawText(at + QPointF(9, 4), name);
+            }
         };
-        mark(m_item->leftEye, QColor(40, 140, 255), tr("eye"));
-        mark(m_item->rightEye, QColor(40, 140, 255), tr("eye"));
-        mark(m_item->mouth, QColor(235, 70, 90), tr("mouth"));
+        mark(leftEye, QColor(40, 140, 255), tr("eye"), PictureCharacterDialog::LeftEyeHandle);
+        mark(rightEye, QColor(40, 140, 255), tr("eye"), PictureCharacterDialog::RightEyeHandle);
+        mark(mouth, QColor(235, 70, 90), tr("mouth"), PictureCharacterDialog::MouthHandle);
         if (brushing) {
             p.setBrush(Qt::NoBrush);
             if (m_stroke.size() > 1) {
@@ -158,6 +237,17 @@ protected:
             update();
             return;
         }
+        if (event->button() == Qt::LeftButton) {
+            m_chosen = -1;
+            if (const int h = handleAt(event->position()); h >= 0) {
+                m_drag = h;
+                m_chosen = h;
+                m_dragPos = event->position();
+                setCursor(Qt::ClosedHandCursor);
+                update();
+                return;
+            }
+        }
         if (event->button() != Qt::LeftButton || !r.contains(event->position()) || !clicked)
             return;
         clicked(fractionAt(event->position()));
@@ -165,6 +255,19 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override
     {
         m_hover = event->position();
+        if (m_drag >= 0) {
+            // Kept on the picture.
+            const QRectF r = pictureRect();
+            m_dragPos = QPointF(std::clamp(event->position().x(), r.left(), r.right()),
+                                std::clamp(event->position().y(), r.top(), r.bottom()));
+            update();
+            return;
+        }
+        if (const int h = handleAt(event->position()); h != m_hoverHandle) {
+            m_hoverHandle = h;
+            setCursor(h >= 0 ? Qt::OpenHandCursor : Qt::CrossCursor);
+            update();
+        }
         if (brushing && !m_stroke.isEmpty() && (event->buttons() & Qt::LeftButton) &&
             QLineF(m_stroke.last(), event->position()).length() >= 1.5)
             m_stroke << event->position();
@@ -173,6 +276,16 @@ protected:
     }
     void mouseReleaseEvent(QMouseEvent* event) override
     {
+        if (m_drag >= 0 && event->button() == Qt::LeftButton) {
+            const int h = m_drag;
+            const QPointF to = fractionAt(m_dragPos);
+            m_drag = -1;
+            setCursor(handleAt(event->position()) >= 0 ? Qt::OpenHandCursor : Qt::CrossCursor);
+            if (moved)
+                moved(h, to); // the dialog keeps it, or not
+            update();
+            return;
+        }
         if (!brushing || event->button() != Qt::LeftButton || m_stroke.isEmpty())
             return;
         QList<QPointF> fractions;
@@ -183,9 +296,28 @@ protected:
             stroked(fractions);
         update();
     }
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        const double step = (event->modifiers() & Qt::ShiftModifier) ? 10.0 : 1.0;
+        QPointF d;
+        switch (event->key()) {
+        case Qt::Key_Left: d = {-step, 0}; break;
+        case Qt::Key_Right: d = {step, 0}; break;
+        case Qt::Key_Up: d = {0, -step}; break;
+        case Qt::Key_Down: d = {0, step}; break;
+        default: QWidget::keyPressEvent(event); return;
+        }
+        if (m_chosen < 0 || dragging == Drag::None || !nudged) {
+            QWidget::keyPressEvent(event);
+            return;
+        }
+        nudged(m_chosen, d);
+        event->accept();
+    }
     void leaveEvent(QEvent*) override
     {
         m_hover = QPointF(-1, -1);
+        m_hoverHandle = -1;
         update();
     }
 
@@ -193,6 +325,11 @@ private:
     const PictureCharacterDialog::Item* m_item = nullptr;
     QList<QPointF> m_stroke; ///< Widget coordinates while dragging
     QPointF m_hover{-1, -1};
+    int m_hoverHandle = -1; ///< Draggable point under the mouse
+    int m_drag = -1;        ///< Point being dragged
+    int m_chosen = -1;      ///< Point last pressed: the arrow keys move it
+    QPointF m_dragPos;      ///< Where it is (widget pixels)
+    mutable bool m_movingShown = false;
 };
 
 namespace {
@@ -295,6 +432,8 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     m_preview->clicked = [this](const QPointF& f) { clickAt(f); };
     m_preview->stroked = [this](const QList<QPointF>& f) { brushAt(f); };
     m_preview->picked = [this](const QPointF& f) { pickColourAt(f); };
+    m_preview->moved = [this](int handle, const QPointF& f) { movePoint(handle, f); };
+    m_preview->nudged = [this](int handle, const QPointF& d) { nudgePoint(handle, d); };
     rl->addWidget(m_preview, 1);
     auto* form = new QFormLayout;
     m_clickModeBox = new QComboBox(right);
@@ -332,6 +471,7 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     m_brushColourButton->setFixedWidth(36);
     brushLayout->addWidget(m_brushColourButton);
     m_undoEdit = new QPushButton(tr("Undo"), m_brushRow);
+    m_undoEdit->setToolTip(tr("Take back the last brush stroke, erase or moved point"));
     m_undoEdit->setObjectName(QStringLiteral("UndoPictureEdit"));
     connect(m_undoEdit, &QPushButton::clicked, this, [this] { undoPictureEdit(); });
     brushLayout->addWidget(m_undoEdit);
@@ -346,7 +486,7 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
         if (c.isValid())
             setBrush(character::BrushMode::Paint, m_brushRadius, c);
     });
-    form->addRow(tr("Brush"), m_brushRow);
+    form->addRow(tr("Fix"), m_brushRow); // brush, and Undo for every fix
     m_brushForm = form;
     m_role = new QComboBox(right);
     m_role->setObjectName(QStringLiteral("PictureRole"));
@@ -622,8 +762,10 @@ void PictureCharacterDialog::markJointAt(const QPointF& fraction)
     if (i < 0)
         return;
     Item& item = m_items[i];
+    // All marked: a click away from them changes nothing (drag one to move
+    // it, or Clear Joints to start again, TD-052).
     if (item.joints.size() >= character::kRigJointCount)
-        item.joints.clear();
+        return;
     item.joints << QPointF(std::clamp(fraction.x(), 0.0, 1.0), std::clamp(fraction.y(), 0.0, 1.0));
     refreshList();
     refreshCurrent();
@@ -689,7 +831,8 @@ void PictureCharacterDialog::setBrush(character::BrushMode mode, double screenRa
 
 void PictureCharacterDialog::rememberPicture(int index)
 {
-    m_pictureUndo << PictureUndo{index, m_items.at(index).image, m_items.at(index).assetId};
+    m_nudging = -1;
+    m_pictureUndo << PictureUndo{index, m_items.at(index)};
     while (m_pictureUndo.size() > 30)
         m_pictureUndo.removeFirst();
 }
@@ -741,16 +884,73 @@ bool PictureCharacterDialog::undoPictureEdit()
 {
     while (!m_pictureUndo.isEmpty()) {
         const PictureUndo u = m_pictureUndo.takeLast();
-        if (u.index < 0 || u.index >= m_items.size() || m_items.at(u.index).image.size() != u.image.size())
+        if (u.index < 0 || u.index >= m_items.size() || m_items.at(u.index).image.size() != u.item.image.size())
             continue; // the picture was removed or changed size
-        m_items[u.index].image = u.image;
-        m_items[u.index].assetId = u.assetId;
+        // Its use and size may have changed since: those stay.
+        Item restored = u.item;
+        restored.role = m_items.at(u.index).role;
+        restored.scale = m_items.at(u.index).scale;
+        m_items[u.index] = restored;
         refreshList();
         setCurrent(u.index);
         refreshCurrent();
         return true;
     }
     return false;
+}
+
+QPointF PictureCharacterDialog::pointOf(int index, int handle) const
+{
+    if (index < 0 || index >= m_items.size())
+        return {-1, -1};
+    const Item& item = m_items.at(index);
+    switch (handle) {
+    case LeftEyeHandle: return item.leftEye;
+    case RightEyeHandle: return item.rightEye;
+    case MouthHandle: return item.mouth;
+    default: return handle >= 0 && handle < item.joints.size() ? item.joints.at(handle) : QPointF(-1, -1);
+    }
+}
+
+bool PictureCharacterDialog::nudgePoint(int handle, const QPointF& pixels)
+{
+    const int i = current();
+    const QPointF at = pointOf(i, handle);
+    const QRectF shown = m_preview->pictureRect();
+    if (at.x() < 0 || shown.isEmpty())
+        return false;
+    const bool chained = m_nudging == handle && !m_pictureUndo.isEmpty() && m_pictureUndo.last().index == i;
+    const QList<PictureUndo> keep = m_pictureUndo;
+    if (!movePoint(handle, at + QPointF(pixels.x() / shown.width(), pixels.y() / shown.height())))
+        return false;
+    if (chained)
+        m_pictureUndo = keep; // the step before the first nudge stays
+    m_nudging = handle;
+    return true;
+}
+
+bool PictureCharacterDialog::movePoint(int handle, const QPointF& fraction)
+{
+    const int i = current();
+    if (i < 0 || pointOf(i, handle).x() < 0)
+        return false;
+    const QPointF to(std::clamp(fraction.x(), 0.0, 1.0), std::clamp(fraction.y(), 0.0, 1.0));
+    if (pointOf(i, handle) == to)
+        return false;
+    rememberPicture(i);
+    Item& item = m_items[i];
+    switch (handle) {
+    case LeftEyeHandle: item.leftEye = to; break;
+    case RightEyeHandle: item.rightEye = to; break;
+    case MouthHandle: item.mouth = to; break;
+    default: item.joints[handle] = to; break;
+    }
+    // Left is the one more to the left on the picture.
+    if (item.hasFace() && item.leftEye.x() > item.rightEye.x())
+        std::swap(item.leftEye, item.rightEye);
+    refreshList();
+    refreshCurrent();
+    return true;
 }
 
 void PictureCharacterDialog::setTryMove(TryMove move)
@@ -872,7 +1072,9 @@ void PictureCharacterDialog::markAt(const QPointF& fraction)
         return;
     Item& item = m_items[i];
     const QPointF f(std::clamp(fraction.x(), 0.0, 1.0), std::clamp(fraction.y(), 0.0, 1.0));
-    if (item.leftEye.x() < 0 || item.hasFace()) {
+    if (item.hasFace())
+        return; // drag a mark to move it, or Clear Marks to start again (TD-052)
+    if (item.leftEye.x() < 0) {
         item.leftEye = f;
         item.rightEye = item.mouth = QPointF(-1, -1);
     } else if (item.rightEye.x() < 0) {
@@ -1011,6 +1213,10 @@ void PictureCharacterDialog::refreshCurrent()
     m_brushColourButton->setStyleSheet(QStringLiteral("background-color: %1;").arg(m_brushColour.name()));
     m_undoEdit->setEnabled(!m_pictureUndo.isEmpty());
     m_preview->brushing = brushing && item;
+    m_preview->dragging = !item                              ? PicturePreview::Drag::None
+                          : m_clickMode == ClickMode::Joints ? PicturePreview::Drag::Joints
+                          : m_clickMode == ClickMode::Face   ? PicturePreview::Drag::Face
+                                                             : PicturePreview::Drag::None;
     m_preview->brushRadius = m_brushRadius;
     // The moving preview.
     if (item && item->isRigged() && m_move != TryMove::None) {
@@ -1072,15 +1278,16 @@ void PictureCharacterDialog::refreshCurrent()
                                "the body) to clear it."));
     } else if (m_clickMode == ClickMode::Joints) {
         if (item->isRigged())
-            m_markHint->setText(tr("Joints marked: the picture bends smoothly. Try a move below; click again to "
-                                   "mark them anew."));
+            m_markHint->setText(tr("Joints marked: the picture bends smoothly. Try a move below. A joint in the "
+                                   "wrong place? <b>Drag it</b> where it belongs (Clear Joints starts again)."));
         else
             m_markHint->setText(tr("Click the <b>%1</b> (%2 of %3).")
                                     .arg(character::rigJointName(int(item->joints.size()), item->facing))
                                     .arg(item->joints.size() + 1)
                                     .arg(character::kRigJointCount));
     } else if (item->hasFace())
-        m_markHint->setText(tr("Face marked. Click again to mark it anew."));
+        m_markHint->setText(tr("Face marked. A mark in the wrong place? <b>Drag it</b> where it belongs (Clear Face "
+                               "starts again)."));
     else if (item->leftEye.x() < 0)
         m_markHint->setText(tr("Click the first eye on the picture."));
     else if (item->rightEye.x() < 0)

@@ -120,8 +120,22 @@ public:
     bool brushAt(const QList<QPointF>& fractions, double radius = -1);
     /// Takes the paint colour from the current picture.
     void pickColourAt(const QPointF& fraction);
-    /// Undoes the last brush stroke or erase; false when there is none.
+    /// Undoes the last brush stroke, erase or moved point; false when there
+    /// is none.
     bool undoPictureEdit();
+
+    /// Points that can be dragged to fix them (TD-052): joints 0 … 12 (the
+    /// rig's order), then the face marks.
+    enum Handle { LeftEyeHandle = 100, RightEyeHandle, MouthHandle };
+    /// Moves one joint or face mark of the current picture to fraction (of
+    /// the picture), as one undo step; false when it has no such point.
+    bool movePoint(int handle, const QPointF& fraction);
+    /// Moves a point by (dx, dy) preview pixels (the arrow keys); nudges of
+    /// the same point one after another are one undo step.
+    bool nudgePoint(int handle, const QPointF& pixels);
+    /// Where a point is (fraction of the picture), or (-1, -1).
+    QPointF pointOf(int index, int handle) const;
+
     bool canUndoPictureEdit() const { return !m_pictureUndo.isEmpty(); }
     /// Shows the current (rigged) picture moving.
     void setTryMove(TryMove move);
@@ -201,10 +215,10 @@ private:
     QColor m_brushColour{Qt::black};
     struct PictureUndo {
         int index;
-        QImage image;
-        QString assetId;
+        Item item; ///< As it was: picture, joints and face marks
     };
     QList<PictureUndo> m_pictureUndo;
+    int m_nudging = -1; ///< Point nudged last (its undo step is still open)
     void rememberPicture(int index);
     QList<int> m_queue;
     int m_queueTotal = 0;

@@ -534,6 +534,109 @@ TEST(CharacterStudio, PicturesAreMadeSharper)
     EXPECT_TRUE(plain.findChild<QLabel*>(QStringLiteral("SharpenStatus"))->text().contains(QStringLiteral("simple")));
 }
 
+// Fixing what was placed wrong (TD-052): a joint or face mark is dragged
+// to its place with the mouse, one undo step each; a click away from them
+// no longer starts the marking again.
+TEST(CharacterStudio, MisplacedJointsAndMarksAreDragged)
+{
+    StudioFixture f;
+    const QString stand = writePerson(f.tmp->path(), QStringLiteral("stand.png"), QColor(200, 40, 40), 300, 700);
+    PictureCharacterDialog dialog(QStringLiteral("Nila"));
+    ASSERT_EQ(dialog.addFiles({stand}), 1);
+    dialog.setCurrent(0);
+    dialog.resize(900, 700);
+    dialog.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&dialog));
+
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Joints);
+    const QList<QPointF> joints{{0.5, 0.33}, {0.3, 0.36}, {0.25, 0.5}, {0.22, 0.62}, {0.7, 0.36}, {0.75, 0.5}, {0.78, 0.62},
+                                {0.4, 0.62}, {0.4, 0.78}, {0.4, 0.95}, {0.6, 0.62}, {0.6, 0.78}, {0.6, 0.95}};
+    for (const QPointF& j : joints)
+        dialog.clickAt(j);
+    ASSERT_TRUE(dialog.item(0).isRigged());
+    EXPECT_TRUE(dialog.clickHint().contains(QStringLiteral("Drag"))) << dialog.clickHint().toStdString();
+    // A click away from the joints changes nothing now.
+    dialog.clickAt(QPointF(0.1, 0.1));
+    EXPECT_EQ(dialog.item(0).joints, joints);
+
+    // Drag the left elbow (joint 2) with the mouse.
+    auto* preview = dialog.findChild<QWidget*>(QStringLiteral("PicturePreview"));
+    ASSERT_NE(preview, nullptr);
+    QTest::qWait(50); // the longer hint lays the window out again
+    const QImage& image = dialog.item(0).image;
+    QSizeF shown = image.size();
+    shown.scale(QSizeF(preview->size()) - QSizeF(16, 16), Qt::KeepAspectRatio);
+    const QRectF r(QPointF((preview->width() - shown.width()) / 2, (preview->height() - shown.height()) / 2), shown);
+    auto onScreen = [&](const QPointF& fr) {
+        return QPoint(int(std::lround(r.left() + fr.x() * r.width())), int(std::lround(r.top() + fr.y() * r.height())));
+    };
+    const QPoint from = onScreen(joints[2]);
+    const QPoint to = onScreen(QPointF(0.18, 0.47));
+    QTest::mouseMove(preview, from);
+    QTest::mousePress(preview, Qt::LeftButton, {}, from);
+    QTest::mouseMove(preview, (from + to) / 2);
+    QTest::mouseMove(preview, to);
+    QTest::mouseRelease(preview, Qt::LeftButton, {}, to);
+    const QPointF moved = dialog.item(0).joints.at(2);
+    EXPECT_NEAR(moved.x(), 0.18, 0.01);
+    EXPECT_NEAR(moved.y(), 0.47, 0.01);
+    for (int i : {0, 1, 3, 12})
+        EXPECT_EQ(dialog.item(0).joints.at(i), joints[i]); // the others stay
+    EXPECT_TRUE(dialog.item(0).isRigged());
+    if (const QString dir = qEnvironmentVariable("CF_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        QTest::mouseMove(preview, to);
+        dialog.grab().save(QDir(dir).filePath(QStringLiteral("picture-drag-joint.png")));
+    }
+
+    // The arrow keys nudge the chosen joint a pixel at a time (Shift: ten);
+    // a run of nudges is one undo step.
+    const QPointF dragged = dialog.item(0).joints.at(2);
+    preview->setFocus();
+    QTest::keyClick(preview, Qt::Key_Right);
+    QTest::keyClick(preview, Qt::Key_Right);
+    QTest::keyClick(preview, Qt::Key_Down, Qt::ShiftModifier);
+    EXPECT_NEAR((dialog.item(0).joints.at(2).x() - dragged.x()) * r.width(), 2.0, 0.01);
+    EXPECT_NEAR((dialog.item(0).joints.at(2).y() - dragged.y()) * r.height(), 10.0, 0.01);
+    EXPECT_TRUE(dialog.undoPictureEdit());
+    EXPECT_EQ(dialog.item(0).joints.at(2), dragged);
+
+    // A press away from every joint is no drag.
+    const QImage beforeMiss = dialog.item(0).image;
+    QTest::mouseClick(preview, Qt::LeftButton, {}, onScreen(QPointF(0.05, 0.05)));
+    EXPECT_NEAR(dialog.item(0).joints.at(2).x(), 0.18, 0.01);
+
+    // Undo puts the elbow back.
+    auto* undo = dialog.findChild<QPushButton*>(QStringLiteral("UndoPictureEdit"));
+    ASSERT_NE(undo, nullptr);
+    EXPECT_TRUE(undo->isVisible());
+    undo->click();
+    EXPECT_EQ(dialog.item(0).joints, joints);
+
+    // The face: three clicks, then dragging; moving an eye past the other
+    // keeps left on the left.
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Face);
+    dialog.clickAt(QPointF(0.4, 0.2));
+    dialog.clickAt(QPointF(0.6, 0.2));
+    dialog.clickAt(QPointF(0.5, 0.3));
+    ASSERT_TRUE(dialog.item(0).hasFace());
+    dialog.clickAt(QPointF(0.5, 0.5)); // nothing now
+    EXPECT_EQ(dialog.item(0).mouth, QPointF(0.5, 0.3));
+    EXPECT_TRUE(dialog.movePoint(PictureCharacterDialog::MouthHandle, QPointF(0.5, 0.28)));
+    EXPECT_EQ(dialog.item(0).mouth, QPointF(0.5, 0.28));
+    EXPECT_TRUE(dialog.movePoint(PictureCharacterDialog::LeftEyeHandle, QPointF(0.7, 0.21)));
+    EXPECT_EQ(dialog.item(0).leftEye, QPointF(0.6, 0.2));
+    EXPECT_EQ(dialog.item(0).rightEye, QPointF(0.7, 0.21));
+    EXPECT_FALSE(dialog.movePoint(99, QPointF(0.5, 0.5))); // no such point
+    EXPECT_TRUE(dialog.undoPictureEdit());
+    EXPECT_TRUE(dialog.undoPictureEdit());
+    EXPECT_EQ(dialog.item(0).mouth, QPointF(0.5, 0.3));
+    EXPECT_EQ(dialog.item(0).leftEye, QPointF(0.4, 0.2));
+    // Clear Face starts again.
+    dialog.clearMarks(0);
+    dialog.clickAt(QPointF(0.45, 0.2));
+    EXPECT_EQ(dialog.item(0).leftEye, QPointF(0.45, 0.2));
+}
+
 // Joints make a picture bend smoothly (TD-040); background left inside a
 // picture can be erased.
 TEST(CharacterStudio, PicturesGetJointsAndBend)
