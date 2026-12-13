@@ -8,6 +8,7 @@
 #include "core/scene/SceneLibrary.h"
 #include "core/scene/SceneTemplates.h"
 #include "core/story/StoryBuilder.h"
+#include "core/story/StoryCheck.h"
 #include "core/story/StoryParser.h"
 #include "ui/Icons.h"
 #include "ui/audio/VoiceService.h"
@@ -352,6 +353,12 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
                                 "in your video style"));
     connect(m_drawButton, &QPushButton::clicked, this, &StoryStudioWorkspace::openDrawBackgrounds);
     buildRow->addWidget(m_drawButton);
+    m_drawThingsButton = new QPushButton(tr("Draw Things…"), panel);
+    m_drawThingsButton->setObjectName(QStringLiteral("DrawThingsButton"));
+    m_drawThingsButton->setToolTip(tr("Let an AI drawing model on this computer draw the things the story names "
+                                      "(a biscuit packet, a cup …) instead of simple shapes"));
+    connect(m_drawThingsButton, &QPushButton::clicked, this, &StoryStudioWorkspace::openDrawThings);
+    buildRow->addWidget(m_drawThingsButton);
     m_showBuild = new QCheckBox(tr("Show me how it's built"), panel);
     m_showBuild->setObjectName(QStringLiteral("ShowBuildTour"));
     m_showBuild->setChecked(true);
@@ -698,6 +705,8 @@ void StoryStudioWorkspace::openCheckStory()
         useCheckedStoryboard(dialog.board());
     if (dialog.outcome() == CheckStoryDialog::DrawBackgrounds) {
         openDrawBackgrounds();
+    } else if (dialog.outcome() == CheckStoryDialog::DrawThings) {
+        openDrawThings();
     } else if (dialog.outcome() == CheckStoryDialog::Build) {
         if (buildScenes(true) && m_showBuild->isChecked())
             emit buildTourRequested(builtSceneIds(), m_newCharacterIds);
@@ -715,7 +724,11 @@ bool StoryStudioWorkspace::useCheckedStoryboard(const story::Storyboard& board)
     return applyStory(doc, tr("Fix story actions"));
 }
 
-void StoryStudioWorkspace::openDrawBackgrounds()
+void StoryStudioWorkspace::openDrawBackgrounds() { openDrawing(false); }
+
+void StoryStudioWorkspace::openDrawThings() { openDrawing(true); }
+
+void StoryStudioWorkspace::openDrawing(bool things)
 {
     if (!m_project || m_project->story().board.scenes.isEmpty())
         return;
@@ -729,7 +742,8 @@ void StoryStudioWorkspace::openDrawBackgrounds()
             return r.status();
         return r.value().record.id;
     };
-    DrawBackgroundsDialog dialog(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory(),
+    DrawBackgroundsDialog dialog(things ? DrawBackgroundsDialog::Kind::Things : DrawBackgroundsDialog::Kind::Backgrounds,
+                                 m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory(),
                                  m_settings ? m_settings->drawingModel() : QString(),
                                  m_project->story().board.scenes, m_project->story().style, QSizeF(v.width, v.height),
                                  work, import, this);
@@ -743,13 +757,19 @@ void StoryStudioWorkspace::openDrawBackgrounds()
     if (m_project != project)
         return;
     if (accepted && !dialog.changes().isEmpty()) {
-        setScenePictures(dialog.changes());
+        if (things)
+            setThingPictures(dialog.thingChanges());
+        else
+            setScenePictures(dialog.changes());
         return;
     }
     // Not used: pictures drawn now that nothing else uses leave the project.
     QSet<QString> used;
-    for (const story::StoryScene& s : m_project->story().board.scenes)
+    for (const story::StoryScene& s : m_project->story().board.scenes) {
         used.insert(s.picture);
+        for (const story::StoryProp& p : s.props)
+            used.insert(p.assetId);
+    }
     for (const scene::Scene& s : m_project->scenes().scenes()) {
         for (const scene::SceneObject& o : s.objects)
             used.insert(o.refId);
@@ -778,6 +798,24 @@ bool StoryStudioWorkspace::setScenePictures(const QHash<int, QString>& pictures)
     emit statusMessage(drawn > 0 ? tr("%n drawn background(s) added. Click Build Scenes to see them.", nullptr, drawn)
                                  : tr("%n scene(s) use the simple background again. Click Build Scenes.", nullptr,
                                       simple));
+    return true;
+}
+
+bool StoryStudioWorkspace::setThingPictures(const QHash<QString, QString>& pictures)
+{
+    if (!m_project || pictures.isEmpty())
+        return false;
+    commitText();
+    StoryDocument doc = m_project->story();
+    int drawn = 0, simple = 0;
+    for (auto it = pictures.cbegin(); it != pictures.cend(); ++it) {
+        doc.board = story::withThingPicture(doc.board, it.key(), it.value());
+        (it.value().isEmpty() ? simple : drawn) += 1;
+    }
+    if (doc == m_project->story() || !applyStory(doc, tr("Draw things")))
+        return false;
+    emit statusMessage(drawn > 0 ? tr("%n drawn thing(s) added. Click Build Scenes to see them.", nullptr, drawn)
+                                 : tr("%n thing(s) are simple shapes again. Click Build Scenes.", nullptr, simple));
     return true;
 }
 
@@ -990,6 +1028,10 @@ void StoryStudioWorkspace::refreshBoard()
     m_build->setEnabled(board && !board->scenes.isEmpty());
     m_check->setEnabled(board && !board->scenes.isEmpty());
     m_drawButton->setEnabled(board && !board->scenes.isEmpty());
+    m_drawThingsButton->setEnabled(board && std::any_of(board->scenes.begin(), board->scenes.end(),
+                                                        [](const story::StoryScene& s) {
+                                                            return !story::thingsToShow(s).isEmpty();
+                                                        }));
     m_open->setVisible(!sceneIdForOpening().isEmpty());
     refreshDetails();
 }

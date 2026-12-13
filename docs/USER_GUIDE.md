@@ -498,6 +498,17 @@ such as SD-Turbo in a sub-folder of `D:\CartoonForge\Drawing`; check the
 model's licence before you sell videos. Nothing is sent online, and only
 words are given to the model: nothing of the video you chose is copied.
 
+**Draw Things.** Things the story names (a biscuit packet, a cup, a
+ball…) are simple coloured shapes until they are drawn. Click **Draw
+Things…** (or **Draw Things…** in Check Story) to let the same AI drawing
+model draw each ticked thing as a cartoon picture. It is drawn alone on a
+white background, then cut out, so only the thing is used. Each thing is
+drawn once and used in every scene that names it, and characters can
+hold, give and eat it. Click **Draw**, then **Use Pictures** and **Build
+Scenes**. A thing the model cannot draw clearly is tried twice, then stays
+a simple shape. **Use Simple Shapes** takes the ticked pictures away
+again. Things drawn before start unticked.
+
 **Building again.** After changing the storyboard (or making it again from
 changed text), **Build Scenes** updates the scenes it made before instead of
 adding new ones. It asks first, because changes you made to those scenes in

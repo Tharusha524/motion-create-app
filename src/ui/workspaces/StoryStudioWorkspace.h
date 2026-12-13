@@ -87,6 +87,11 @@ public:
     /// Storyboard scene index → background picture (asset id; "" = the
     /// simple background). One undo step; Build Scenes then uses them.
     bool setScenePictures(const QHash<int, QString>& pictures);
+    /// Opens the window that draws the things the story names (TD-049).
+    void openDrawThings();
+    /// Thing → its drawn picture (asset id; "" = a simple shape) in every
+    /// scene that shows it. One undo step; Build Scenes then uses them.
+    bool setThingPictures(const QHash<QString, QString>& pictures);
     /// Puts a script in place of the story text (one undo step) and, with
     /// makeBoard, makes the storyboard from it.
     bool useScript(const QString& script, bool makeBoard);
@@ -122,6 +127,7 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    void openDrawing(bool things);
     QWidget* buildStoryPanel(QWidget* parent);
     QWidget* buildBoardPanel(QWidget* parent);
     QWidget* buildDetails(QWidget* parent);
@@ -176,6 +182,7 @@ private:
     QPushButton* m_build = nullptr;
     QPushButton* m_check = nullptr;
     QPushButton* m_drawButton = nullptr;
+    QPushButton* m_drawThingsButton = nullptr;
     AppSettings* m_settings = nullptr;
     class QCheckBox* m_showBuild = nullptr;
     QPushButton* m_makeVoices = nullptr;

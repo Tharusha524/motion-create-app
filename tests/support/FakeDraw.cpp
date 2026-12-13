@@ -6,6 +6,8 @@
 //   CRASH -> ends at once as a crash
 //   SLOW  -> 100 steps, 50 ms apart (to test Stop)
 //   NOPIC -> succeeds without writing a picture
+//   "white background" (a thing, TD-049) -> a red disk on white, except
+//   for a single umbrella: plain white (nothing to cut out)
 // The arguments are echoed, one per line, after "args".
 // With "--mode upscale" it reads the size of the --init-img PNG and writes
 // an orange picture 4x as big (a PPM file); an input name with FAIL fails.
@@ -103,6 +105,21 @@ int main(int argc, char** argv)
     if (!f)
         return 3;
     std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+    if (prompt.find("white background") != std::string::npos) {
+        const bool nothing = prompt.find("single umbrella") != std::string::npos;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const int dx = 2 * x - w, dy = 2 * y - h;
+                const bool disk = !nothing && dx * dx + dy * dy < (w * w) / 4;
+                const unsigned char px[3] = {255, static_cast<unsigned char>(disk ? 40 : 255),
+                                             static_cast<unsigned char>(disk ? 40 : 255)};
+                std::fwrite(px, 1, 3, f);
+            }
+        }
+        std::fclose(f);
+        std::printf("save result image to '%s'\n", output.c_str());
+        return 0;
+    }
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             // Sky blue above, grass green below.

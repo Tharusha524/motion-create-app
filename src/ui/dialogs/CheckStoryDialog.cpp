@@ -81,6 +81,9 @@ CheckStoryDialog::CheckStoryDialog(const story::Storyboard& board,
     m_draw = box->addButton(tr("Draw Backgrounds…"), QDialogButtonBox::ActionRole);
     m_draw->setObjectName(QStringLiteral("CheckDrawBackgrounds"));
     connect(m_draw, &QPushButton::clicked, this, [this] { finish(DrawBackgrounds); });
+    m_drawThings = box->addButton(tr("Draw Things…"), QDialogButtonBox::ActionRole);
+    m_drawThings->setObjectName(QStringLiteral("CheckDrawThings"));
+    connect(m_drawThings, &QPushButton::clicked, this, [this] { finish(DrawThings); });
     m_build = box->addButton(tr("Build Scenes"), QDialogButtonBox::AcceptRole);
     m_build->setObjectName(QStringLiteral("CheckBuildScenes"));
     m_build->setProperty("primary", true);
@@ -135,7 +138,7 @@ void CheckStoryDialog::refresh()
                            ? tr("The app can make everything in this story. %n thing(s) will be made when you build.",
                                 nullptr, m_check.count(CheckState::WillMake))
                            : tr("%n thing(s) are missing. Fix them below, or build anyway: missing actions stay still, "
-                                "missing things are left out.",
+                                "missing things are simple shapes.",
                                 nullptr, missing));
 
     QList<scene::AnimationPreset> presets = scene::animationPresets();
@@ -189,8 +192,7 @@ void CheckStoryDialog::refresh()
             } else if (i.kind == CheckKind::Place && i.state == CheckState::Missing) {
                 row->setText(3, tr("Draw Backgrounds…"));
             } else if (i.kind == CheckKind::Object && i.state == CheckState::Missing) {
-                row->setText(3, tr("Left out for now"));
-                row->setToolTip(3, tr("Drawing and holding things comes with the next feature"));
+                row->setText(3, tr("Draw Things…"));
             }
         }
         group->setExpanded(bad > 0 || kind == CheckKind::Character);
@@ -200,6 +202,7 @@ void CheckStoryDialog::refresh()
     });
     m_nearest->setEnabled(anyActions);
     m_draw->setEnabled(m_check.count(CheckKind::Place, CheckState::Missing) > 0);
+    m_drawThings->setEnabled(m_check.count(CheckKind::Object, CheckState::Missing) > 0);
 }
 
 void CheckStoryDialog::finish(Outcome outcome)

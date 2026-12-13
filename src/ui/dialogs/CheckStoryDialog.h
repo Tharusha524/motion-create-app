@@ -21,7 +21,7 @@ class CheckStoryDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum Outcome { Cancelled, Build, DrawBackgrounds };
+    enum Outcome { Cancelled, Build, DrawBackgrounds, DrawThings };
 
     CheckStoryDialog(const story::Storyboard& board,
                      std::function<const character::Character*(const QString&)> findCharacter,
@@ -53,6 +53,7 @@ private:
     QTreeWidget* m_tree = nullptr;
     QPushButton* m_nearest = nullptr;
     QPushButton* m_draw = nullptr;
+    QPushButton* m_drawThings = nullptr;
     QPushButton* m_build = nullptr;
 };
 

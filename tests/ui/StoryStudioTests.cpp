@@ -14,6 +14,7 @@
 #include "ui/dialogs/VideoStyleDialog.h"
 #include "ui/dialogs/DrawBackgroundsDialog.h"
 #include "ui/dialogs/CheckStoryDialog.h"
+#include "core/assets/AssetImageCache.h"
 #include "core/story/StoryCheck.h"
 #include "core/assets/AssetManager.h"
 #include "core/render/Ffmpeg.h"
@@ -663,6 +664,95 @@ TEST(StoryStudio, DrawsBackgroundsWithAI)
     EXPECT_EQ(f.project().story().board.scenes.at(1).picture, changes.value(1));
     f.undo().undo();
     EXPECT_EQ(f.project().story().board.scenes.at(0).picture, changes.value(0));
+}
+
+// Drawing the things a story names (TD-049): each once, cut out; a thing
+// that cannot be cut out stays a simple shape.
+TEST(StoryStudio, DrawsThingsWithAI)
+{
+    StoryFixture f;
+    f.studio->setStoryText(s("Scene 1: The shop\nCharacters: Mia, Leo\nMia gives a ball to Leo.\n"
+                             "Leo holds an umbrella.\n\nScene 2: The street\nCharacters: Leo\nLeo throws the ball.\n"));
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    auto* button = f.find<QPushButton>("DrawThingsButton");
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->isEnabled());
+
+    const QDir root(QDir(f.tmp->path()).filePath(QStringLiteral("drawing")));
+    QDir().mkpath(root.filePath(QStringLiteral("engine")));
+    QDir().mkpath(root.filePath(QStringLiteral("turbo")));
+    ASSERT_TRUE(QFile::copy(QStringLiteral(CF_FAKE_DRAW), root.filePath(QStringLiteral("engine/sd-cli.exe"))));
+    {
+        QFile m(root.filePath(QStringLiteral("turbo/sd_turbo.gguf")));
+        ASSERT_TRUE(m.open(QIODevice::WriteOnly));
+        m.write("GGUF");
+        ASSERT_TRUE(m.resize(51LL * 1024 * 1024));
+    }
+    Project* project = &f.project();
+    auto import = [project](const QString& file) -> Result<QString> {
+        auto r = project->assets().importFile(file);
+        if (!r.ok())
+            return r.status();
+        return r.value().record.id;
+    };
+    const QString work = QDir(f.tmp->path()).filePath(QStringLiteral("work"));
+
+    DrawBackgroundsDialog dialog(DrawBackgroundsDialog::Kind::Things, root.path(), {},
+                                 f.project().story().board.scenes, {}, QSizeF(640, 360), work, import,
+                                 f.window.get());
+    dialog.show();
+    EXPECT_EQ(dialog.windowTitle(), s("Draw Things"));
+    EXPECT_EQ(dialog.things(), (QStringList{s("ball"), s("umbrella")})); // the ball once
+    EXPECT_TRUE(dialog.promptFor(0).startsWith(s("a single ball"))) << dialog.promptFor(0).toStdString();
+    QSignalSpy done(&dialog, &DrawBackgroundsDialog::drawingFinished);
+    ASSERT_TRUE(dialog.startDrawing());
+    ASSERT_TRUE(done.wait(30000));
+    EXPECT_TRUE(done.first().first().toBool()) << dialog.status().toStdString();
+    EXPECT_TRUE(dialog.status().contains(s("1 of 2 thing"))) << dialog.status().toStdString();
+    EXPECT_TRUE(dialog.status().contains(s("umbrella"))) << dialog.status().toStdString();
+    const QHash<QString, QString> changes = dialog.thingChanges();
+    ASSERT_EQ(changes.size(), 1);
+    ASSERT_TRUE(changes.contains(s("ball")));
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("draw-things-dialog.png")));
+    // The picture is cut out: see-through corners, a red disk.
+    const QImage ball = f.project().assetImages().image(changes.value(s("ball")));
+    ASSERT_FALSE(ball.isNull());
+    EXPECT_EQ(qAlpha(ball.pixel(0, 0)), 0);
+    EXPECT_GT(qRed(ball.pixel(ball.width() / 2, ball.height() / 2)), 200);
+
+    // Using it is one undo step; both scenes with a ball get it.
+    const int steps = f.undo().count();
+    ASSERT_TRUE(f.studio->setThingPictures(changes));
+    EXPECT_EQ(f.undo().count(), steps + 1);
+    for (int i : {0, 1})
+        EXPECT_EQ(story::thingPicture(f.project().story().board.scenes.at(i), s("ball")), changes.value(s("ball")));
+    f.studio->setShowBuildTour(false);
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    const scene::Scene* shop = f.project().scenes().find(f.project().story().board.scenes.at(0).sceneId);
+    ASSERT_NE(shop, nullptr);
+    const scene::SceneObject* drawnBall = nullptr;
+    const scene::SceneObject* umbrella = nullptr;
+    for (const scene::SceneObject& o : shop->objects) {
+        if (o.name == s("ball"))
+            drawnBall = &o;
+        if (o.name == s("umbrella"))
+            umbrella = &o;
+    }
+    ASSERT_NE(drawnBall, nullptr);
+    EXPECT_EQ(drawnBall->kind, scene::SceneObjectKind::Image);
+    EXPECT_EQ(drawnBall->refId, changes.value(s("ball")));
+    ASSERT_NE(umbrella, nullptr);
+    EXPECT_EQ(umbrella->kind, scene::SceneObjectKind::Shape);
+
+    // Drawn before: unticked when the window opens again.
+    DrawBackgroundsDialog again(DrawBackgroundsDialog::Kind::Things, root.path(), {},
+                                f.project().story().board.scenes, {}, QSizeF(640, 360), work, import);
+    auto* list = again.findChild<QListWidget*>(QStringLiteral("DrawScenes"));
+    ASSERT_EQ(list->count(), 2);
+    EXPECT_EQ(list->item(0)->checkState(), Qt::Unchecked);
+    EXPECT_EQ(list->item(1)->checkState(), Qt::Checked);
 }
 
 // Check Story (TD-043): the list of what the story needs, fixing actions

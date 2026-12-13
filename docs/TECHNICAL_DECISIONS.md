@@ -1181,3 +1181,34 @@ outside paint program. Onion peeling is simple, fast for brush-sized areas
 and needs no model.
 
 **Consequences:** see KI-072.
+
+## TD-049 — AI-drawn things (2026-12-13)
+
+**Decision:** the Draw Backgrounds window gets a second mode, *Draw
+Things* (opened from Story Studio's **Draw Things…** or from Check Story).
+Its list holds the things the storyboard's scenes show (`thingsToShow`:
+`objectsInText` over the scene's words, minus what its scene template has
+already), each once. `thingRequest` asks the same local model for a single
+flat cartoon object, whole and centred, on a plain white background (no
+hands, scenery, shadow or text; square, seed from the thing's name).
+`thingPicture` cuts the background away by a flood from the edges like
+`removeBackground`, but decided on a blurred copy (SD-Turbo's "white" is a
+speckled off-white with dark corners; thin dark outlines still stop the
+flood), then keeps only the biggest connected piece (dark corners, a
+separate shadow and crumbs drop away) and crops it. The picture is refused
+when that piece fills the picture edge to edge (a whole scene was drawn)
+or is under 1 % of it, and then drawn once more with another seed before
+the thing stays a simple shape. A drawn picture takes the
+style's colours (`fitToStyle`), joins the project's assets and is stored
+as a `StoryProp` in every scene that shows the thing (`withThingPicture`,
+one undo step); building already turns props into image objects (TD-044).
+Check Story counts a thing with a picture as ready and offers **Draw
+Things…** for the rest.
+
+**Why:** the user wants any story to give a good cartoon, filling gaps
+instead of leaving coloured boxes; one picture per thing keeps a biscuit
+packet the same in every scene and costs one drawing, not one per scene.
+Drawing on white and cutting out reuses the cut-out code and needs no
+second model (no background-removal network).
+
+**Consequences:** see KI-073.

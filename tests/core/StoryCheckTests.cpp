@@ -152,3 +152,44 @@ TEST(StoryCheck, ListsWhatIsReadyMadeOrMissing)
     const StoryCheck again = checkStory(fixed, [&](const QString& id) { return id == mia.id ? &mia : nullptr; });
     EXPECT_LT(again.count(CheckKind::Action, CheckState::Missing), c.count(CheckKind::Action, CheckState::Missing));
 }
+
+// Drawn things (TD-049): what each scene shows, one picture for a thing in
+// every scene that names it, and Check Story counts it as ready.
+TEST(StoryCheck, DrawnThings)
+{
+    const ParseResult r = parseStory(s("Scene 1: The shop\nCharacters: Mia, Leo\n"
+                                       "Mia gives a biscuit packet to Leo.\n\n"
+                                       "Scene 2: The park\nSetting: park\nCharacters: Leo\n"
+                                       "Leo eats the biscuit packet on the bench.\n\n"
+                                       "Scene 3: Home\nCharacters: Mia\nMia reads a book.\n"));
+    ASSERT_EQ(r.board.scenes.size(), 3);
+    EXPECT_EQ(thingsToShow(r.board.scenes.at(0)), (QStringList{s("biscuit packet")}));
+    // The park has a bench already.
+    EXPECT_EQ(thingsToShow(r.board.scenes.at(1)), (QStringList{s("biscuit packet")}));
+    EXPECT_EQ(thingsToShow(r.board.scenes.at(2)), (QStringList{s("book")}));
+
+    auto missingThings = [](const Storyboard& b) {
+        const StoryCheck c = checkStory(b, [](const QString&) { return nullptr; });
+        return c.count(CheckKind::Object, CheckState::Missing);
+    };
+    EXPECT_EQ(missingThings(r.board), 3);
+
+    Storyboard drawn = withThingPicture(r.board, s("Biscuit Packet"), s("asset-1"));
+    EXPECT_EQ(thingPicture(drawn.scenes.at(0), s("biscuit packet")), s("asset-1"));
+    EXPECT_EQ(thingPicture(drawn.scenes.at(1), s("biscuit packet")), s("asset-1"));
+    EXPECT_TRUE(drawn.scenes.at(2).props.isEmpty());
+    EXPECT_EQ(missingThings(drawn), 1);
+    const StoryCheck c = checkStory(drawn, [](const QString&) { return nullptr; });
+    for (const CheckItem& i : c.items) {
+        if (i.kind == CheckKind::Object && i.name == s("biscuit packet"))
+            EXPECT_TRUE(i.detail.contains(s("drawn by AI"))) << i.detail.toStdString();
+    }
+
+    // Drawing again replaces it; an empty id goes back to a shape.
+    drawn = withThingPicture(drawn, s("biscuit packet"), s("asset-2"));
+    ASSERT_EQ(drawn.scenes.at(0).props.size(), 1);
+    EXPECT_EQ(drawn.scenes.at(0).props.first().assetId, s("asset-2"));
+    drawn = withThingPicture(drawn, s("biscuit packet"), QString());
+    EXPECT_TRUE(drawn.scenes.at(0).props.isEmpty());
+    EXPECT_EQ(drawn, r.board);
+}

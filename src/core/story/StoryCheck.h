@@ -53,6 +53,17 @@ StoryCheck checkStory(const Storyboard& board,
 /// Sinhala; words that follow each other make one thing. Each once.
 QStringList objectsInText(const QString& text);
 
+/// Things a scene names that its background does not have (TD-049): what
+/// building adds as a drawn picture or, without one, a simple shape.
+QStringList thingsToShow(const StoryScene& scene);
+
+/// The drawn picture (asset id) a scene has for a thing, or "".
+QString thingPicture(const StoryScene& scene, const QString& thing);
+
+/// The storyboard with a drawn picture for a thing in every scene that
+/// shows it; an empty asset id takes the picture away (a simple shape).
+Storyboard withThingPicture(Storyboard board, const QString& thing, const QString& assetId);
+
 /// The motion that comes closest to a verb the story reader does not know
 /// ("asks" → talk, "hugs" → hug, "gives" → point); "" when there is none.
 QString closestMotion(const QString& verb);

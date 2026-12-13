@@ -1,5 +1,6 @@
 #include "ui/dialogs/DrawBackgroundsDialog.h"
 
+#include "core/story/StoryCheck.h"
 #include "core/story/StoryParser.h"
 
 #include <QComboBox>
@@ -39,7 +40,17 @@ DrawBackgroundsDialog::DrawBackgroundsDialog(const QString& folder, const QStrin
                                              const QList<story::StoryScene>& scenes, const style::VideoStyle& style,
                                              const QSizeF& videoSize, const QString& workFolder,
                                              ImportPicture importPicture, QWidget* parent)
+    : DrawBackgroundsDialog(Kind::Backgrounds, folder, modelId, scenes, style, videoSize, workFolder,
+                            std::move(importPicture), parent)
+{
+}
+
+DrawBackgroundsDialog::DrawBackgroundsDialog(Kind kind, const QString& folder, const QString& modelId,
+                                             const QList<story::StoryScene>& scenes, const style::VideoStyle& style,
+                                             const QSizeF& videoSize, const QString& workFolder,
+                                             ImportPicture importPicture, QWidget* parent)
     : QDialog(parent)
+    , m_kind(kind)
     , m_folder(folder)
     , m_wantedModel(modelId)
     , m_scenes(scenes)
@@ -48,16 +59,32 @@ DrawBackgroundsDialog::DrawBackgroundsDialog(const QString& folder, const QStrin
     , m_work(workFolder)
     , m_import(std::move(importPicture))
 {
-    setWindowTitle(tr("Draw Backgrounds"));
-    setObjectName(QStringLiteral("DrawBackgroundsDialog"));
+    const bool things = kind == Kind::Things;
+    if (things) {
+        for (const story::StoryScene& s : m_scenes) {
+            for (const QString& t : story::thingsToShow(s)) {
+                if (!m_things.contains(t))
+                    m_things << t;
+            }
+        }
+    }
+    setWindowTitle(things ? tr("Draw Things") : tr("Draw Backgrounds"));
+    setObjectName(things ? QStringLiteral("DrawThingsDialog") : QStringLiteral("DrawBackgroundsDialog"));
     resize(680, 600);
 
     auto* l = new QVBoxLayout(this);
+    const QString styled = style.isEmpty() ? QString() : tr(" in the colours of your video style");
     auto* intro = new QLabel(
-        tr("An AI drawing model on this computer draws a new background picture for each ticked scene: the place "
-           "the scene is in, as an empty cartoon background%1. Characters are added on top when the scenes are "
-           "built. Drawing takes from a few seconds to a few minutes a picture, depending on the computer.")
-            .arg(style.isEmpty() ? QString() : tr(" in the colours and light of your video style")),
+        things ? tr("An AI drawing model on this computer draws each ticked thing the story names (a biscuit "
+                    "packet, a cup …) as a cartoon picture%1, cut out from its background. It is drawn once and "
+                    "used in every scene that names it; characters can hold it. Things not drawn are simple "
+                    "coloured shapes. Drawing takes from a few seconds to a few minutes a picture.")
+                     .arg(styled)
+               : tr("An AI drawing model on this computer draws a new background picture for each ticked scene: "
+                    "the place the scene is in, as an empty cartoon background%1. Characters are added on top when "
+                    "the scenes are built. Drawing takes from a few seconds to a few minutes a picture, depending "
+                    "on the computer.")
+                     .arg(style.isEmpty() ? QString() : tr(" in the colours and light of your video style")),
         this);
     intro->setWordWrap(true);
     l->addWidget(intro);
@@ -118,16 +145,17 @@ DrawBackgroundsDialog::DrawBackgroundsDialog(const QString& folder, const QStrin
     m_stop->setObjectName(QStringLiteral("DrawStop"));
     connect(m_stop, &QPushButton::clicked, this, &DrawBackgroundsDialog::stop);
     actions->addWidget(m_stop);
-    m_simple = new QPushButton(tr("Use Simple Backgrounds"), this);
+    m_simple = new QPushButton(things ? tr("Use Simple Shapes") : tr("Use Simple Backgrounds"), this);
     m_simple->setObjectName(QStringLiteral("DrawSimple"));
-    m_simple->setToolTip(tr("The ticked scenes go back to the app's own shapes."));
+    m_simple->setToolTip(things ? tr("The ticked things go back to simple coloured shapes.")
+                                : tr("The ticked scenes go back to the app's own shapes."));
     connect(m_simple, &QPushButton::clicked, this, &DrawBackgroundsDialog::useSimpleBackgrounds);
     actions->addWidget(m_simple);
     actions->addStretch();
     l->addLayout(actions);
 
     auto* box = new QDialogButtonBox(this);
-    m_use = box->addButton(tr("Use Backgrounds"), QDialogButtonBox::AcceptRole);
+    m_use = box->addButton(things ? tr("Use Pictures") : tr("Use Backgrounds"), QDialogButtonBox::AcceptRole);
     m_use->setObjectName(QStringLiteral("DrawUse"));
     box->addButton(QDialogButtonBox::Cancel);
     connect(box, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -181,7 +209,7 @@ void DrawBackgroundsDialog::refreshTools()
     const int i = m_model->currentIndex();
     if (i >= 0 && i < m_models.size()) {
         const draw::DrawingModel& m = m_models.at(i);
-        const QSize size = draw::drawingSize(m_videoSize, m.side);
+        const QSize size = requestFor(0, m).size;
         lines << tr("Licence: %1 · %2 · pictures of %3 × %4, %n step(s)", nullptr, m.steps)
                      .arg(m.licence.toHtmlEscaped(), QLocale().formattedDataSize(m.sizeBytes))
                      .arg(size.width())
@@ -214,14 +242,63 @@ QString DrawBackgroundsDialog::lightFor(const story::StoryScene& scene) const
     return {};
 }
 
+int DrawBackgroundsDialog::entryCount() const
+{
+    return m_kind == Kind::Things ? int(m_things.size()) : int(m_scenes.size());
+}
+
+QString DrawBackgroundsDialog::entryTitle(int index) const
+{
+    if (m_kind == Kind::Things)
+        return m_things.value(index);
+    return sceneTitle(m_scenes.at(index), index);
+}
+
+QString DrawBackgroundsDialog::pictureBefore(int index) const
+{
+    if (m_kind == Kind::Backgrounds)
+        return m_scenes.at(index).picture;
+    for (const story::StoryScene& s : m_scenes) {
+        if (const QString id = story::thingPicture(s, m_things.value(index)); !id.isEmpty())
+            return id;
+    }
+    return {};
+}
+
+draw::DrawRequest DrawBackgroundsDialog::requestFor(int index, const draw::DrawingModel& model) const
+{
+    if (m_kind == Kind::Things)
+        return draw::thingRequest(m_things.value(index), m_style, model.side);
+    if (index < 0 || index >= m_scenes.size())
+        return draw::backgroundRequest({}, {}, {}, m_style, m_videoSize, model.side);
+    const story::StoryScene& s = m_scenes.at(index);
+    return draw::backgroundRequest(placeFor(s), s.setting, lightFor(s), m_style, m_videoSize, model.side);
+}
+
+QString DrawBackgroundsDialog::noun(int n) const
+{
+    return m_kind == Kind::Things ? tr("%n thing(s)", nullptr, n) : tr("%n background(s)", nullptr, n);
+}
+
 QString DrawBackgroundsDialog::promptFor(int scene) const
 {
-    if (scene < 0 || scene >= m_scenes.size())
+    if (scene < 0 || scene >= entryCount())
         return {};
-    const story::StoryScene& s = m_scenes.at(scene);
     const int i = m_model->currentIndex();
-    const int side = (i >= 0 && i < m_models.size()) ? m_models.at(i).side : 512;
-    return draw::backgroundRequest(placeFor(s), s.setting, lightFor(s), m_style, m_videoSize, side).prompt;
+    draw::DrawingModel model;
+    if (i >= 0 && i < m_models.size())
+        model = m_models.at(i);
+    return requestFor(scene, model).prompt;
+}
+
+QHash<QString, QString> DrawBackgroundsDialog::thingChanges() const
+{
+    QHash<QString, QString> out;
+    if (m_kind != Kind::Things)
+        return out;
+    for (auto it = m_changes.cbegin(); it != m_changes.cend(); ++it)
+        out.insert(m_things.value(it.key()), it.value());
+    return out;
 }
 
 void DrawBackgroundsDialog::refreshScenes()
@@ -231,22 +308,30 @@ void DrawBackgroundsDialog::refreshScenes()
         checked << (m_list->item(i)->checkState() == Qt::Checked);
     const QSignalBlocker block(m_list);
     m_list->clear();
-    for (int i = 0; i < m_scenes.size(); ++i) {
-        const story::StoryScene& s = m_scenes.at(i);
-        const QString picture = m_changes.contains(i) ? m_changes.value(i) : s.picture;
-        const QString place = placeFor(s);
+    const bool things = m_kind == Kind::Things;
+    for (int i = 0; i < entryCount(); ++i) {
+        const QString before = pictureBefore(i);
+        const QString picture = m_changes.contains(i) ? m_changes.value(i) : before;
         QString state;
         if (i == m_current)
             state = tr("drawing…");
         else if (!picture.isEmpty())
             state = m_changes.contains(i) ? tr("new picture") : tr("drawn before");
         else
-            state = tr("simple background");
-        auto* item = new QListWidgetItem(
-            tr("%1\n%2 · %3").arg(sceneTitle(s, i), place.isEmpty() ? tr("place from its background") : place, state),
-            m_list);
+            state = things ? tr("simple shape") : tr("simple background");
+        QString text;
+        if (things) {
+            text = tr("%1\n%2").arg(entryTitle(i), state);
+        } else {
+            const QString place = placeFor(m_scenes.at(i));
+            text = tr("%1\n%2 · %3").arg(entryTitle(i), place.isEmpty() ? tr("place from its background") : place,
+                                         state);
+        }
+        auto* item = new QListWidgetItem(text, m_list);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable);
-        item->setCheckState(i < checked.size() ? (checked.at(i) ? Qt::Checked : Qt::Unchecked) : Qt::Checked);
+        // Things drawn before start unticked; every scene starts ticked.
+        const bool tick = i < checked.size() ? checked.at(i) : !(things && !before.isEmpty());
+        item->setCheckState(tick ? Qt::Checked : Qt::Unchecked);
         item->setToolTip(tr("The model is asked for: %1").arg(promptFor(i)));
         if (m_previews.contains(i) && !m_changes.value(i).isEmpty())
             item->setIcon(QIcon(QPixmap::fromImage(m_previews.value(i).scaledToHeight(kThumbHeight,
@@ -300,23 +385,25 @@ bool DrawBackgroundsDialog::startDrawing()
 
 void DrawBackgroundsDialog::drawNext()
 {
-    const int total = m_done + m_failed + int(m_queue.size());
-    if (m_queue.isEmpty()) {
+    const int total = m_done + m_failed + int(m_queue.size()) + (m_tries > 0 ? 1 : 0);
+    if (m_tries == 0 && m_queue.isEmpty()) {
         m_current = -1;
         if (m_failed == 0)
-            finish(tr("%n background(s) drawn. Click Use Backgrounds, then Build Scenes to see them.", nullptr,
-                      m_done),
+            finish(tr("%1 drawn. Click %2, then Build Scenes to see them.")
+                       .arg(noun(m_done), m_use->text().remove(QLatin1Char('&'))),
                    true);
         else
-            finish(tr("%1 of %2 backgrounds drawn; %3").arg(m_done).arg(total).arg(m_status->text()), m_done > 0);
+            finish(tr("%1 of %2 drawn; %3").arg(m_done).arg(noun(total)).arg(m_status->text()), m_done > 0);
         return;
     }
-    m_current = m_queue.takeFirst();
-    const story::StoryScene& s = m_scenes.at(m_current);
+    if (m_tries == 0)
+        m_current = m_queue.takeFirst();
     const draw::DrawingModel model = m_models.at(m_model->currentIndex());
-    const draw::DrawRequest request =
-        draw::backgroundRequest(placeFor(s), s.setting, lightFor(s), m_style, m_videoSize, model.side);
-    const QString out = QDir(m_work).filePath(QStringLiteral("scene-%1.png").arg(m_current + 1));
+    draw::DrawRequest request = requestFor(m_current, model);
+    request.seed = (request.seed + quint32(m_tries) * 7919u) & 0x7fffffff; // another try: another picture
+    const QString out = QDir(m_work).filePath(
+        QStringLiteral("%1-%2.png").arg(m_kind == Kind::Things ? QStringLiteral("thing") : QStringLiteral("scene"))
+            .arg(m_current + 1));
     m_job = new draw::DrawJob(m_engine, model, request, out, this);
     connect(m_job, &draw::DrawJob::progress, this, [this, total](int step, int steps) {
         const double part = steps > 0 ? double(step) / steps : 0.0;
@@ -324,7 +411,7 @@ void DrawBackgroundsDialog::drawNext()
     });
     connect(m_job, &draw::DrawJob::finished, this, &DrawBackgroundsDialog::pictureDone);
     m_status->setText(tr("Drawing %1 (%2 of %3)… The first picture also loads the model.")
-                          .arg(sceneTitle(s, m_current))
+                          .arg(entryTitle(m_current))
                           .arg(m_done + m_failed + 1)
                           .arg(total));
     m_progress->setValue(int(100.0 * (m_done + m_failed) / std::max(1, total)));
@@ -343,19 +430,41 @@ void DrawBackgroundsDialog::pictureDone(const Status& result)
     if (cancelled) {
         m_queue.clear();
         m_current = -1;
-        finish(tr("Stopped. %n background(s) were drawn before.", nullptr, m_done), m_done > 0);
+        m_tries = 0;
+        finish(tr("Stopped. Drawn before that: %1.").arg(noun(m_done)), m_done > 0);
         return;
     }
     if (!result.ok()) {
         ++m_failed;
+        m_tries = 0;
         m_status->setText(result.error());
         if (job)
             qWarning().noquote() << "Drawing failed:" << result.error() << "\n" << job->lastLines().join(u'\n');
         drawNext();
         return;
     }
+    // A thing is cut out from its plain background; when none is left (the
+    // model drew a whole scene), it is drawn once more with another seed.
+    QImage drawn(file);
+    if (m_kind == Kind::Things) {
+        drawn = draw::thingPicture(drawn);
+        if (drawn.isNull()) {
+            QFile::remove(file);
+            if (++m_tries < 2) {
+                drawNext();
+                return;
+            }
+            m_tries = 0;
+            ++m_failed;
+            m_status->setText(tr("No clear %1 could be cut out of the drawings; it stays a simple shape.")
+                                  .arg(entryTitle(m_current)));
+            drawNext();
+            return;
+        }
+    }
+    m_tries = 0;
     // The picture takes the style's colours, then joins the project.
-    const QImage fitted = draw::fitToStyle(QImage(file), m_style);
+    const QImage fitted = draw::fitToStyle(drawn, m_style);
     const QString finished = QDir(m_work).filePath(
         QStringLiteral("%1-%2.png").arg(m_current + 1).arg(QDateTime::currentMSecsSinceEpoch()));
     Result<QString> asset = Status::failure(tr("The picture could not be saved."));
@@ -388,17 +497,21 @@ void DrawBackgroundsDialog::useSimpleBackgrounds()
     for (int i = 0; i < m_list->count(); ++i) {
         if (m_list->item(i)->checkState() != Qt::Checked)
             continue;
-        const QString now = m_changes.contains(i) ? m_changes.value(i) : m_scenes.at(i).picture;
+        const QString now = m_changes.contains(i) ? m_changes.value(i) : pictureBefore(i);
         if (now.isEmpty())
             continue;
-        if (m_scenes.at(i).picture.isEmpty())
+        if (pictureBefore(i).isEmpty())
             m_changes.remove(i); // only drawn here: forget it
         else
             m_changes.insert(i, QString());
         ++n;
     }
-    m_status->setText(n > 0 ? tr("%n scene(s) will use the simple background. Click Use Backgrounds.", nullptr, n)
-                            : tr("The ticked scenes already use the simple background."));
+    if (m_kind == Kind::Things)
+        m_status->setText(n > 0 ? tr("%n thing(s) will be simple shapes. Click Use Pictures.", nullptr, n)
+                                : tr("The ticked things are simple shapes already."));
+    else
+        m_status->setText(n > 0 ? tr("%n scene(s) will use the simple background. Click Use Backgrounds.", nullptr, n)
+                                : tr("The ticked scenes already use the simple background."));
     refreshScenes();
 }
 

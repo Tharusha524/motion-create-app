@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonDocument>
+#include <QPainter>
 #include <QTest>
 
 #include <gtest/gtest.h>
@@ -224,6 +225,49 @@ TEST(Drawing, PlacesAndPrompts)
     EXPECT_FALSE(park.prompt.contains(s("palette")));
 }
 
+// Things a story names (TD-049): one object on white, cut out and cropped.
+TEST(Drawing, ThingsAreDrawnAlone)
+{
+    const DrawRequest packet = thingRequest(s(" Biscuit  Packet "), mutedStyle(), 512);
+    EXPECT_TRUE(packet.prompt.startsWith(s("a single biscuit packet,"))) << str(packet.prompt);
+    EXPECT_TRUE(packet.prompt.contains(s("white background")));
+    EXPECT_TRUE(packet.prompt.contains(s("muted")));
+    EXPECT_TRUE(packet.negative.contains(s("hands")));
+    EXPECT_EQ(packet.size, QSize(512, 512));
+    EXPECT_EQ(thingRequest(s("biscuit packet"), {}, 512).seed, packet.seed);
+    EXPECT_NE(thingRequest(s("cup"), {}, 512).seed, packet.seed);
+    EXPECT_EQ(thingRequest(s("cup"), {}, 2000).size, QSize(1024, 1024));
+    for (const char* word : {"muted", "pastel", "vivid"}) // no style: no colour words
+        EXPECT_FALSE(thingRequest(s("cup"), {}, 512).prompt.contains(s(word)));
+
+    // A red cup on a slightly grey-white background: cut out and cropped.
+    QImage drawn(200, 200, QImage::Format_RGB32);
+    drawn.fill(QColor(246, 244, 240));
+    {
+        QPainter p(&drawn);
+        p.setPen(QPen(Qt::black, 3));
+        p.setBrush(QColor(200, 40, 40));
+        p.drawRoundedRect(QRectF(70, 60, 60, 80), 8, 8);
+    }
+    const QImage cup = thingPicture(drawn);
+    ASSERT_FALSE(cup.isNull());
+    EXPECT_LT(cup.width(), 90);
+    EXPECT_LT(cup.height(), 110);
+    EXPECT_EQ(qAlpha(cup.pixel(0, 0)), 0);
+    EXPECT_EQ(cup.pixelColor(cup.width() / 2, cup.height() / 2), QColor(200, 40, 40));
+
+    // Only background, or a picture filling everything: nothing to use.
+    QImage blank(200, 200, QImage::Format_RGB32);
+    blank.fill(Qt::white);
+    EXPECT_TRUE(thingPicture(blank).isNull());
+    QImage scene(200, 200, QImage::Format_RGB32);
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x)
+            scene.setPixelColor(x, y, QColor::fromHsv((x * 2 + y) % 360, 200, 200));
+    EXPECT_TRUE(thingPicture(scene).isNull());
+    EXPECT_TRUE(thingPicture(QImage()).isNull());
+}
+
 TEST(Drawing, PicturesTakeTheStyleColours)
 {
     QImage img(32, 16, QImage::Format_RGB32);
@@ -374,6 +418,75 @@ TEST(Drawing, RealModel)
     if (const QString keep = qEnvironmentVariable("CF_TEST_DRAW_KEEP"); !keep.isEmpty()) {
         QFile::remove(keep);
         fitToStyle(picture, mutedStyle()).save(keep);
+    }
+}
+
+// Draws things with a real model when CF_TEST_DRAW_DIR names a drawing
+// folder; CF_TEST_DRAW_THINGS lists them ("biscuit packet,cup"), and
+// CF_TEST_DRAW_OUT keeps the drawn and cut-out pictures (TD-049).
+TEST(Drawing, RealThings)
+{
+    const QString dir = qEnvironmentVariable("CF_TEST_DRAW_DIR");
+    if (dir.isEmpty())
+        GTEST_SKIP() << "set CF_TEST_DRAW_DIR to a folder with sd-cli and a model";
+    const QString engine = findDrawingEngine(dir);
+    const QList<DrawingModel> models = findDrawingModels(dir);
+    ASSERT_FALSE(engine.isEmpty());
+    ASSERT_FALSE(models.isEmpty());
+    QStringList things = qEnvironmentVariable("CF_TEST_DRAW_THINGS").split(QLatin1Char(','), Qt::SkipEmptyParts);
+    if (things.isEmpty())
+        things = {s("biscuit packet"), s("cup"), s("umbrella")};
+    auto tmp = test::makeTempDir();
+    const QString keep = qEnvironmentVariable("CF_TEST_DRAW_OUT");
+    if (!keep.isEmpty())
+        QDir().mkpath(keep);
+    int cut = 0;
+    for (const QString& thing : things) {
+        const DrawRequest r = thingRequest(thing, {}, models.first().side);
+        const QString out = QDir(tmp->path()).filePath(s("thing.png"));
+        QFile::remove(out);
+        DrawJob job(engine, models.first(), r, out);
+        QElapsedTimer clock;
+        clock.start();
+        JobRun run = runJob(job, -1, 15 * 60 * 1000);
+        ASSERT_TRUE(run.result && run.result->ok()) << str(run.result ? run.result->error() : QString());
+        const QImage drawn(out);
+        const QImage picture = thingPicture(drawn);
+        cut += picture.isNull() ? 0 : 1;
+        std::cout << str(thing) << ": " << clock.elapsed() / 1000.0 << " s, "
+                  << (picture.isNull() ? std::string("not cut out")
+                                       : std::to_string(picture.width()) + "x" + std::to_string(picture.height()))
+                  << "\n";
+        if (!keep.isEmpty()) {
+            const QString name = QString(thing).replace(QLatin1Char(' '), QLatin1Char('-'));
+            drawn.save(QDir(keep).filePath(name + s("-drawn.png")));
+            if (!picture.isNull())
+                picture.save(QDir(keep).filePath(name + s("-cut.png")));
+        }
+    }
+    EXPECT_GT(cut, 0);
+}
+
+// Cuts out drawn things saved before (the *-drawn.png files RealThings
+// keeps) when CF_TEST_THING_DIR names their folder, writing *-cut.png.
+TEST(Drawing, RealThingCutOut)
+{
+    const QString dir = qEnvironmentVariable("CF_TEST_THING_DIR");
+    if (dir.isEmpty())
+        GTEST_SKIP() << "set CF_TEST_THING_DIR to a folder with *-drawn.png pictures";
+    const QFileInfoList files = QDir(dir).entryInfoList({s("*-drawn.png")}, QDir::Files, QDir::Name);
+    ASSERT_FALSE(files.isEmpty());
+    for (const QFileInfo& f : files) {
+        const QImage picture = thingPicture(QImage(f.filePath()));
+        const QString cut = f.filePath().replace(s("-drawn.png"), s("-cut.png"));
+        QFile::remove(cut);
+        std::cout << str(f.fileName()) << ": "
+                  << (picture.isNull() ? std::string("not cut out")
+                                       : std::to_string(picture.width()) + "x" + std::to_string(picture.height()))
+                  << "\n";
+        if (!picture.isNull())
+            picture.save(cut);
+        EXPECT_FALSE(picture.isNull()) << str(f.fileName());
     }
 }
 

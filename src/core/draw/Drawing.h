@@ -85,6 +85,18 @@ QString colourName(const QColor& colour);
 DrawRequest backgroundRequest(const QString& place, const QString& templateId, const QString& light,
                               const style::VideoStyle& style, const QSizeF& videoSize, int side);
 
+/// What to ask for one thing a story names ("biscuit packet"), drawn alone
+/// on a plain white background so it can be cut out (TD-049): a flat 2D
+/// cartoon object in the style's colours, about side × side pixels. The
+/// seed comes from the thing, so drawing it again gives the same picture.
+DrawRequest thingRequest(const QString& thing, const style::VideoStyle& style, int side);
+
+/// A drawn thing made ready for a scene: the plain background cut away and
+/// the picture cropped to the thing. Null when nothing is left (the model
+/// drew only background) or the thing fills the whole picture edge to edge
+/// (it could not be cut out).
+QImage thingPicture(const QImage& drawn);
+
 /// Moves a drawn picture's colours toward the style (as style::harmonize
 /// does for shapes); without a style the picture is unchanged.
 QImage fitToStyle(const QImage& image, const style::VideoStyle& style);

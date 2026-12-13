@@ -22,13 +22,21 @@ namespace cf::ui {
 /// AI drawing (TD-037): draws a background picture for storyboard scenes
 /// with a local image model, in the story's video style. One scene is drawn
 /// at a time; the pictures are added to the project's assets and the
-/// scenes use them when they are built.
+/// scenes use them when they are built. In the Things mode (TD-049) it
+/// draws the things the story names instead, each once, cut out from a
+/// plain background.
 class DrawBackgroundsDialog : public QDialog {
     Q_OBJECT
 
 public:
     /// Adds a finished picture file to the project; gives its asset id.
     using ImportPicture = std::function<Result<QString>(const QString& file)>;
+    enum class Kind { Backgrounds, Things };
+
+    DrawBackgroundsDialog(Kind kind, const QString& folder, const QString& modelId,
+                          const QList<story::StoryScene>& scenes, const style::VideoStyle& style,
+                          const QSizeF& videoSize, const QString& workFolder, ImportPicture importPicture,
+                          QWidget* parent = nullptr);
 
     DrawBackgroundsDialog(const QString& folder, const QString& modelId, const QList<story::StoryScene>& scenes,
                           const style::VideoStyle& style, const QSizeF& videoSize, const QString& workFolder,
@@ -49,10 +57,15 @@ public:
     void useSimpleBackgrounds();
 
     /// Scene index → asset id of its new picture ("" = simple background),
-    /// for the scenes changed here.
+    /// for the scenes changed here (in the Things mode: index into things()).
     QHash<int, QString> changes() const { return m_changes; }
+    /// Things mode: thing → asset id of its new picture ("" = simple shape).
+    QHash<QString, QString> thingChanges() const;
+    /// Things mode: the things the scenes show, each once.
+    QStringList things() const { return m_things; }
+    Kind kind() const { return m_kind; }
     QString status() const;
-    /// What the model is asked to draw for a scene.
+    /// What the model is asked to draw for a scene (or thing).
     QString promptFor(int scene) const;
 
     void reject() override;
@@ -69,7 +82,15 @@ private:
     void finish(const QString& text, bool ok);
     QString placeFor(const story::StoryScene& scene) const;
     QString lightFor(const story::StoryScene& scene) const;
+    int entryCount() const;
+    QString entryTitle(int index) const;
+    QString pictureBefore(int index) const; ///< Asset id it had before ("" = none)
+    draw::DrawRequest requestFor(int index, const draw::DrawingModel& model) const;
+    QString noun(int n) const; ///< "%n background(s)" or "%n thing(s)"
 
+    Kind m_kind = Kind::Backgrounds;
+    QStringList m_things;
+    int m_tries = 0; ///< Tries for the current thing (a second seed when none is cut out)
     QString m_folder;
     QString m_wantedModel;
     QList<story::StoryScene> m_scenes;

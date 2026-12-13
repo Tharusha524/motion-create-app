@@ -1,5 +1,7 @@
 #include "core/draw/Drawing.h"
 
+#include "core/character/CharacterPictures.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -334,6 +336,188 @@ DrawRequest backgroundRequest(const QString& place, const QString& templateId, c
               quint32(quint8(hash[3]))) &
              0x7fffffff;
     return r;
+}
+
+namespace {
+
+QStringList styleWords(const style::VideoStyle& style)
+{
+    QStringList words;
+    if (style.isEmpty())
+        return words;
+    if (style.saturation < 0.15)
+        words << QStringLiteral("muted soft colours");
+    else if (style.saturation > 0.35)
+        words << QStringLiteral("bright vivid colours");
+    else
+        words << QStringLiteral("soft pastel colours");
+    return words;
+}
+
+quint32 seedFor(const QString& text)
+{
+    const QByteArray hash = QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Md5);
+    return (quint32(quint8(hash[0])) << 24 | quint32(quint8(hash[1])) << 16 | quint32(quint8(hash[2])) << 8 |
+            quint32(quint8(hash[3]))) &
+           0x7fffffff;
+}
+
+} // namespace
+
+DrawRequest thingRequest(const QString& thing, const style::VideoStyle& style, int side)
+{
+    const QString name = thing.simplified().toLower();
+    QStringList words{QStringLiteral("a single %1").arg(name),
+                      QStringLiteral("one object alone in the middle, whole object in view"),
+                      QStringLiteral("2D cartoon prop, flat colours, simple clean shapes, clear dark outlines"),
+                      QStringLiteral("isolated on a plain pure white background")};
+    words << styleWords(style);
+    DrawRequest r;
+    r.prompt = words.join(QStringLiteral(", "));
+    r.negative = QStringLiteral("people, person, hand, hands, character, face, animal, scenery, room, table, floor, "
+                                "shadow, several objects, text, letters, logo, watermark, frame, border, photo, "
+                                "realistic, blurry, cropped");
+    const int s = std::clamp((side + 32) / 64 * 64, 256, 1024);
+    r.size = QSize(s, s);
+    r.seed = seedFor(QStringLiteral("thing|") + name);
+    return r;
+}
+
+QImage thingPicture(const QImage& drawn)
+{
+    if (drawn.isNull())
+        return {};
+    const QImage img = drawn.convertToFormat(QImage::Format_ARGB32);
+    const int w = img.width(), h = img.height();
+    if (w < 8 || h < 8)
+        return {};
+
+    // Decisions are made on a blurred copy, so the paper-like speckles
+    // models put in a "white" background do not stop the cut.
+    const QImage soft = img.scaled(std::max(1, w / 3), std::max(1, h / 3), Qt::IgnoreAspectRatio,
+                                   Qt::SmoothTransformation)
+                            .scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    std::vector<int> rs, gs, bs;
+    auto addEdge = [&](int x, int y) {
+        const QRgb px = soft.pixel(x, y);
+        rs.push_back(qRed(px));
+        gs.push_back(qGreen(px));
+        bs.push_back(qBlue(px));
+    };
+    for (int x = 0; x < w; ++x) {
+        addEdge(x, 0);
+        addEdge(x, h - 1);
+    }
+    for (int y = 0; y < h; ++y) {
+        addEdge(0, y);
+        addEdge(w - 1, y);
+    }
+    auto middle = [](std::vector<int>& v) {
+        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+        return v[v.size() / 2];
+    };
+    const int br = middle(rs), bg = middle(gs), bb = middle(bs);
+    constexpr int kTolerance = 40;
+    auto isBackground = [&](int x, int y) {
+        const QRgb px = soft.pixel(x, y);
+        const QRgb raw = img.pixel(x, y);
+        auto far = [&](QRgb c) {
+            return std::max({std::abs(qRed(c) - br), std::abs(qGreen(c) - bg), std::abs(qBlue(c) - bb)});
+        };
+        // Outlines are dark and thin: the blurred copy loses them, the
+        // picture keeps them.
+        return far(px) <= kTolerance && far(raw) <= kTolerance * 3;
+    };
+
+    // Follow the background inward from the edges.
+    std::vector<quint8> removed(size_t(w) * h, 0);
+    std::vector<int> stack;
+    auto push = [&](int x, int y) {
+        const size_t i = size_t(y) * w + x;
+        if (removed[i] || !isBackground(x, y))
+            return;
+        removed[i] = 1;
+        stack.push_back(int(i));
+    };
+    for (int x = 0; x < w; ++x) {
+        push(x, 0);
+        push(x, h - 1);
+    }
+    for (int y = 0; y < h; ++y) {
+        push(0, y);
+        push(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        if (x > 0)
+            push(x - 1, y);
+        if (x + 1 < w)
+            push(x + 1, y);
+        if (y > 0)
+            push(x, y - 1);
+        if (y + 1 < h)
+            push(x, y + 1);
+    }
+
+    // Keep the biggest piece that is left: the thing. Dark corners and
+    // crumbs are other, smaller pieces.
+    std::vector<int> label(size_t(w) * h, -1);
+    int best = -1;
+    qint64 bestSize = 0;
+    QRect bestBox;
+    int pieces = 0;
+    for (int start = 0; start < w * h; ++start) {
+        if (removed[size_t(start)] || label[size_t(start)] >= 0)
+            continue;
+        const int id = pieces++;
+        qint64 size = 0;
+        int left = w, top = h, right = -1, bottom = -1;
+        stack.assign(1, start);
+        label[size_t(start)] = id;
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            const int x = i % w, y = i / w;
+            ++size;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = x + dx, ny = y + dy;
+                    if ((dx || dy) && nx >= 0 && ny >= 0 && nx < w && ny < h) {
+                        const size_t n = size_t(ny) * w + nx;
+                        if (!removed[n] && label[n] < 0) {
+                            label[n] = id;
+                            stack.push_back(int(n));
+                        }
+                    }
+                }
+            }
+        }
+        if (size > bestSize) {
+            bestSize = size;
+            best = id;
+            bestBox = QRect(QPoint(left, top), QPoint(right, bottom));
+        }
+    }
+    // Nothing (only background), crumbs, or a whole scene from edge to edge.
+    if (best < 0 || bestSize < qint64(w) * h / 100 ||
+        (bestBox.left() == 0 && bestBox.top() == 0 && bestBox.right() == w - 1 && bestBox.bottom() == h - 1))
+        return {};
+
+    QImage out = img;
+    for (int y = 0; y < h; ++y) {
+        auto* line = reinterpret_cast<QRgb*>(out.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            if (label[size_t(y) * w + x] != best)
+                line[x] = qRgba(0, 0, 0, 0);
+        }
+    }
+    return character::cropToContent(out);
 }
 
 QImage fitToStyle(const QImage& image, const style::VideoStyle& style)

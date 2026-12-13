@@ -1,5 +1,16 @@
 # Test Report
 
+## Run: 2026-12-13 — AI-drawn things, version 0.8.23
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **335 passed**, 13 skipped (need real models or `CF_TEST_*` files) |
+| Release core, real model | `Drawing.RealThings` with SD-Turbo (CPU) on biscuit packet, cup, umbrella, ball, book, phone | All six drawn (35–190 s each, the model loaded each time). The first cut-out (edge flood) kept only the biscuit packet: the model draws dark corners and a speckled off-white. After the fix (decide on a blurred copy, keep the biggest piece) `Drawing.RealThingCutOut` cut out **all six** cleanly; a cast shadow apart from the thing is dropped, one touching it stays |
+| Release UI | `cf_ui_tests` | **90 / 90 passed** |
+
+New tests: **Drawing.ThingsAreDrawnAlone**, **StoryCheck.DrawnThings**, **StoryStudio.DrawsThingsWithAI**,
+and the real-model **Drawing.RealThings** / **Drawing.RealThingCutOut**.
+
 ## Run: 2026-12-13 — fix-up brush, version 0.8.22
 
 | Run | Command | Result |

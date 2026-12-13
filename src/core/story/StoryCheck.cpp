@@ -322,6 +322,44 @@ QStringList objectsInText(const QString& text)
     return out;
 }
 
+QStringList thingsToShow(const StoryScene& scene)
+{
+    QString text = scene.title;
+    for (const StoryBeat& b : scene.beats)
+        text += QLatin1Char(' ') + b.text;
+    const QStringList inScene = scene.picture.isEmpty() ? templateObjects(scene.setting) : QStringList();
+    QStringList out;
+    for (const QString& thing : objectsInText(text)) {
+        if (!sceneHas(inScene, thing))
+            out << thing;
+    }
+    return out;
+}
+
+QString thingPicture(const StoryScene& scene, const QString& thing)
+{
+    for (const StoryProp& p : scene.props) {
+        if (p.name.compare(thing, Qt::CaseInsensitive) == 0 && !p.assetId.isEmpty())
+            return p.assetId;
+    }
+    return {};
+}
+
+Storyboard withThingPicture(Storyboard board, const QString& thing, const QString& assetId)
+{
+    const QString name = thing.simplified().toLower();
+    if (name.isEmpty())
+        return board;
+    for (StoryScene& s : board.scenes) {
+        if (!thingsToShow(s).contains(name))
+            continue;
+        s.props.removeIf([&](const StoryProp& p) { return p.name.compare(name, Qt::CaseInsensitive) == 0; });
+        if (!assetId.isEmpty())
+            s.props << StoryProp{name, assetId};
+    }
+    return board;
+}
+
 QString closestMotion(const QString& verb)
 {
     return nearestMotions().value(verbBase(verb));
@@ -423,17 +461,19 @@ StoryCheck checkStory(const Storyboard& board,
         }
         check.items << place;
 
-        const QStringList inScene = s.picture.isEmpty() ? templateObjects(s.setting) : QStringList();
+        const QStringList toShow = thingsToShow(s);
         for (const QString& thing : objectsInText(text)) {
             CheckItem item;
             item.kind = CheckKind::Object;
             item.scene = si;
             item.name = thing;
-            if (sceneHas(inScene, thing)) {
+            if (!toShow.contains(thing)) {
                 item.detail = QObject::tr("Already in the scene.");
+            } else if (!thingPicture(s, thing).isEmpty()) {
+                item.detail = QObject::tr("A picture drawn by AI.");
             } else {
                 item.state = CheckState::Missing;
-                item.detail = QObject::tr("Not in the scene yet: draw it.");
+                item.detail = QObject::tr("A simple shape for now: draw it.");
                 item.fix = thing;
             }
             check.items << item;
