@@ -1,4 +1,5 @@
 #include "core/story/StoryBuilder.h"
+#include "core/story/StoryRoles.h"
 
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
@@ -703,6 +704,8 @@ character::Character makeStoryCharacter(const QString& name, const style::VideoS
     QRandomGenerator random(stableHash(name));
     character::randomizeDesign(c.design, random);
     style::styleCharacter(c.design, style, random);
+    // "The shop owner", "grandpa": a look that fits who they are (TD-043).
+    applyRoleLook(name, c.design);
     return c;
 }
 

@@ -1,5 +1,23 @@
 # Test Report
 
+## Run: 2026-12-13 — Check Story, version 0.8.17
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **320 / 320 passed** (skipped: need real models or `CF_TEST_*` files) |
+| Release UI | `cf_ui_tests` | **87 / 87 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| StoryRoles.PeopleNamedByWhoTheyAre | Roles after "the"/"a"/"her" and at the start of a sentence, "old man" over "man", names and other words are not roles, Sinhala roles without their case ending, role lookup |
+| StoryRoles.TheyBecomeCharactersWithAFittingLook | "the kid", "the shop owner" in the cast, doing their motions and faces; grandpa grey with glasses, a short kid, a police officer's jacket and cap, a mother's hair |
+| StoryCheck.ThingsAStoryNames | "biscuit packet", plurals, "ice cream", nothing in a plain sentence, Sinhala things |
+| StoryCheck.NearestMotions | gives, hugged, stopped, drinking, picks up, unknown verbs |
+| StoryCheck.ListsWhatIsReadyMadeOrMissing | Library character ready, role characters made, a stand-in place, missing things, an unknown verb's doer and nearest motion; choosing the motion fixes it |
+| StoryStudio.CheckStoryListsAndFixesThenBuilds | The window's four groups, Draw Backgrounds offered, one motion by hand and the nearest for the rest, one undo step, building makes the kid and the shop owner |
+
 ## Run: 2026-12-13 — mouth shapes from the voice, version 0.8.15
 
 | Run | Command | Result |

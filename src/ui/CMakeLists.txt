@@ -24,6 +24,8 @@ add_library(cf_ui STATIC
     dialogs/StoryWriterDialog.h             dialogs/StoryWriterDialog.cpp
     dialogs/VideoStyleDialog.h              dialogs/VideoStyleDialog.cpp
     dialogs/DrawBackgroundsDialog.h         dialogs/DrawBackgroundsDialog.cpp
+    dialogs/CheckStoryDialog.h
+    dialogs/CheckStoryDialog.cpp
     dialogs/PictureCharacterDialog.h        dialogs/PictureCharacterDialog.cpp
     story/StoryWriterService.h              story/StoryWriterService.cpp
     story/StoryWriterPanel.h                story/StoryWriterPanel.cpp

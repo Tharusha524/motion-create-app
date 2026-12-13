@@ -48,6 +48,10 @@ add_library(cf_core STATIC
     render/Subtitles.h          render/Subtitles.cpp
     story/Story.h               story/Story.cpp
     story/StoryParser.h         story/StoryParser.cpp
+    story/StoryRoles.h
+    story/StoryRoles.cpp
+    story/StoryCheck.h
+    story/StoryCheck.cpp
     story/StoryWriter.h         story/StoryWriter.cpp
     story/StoryBuilder.h        story/StoryBuilder.cpp
     style/VideoStyle.h          style/VideoStyle.cpp

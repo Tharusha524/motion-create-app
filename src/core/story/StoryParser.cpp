@@ -1,4 +1,5 @@
 #include "core/story/StoryParser.h"
+#include "core/story/StoryRoles.h"
 
 #include "core/scene/AnimationPresets.h"
 
@@ -632,6 +633,7 @@ struct NameHit {
 struct NamePattern {
     QString name;
     QRegularExpression re;
+    bool anyCase = false; ///< A role ("the kid") is written in lower case
 };
 
 /// Longest names first, so "Captain Rex" wins over "Rex".
@@ -641,6 +643,11 @@ QList<NamePattern> namePatterns(const QStringList& cast)
     std::sort(byLength.begin(), byLength.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
     QList<NamePattern> out;
     for (const QString& name : byLength) {
+        // People named by who they are ("the shop owner", TD-043).
+        if (const StoryRole* role = roleForName(name)) {
+            out << NamePattern{name, rolePattern(*role), true};
+            continue;
+        }
         // A Sinhala name may carry a case ending ("මියාට").
         const QString after = hasSinhala(name) ? sinhalaNameEndings() + QStringLiteral("(?![\\p{L}\\p{M}])")
                                                : QStringLiteral("(?![\\p{L}])");
@@ -661,7 +668,7 @@ QList<NameHit> findNames(const QString& text, const QList<NamePattern>& patterns
         auto it = p.re.globalMatch(text);
         while (it.hasNext()) {
             const auto m = it.next();
-            if (!nameStart(text.at(m.capturedStart())))
+            if (!p.anyCase && !nameStart(text.at(m.capturedStart())))
                 continue;
             const bool overlaps = std::any_of(hits.begin(), hits.end(), [&](const NameHit& h) {
                 return m.capturedStart() < h.end && h.pos < m.capturedEnd();
@@ -822,6 +829,10 @@ QStringList collectNames(const QString& text, const QList<CastMember>& library)
             }
         }
     }
+    // People named by who they are: "the kid", "the shop owner", "ළමයා"
+    // (TD-043).
+    for (const RoleMention& r : roleMentions(text))
+        c.add(r.name, r.pos);
     // Inverted attribution: "said Tom".
     for (int i = 0; i + 1 < w.size(); ++i) {
         if (sayWords().contains(w.at(i).lower) && w.at(i + 1).text.at(0).isUpper())
@@ -1160,7 +1171,8 @@ private:
     }
 
     /// First word after the subject that may be an (unknown) verb.
-    static QString candidateVerb(const QString& text, const QList<NameHit>& names, qsizetype after)
+    static QString candidateVerb(const QString& text, const QList<NameHit>& names, qsizetype after,
+                                 qsizetype* at = nullptr)
     {
         if (hasSinhala(text)) {
             // The verb comes last in Sinhala.
@@ -1180,6 +1192,8 @@ private:
                 continue;
             if (linkingWords().contains(w.lower) || skipWords().contains(w.lower) || isAdverb(w.lower))
                 continue;
+            if (at)
+                *at = w.pos;
             return w.text;
         }
         return {};
@@ -1285,6 +1299,31 @@ private:
                 }
                 if (!names.isEmpty())
                     subjectEnd = names.first().end;
+            }
+        }
+        // A verb the reader does not know: the ones doing it are the names
+        // before it ("The kid gives money to the shop owner": the kid), and
+        // it is the word right after them (TD-043).
+        if (v.firstVerbPos < 0 && !sinhala && subjects.size() > 1 && q.speech.isEmpty()) {
+            // "Mia and Leo …": names joined by "and" do it together.
+            qsizetype groupEnd = names.first().end;
+            for (int i = 1; i < names.size(); ++i) {
+                const QString between = q.outside.mid(groupEnd, names.at(i).pos - groupEnd).trimmed().toLower();
+                if (between != QLatin1String("and") && between != QLatin1String("and the") && between != QLatin1String(","))
+                    break;
+                groupEnd = names.at(i).end;
+            }
+            qsizetype verbAt = -1;
+            if (!candidateVerb(q.outside, names, groupEnd, &verbAt).isEmpty()) {
+                QStringList before;
+                for (const NameHit& h : names) {
+                    if (h.pos < verbAt && !before.contains(h.name))
+                        before << h.name;
+                }
+                if (!before.isEmpty()) {
+                    subjects = before;
+                    subjectEnd = groupEnd;
+                }
             }
         }
         for (const NameHit& h : names)

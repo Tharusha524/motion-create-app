@@ -12,6 +12,7 @@
 #include "ui/Icons.h"
 #include "ui/audio/VoiceService.h"
 #include "core/settings/AppSettings.h"
+#include "ui/dialogs/CheckStoryDialog.h"
 #include "ui/dialogs/DrawBackgroundsDialog.h"
 #include "ui/dialogs/StoryWriterDialog.h"
 #include "ui/dialogs/VideoStyleDialog.h"
@@ -330,6 +331,12 @@ QWidget* StoryStudioWorkspace::buildBoardPanel(QWidget* parent)
             emit openSceneRequested(id);
     });
     buildRow->addWidget(m_open);
+    m_check = new QPushButton(tr("Check Story…"), panel);
+    m_check->setObjectName(QStringLiteral("CheckStoryButton"));
+    m_check->setToolTip(tr("See everything the story needs — characters, places, things and actions — and what the app "
+                           "can do, will make, or is missing, with fixes. Then build."));
+    connect(m_check, &QPushButton::clicked, this, &StoryStudioWorkspace::openCheckStory);
+    buildRow->addWidget(m_check);
     m_build = new QPushButton(loadIcon(QStringLiteral("scene")), tr("Build Scenes"), panel);
     m_build->setObjectName(QStringLiteral("BuildScenes"));
     m_build->setProperty("primary", true);
@@ -678,6 +685,36 @@ bool StoryStudioWorkspace::removeVideoStyle()
     return true;
 }
 
+void StoryStudioWorkspace::openCheckStory()
+{
+    if (!m_project || m_project->story().board.scenes.isEmpty())
+        return;
+    commitText();
+    const character::CharacterLibrary* lib = &m_project->characters();
+    CheckStoryDialog dialog(m_project->story().board, [lib](const QString& id) { return lib->find(id); }, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    if (dialog.changed())
+        useCheckedStoryboard(dialog.board());
+    if (dialog.outcome() == CheckStoryDialog::DrawBackgrounds) {
+        openDrawBackgrounds();
+    } else if (dialog.outcome() == CheckStoryDialog::Build) {
+        if (buildScenes(true) && m_showBuild->isChecked())
+            emit buildTourRequested(builtSceneIds(), m_newCharacterIds);
+    }
+}
+
+bool StoryStudioWorkspace::useCheckedStoryboard(const story::Storyboard& board)
+{
+    if (!m_project)
+        return false;
+    StoryDocument doc = m_project->story();
+    if (doc.board == board)
+        return false;
+    doc.board = board;
+    return applyStory(doc, tr("Fix story actions"));
+}
+
 void StoryStudioWorkspace::openDrawBackgrounds()
 {
     if (!m_project || m_project->story().board.scenes.isEmpty())
@@ -951,6 +988,7 @@ void StoryStudioWorkspace::refreshBoard()
     if (!selectItem(selScene, selBeat) && !selectItem(selScene))
         m_tree->setCurrentItem(nullptr);
     m_build->setEnabled(board && !board->scenes.isEmpty());
+    m_check->setEnabled(board && !board->scenes.isEmpty());
     m_drawButton->setEnabled(board && !board->scenes.isEmpty());
     m_open->setVisible(!sceneIdForOpening().isEmpty());
     refreshDetails();

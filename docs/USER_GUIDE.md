@@ -350,6 +350,18 @@ characters that you then change in the other studios.
    background's own) and **Keep the camera still**. Otherwise the camera
    moves gently closer to whoever speaks and back out for walks, runs and
    other big moves.
+   **People by who they are** count as characters too: "the kid", "the
+   shop owner", "grandma", "a police officer", "ළමයා", "මුදලාලි" … Each
+   gets a look that fits (a child is small, a grandpa has grey hair and
+   glasses, a police officer wears a dark jacket and cap).
+   **Check Story…** lists everything the story needs, in four groups —
+   **Characters**, **Places**, **Things** and **Actions** — each ✅ ready,
+   ➕ made when you build, or ❌ missing. Fix what is missing: choose a
+   motion for an action the app has no motion for (or **Use Nearest
+   Motions**: "gives" → point, "asks" → talk, "drinks" → eat …), or **Draw
+   Backgrounds…** for a place shown with a stand-in ("Room" for a shop).
+   Then **Build Scenes** from there. Things the scene does not have yet
+   (a biscuit packet) are listed; drawing and holding them comes next.
 4. **Cast:** for each name, choose a character from your library or keep
    **New character** (one is made for you; the same name always gets the
    same look). If voices are installed, also choose each character's

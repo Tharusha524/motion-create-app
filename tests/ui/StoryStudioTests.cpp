@@ -13,6 +13,8 @@
 #include "ui/workspaces/StoryStudioWorkspace.h"
 #include "ui/dialogs/VideoStyleDialog.h"
 #include "ui/dialogs/DrawBackgroundsDialog.h"
+#include "ui/dialogs/CheckStoryDialog.h"
+#include "core/story/StoryCheck.h"
 #include "core/assets/AssetManager.h"
 #include "core/render/Ffmpeg.h"
 #include "core/scene/Lighting.h"
@@ -661,4 +663,55 @@ TEST(StoryStudio, DrawsBackgroundsWithAI)
     EXPECT_EQ(f.project().story().board.scenes.at(1).picture, changes.value(1));
     f.undo().undo();
     EXPECT_EQ(f.project().story().board.scenes.at(0).picture, changes.value(0));
+}
+
+// Check Story (TD-043): the list of what the story needs, fixing actions
+// with motions, then building.
+TEST(StoryStudio, CheckStoryListsAndFixesThenBuilds)
+{
+    StoryFixture f;
+    f.studio->setShowBuildTour(false);
+    f.studio->setStoryText(s("The kid walks to the shop. The kid gives money to the shop owner. "
+                             "The shop owner gives the kid a biscuit packet. The kid hugs the shop owner."));
+    ASSERT_TRUE(f.studio->makeStoryboard(false));
+    auto* check = f.find<QPushButton>("CheckStoryButton");
+    ASSERT_TRUE(check);
+    EXPECT_TRUE(check->isEnabled());
+
+    const character::CharacterLibrary* lib = &f.project().characters();
+    CheckStoryDialog dialog(*f.studio->storyboard(), [lib](const QString& id) { return lib->find(id); });
+    const story::StoryCheck& c = dialog.check();
+    EXPECT_EQ(c.count(story::CheckKind::Character, story::CheckState::WillMake), 2); // kid, shop owner
+    EXPECT_GE(c.count(story::CheckKind::Action, story::CheckState::Missing), 2);     // gives, gives
+    EXPECT_EQ(c.count(story::CheckKind::Place, story::CheckState::Missing), 1);      // the shop
+    EXPECT_GE(c.count(story::CheckKind::Object, story::CheckState::Missing), 2);     // money, biscuit packet
+    auto* list = dialog.findChild<QTreeWidget*>(QStringLiteral("CheckList"));
+    ASSERT_TRUE(list);
+    EXPECT_EQ(list->topLevelItemCount(), 4);
+    EXPECT_TRUE(dialog.findChild<QPushButton*>(QStringLiteral("CheckDrawBackgrounds"))->isEnabled());
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("check-story.png")));
+
+    // One action by hand, the rest the nearest way.
+    int first = -1;
+    for (int i = 0; i < c.items.size() && first < 0; ++i)
+        if (c.items.at(i).kind == story::CheckKind::Action && c.items.at(i).state == story::CheckState::Missing)
+            first = i;
+    ASSERT_GE(first, 0);
+    EXPECT_TRUE(dialog.chooseMotion(first, s("wave")));
+    EXPECT_FALSE(dialog.chooseMotion(0, s("wave"))); // a character, not an action
+    EXPECT_GE(dialog.useNearestMotions(), 1);
+    EXPECT_EQ(dialog.check().count(story::CheckKind::Action, story::CheckState::Missing), 0);
+    EXPECT_TRUE(dialog.changed());
+
+    // Used: one undo step; building makes the kid and the shop owner.
+    ASSERT_TRUE(f.studio->useCheckedStoryboard(dialog.board()));
+    EXPECT_EQ(f.undo().undoText(), s("Fix story actions"));
+    ASSERT_TRUE(f.studio->buildScenes(false));
+    EXPECT_EQ(f.project().characters().count(), 2);
+    bool shopOwner = false;
+    for (const character::Character& ch : f.project().characters().characters())
+        shopOwner = shopOwner || ch.name == s("Shop owner");
+    EXPECT_TRUE(shopOwner);
 }

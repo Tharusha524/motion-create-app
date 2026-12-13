@@ -1016,3 +1016,38 @@ higher voice), the two Windows voices and both Sinhala voices.
 
 **Consequences:** see KI-053 — what the lips do that the sound cannot show
 (m/oo, fronted oo, stops) is approximate.
+
+## TD-043 — Check Story and people named by who they are (2026-12-13)
+
+**Decision:** before building, Story Studio → **Check Story…** lists what
+the story needs (`checkStory`): characters (ready from the library, or
+made), places (ready, or a named place shown with a stand-in background or
+none → draw it), things (`objectsInText`: about 150 English object words
+and Sinhala word starts; words next to each other make one thing, "biscuit
+packet"; ready when the scene template has it) and actions (motions used,
+and moments whose verb has no motion, with `closestMotion` — a table of
+about 200 verbs to the 31 motions). Fixes: a motion per moment or the
+nearest for all (`withMotion`, one undo step), and Draw Backgrounds.
+
+People named by who they are (`StoryRoles`: about 40 roles — kid, shop
+owner, teacher, mother, grandpa, police officer … and their Sinhala words)
+are characters: found after "the", "a", "his" … or opening a sentence,
+matched in any letter case and, in Sinhala, without the case ending, so
+"මුදලාලිගෙන්" is still the shop owner. A Sinhala story keeps the Sinhala
+word as the name. New role characters get a fitting look on top of their
+random one (age: short legs, grey hair and glasses; man or woman: hair and
+clothes; job: uniform colours, cap, glasses).
+
+When a sentence has no verb the reader knows, the doers are the names
+before the first other word and that word is the verb ("The kid gives
+money to the shop owner": the kid, "gives"); before, every name in the
+sentence was taken as doing it and the verb was looked for after the last
+one.
+
+**Why:** the user's stories name people by their role and use verbs the
+reader does not know; those moments became narration or stood still
+without saying so. The list shows the gaps before building, and the fixes
+use what the app has. Drawing missing things and holding them come next
+(the agreed order).
+
+**Consequences:** see KI-067 — word lists, not understanding.

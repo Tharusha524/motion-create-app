@@ -94,6 +94,12 @@ public:
     /// offers to make voiced lines again when no placeholder is left.
     bool makeVoices(bool confirm = true);
 
+    /// Check Story (TD-043): opens the window that lists what the story
+    /// needs and what the app can do, then builds or draws backgrounds.
+    void openCheckStory();
+    /// Uses a storyboard fixed in Check Story (one undo step).
+    bool useCheckedStoryboard(const story::Storyboard& board);
+
     /// Builds the scenes. With confirm, asks before replacing scenes built
     /// earlier from the story.
     bool buildScenes(bool confirm = true);
@@ -168,6 +174,7 @@ private:
     QTableWidget* m_cast = nullptr;
     QListWidget* m_warnings = nullptr;
     QPushButton* m_build = nullptr;
+    QPushButton* m_check = nullptr;
     QPushButton* m_drawButton = nullptr;
     AppSettings* m_settings = nullptr;
     class QCheckBox* m_showBuild = nullptr;
