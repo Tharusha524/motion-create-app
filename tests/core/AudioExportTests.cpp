@@ -222,20 +222,11 @@ TEST(AudioFiles, DecodesMp3AndOggThroughTheRightDecoder)
     const QString ff = ffmpegForTests();
     if (ff.isEmpty())
         GTEST_SKIP() << "ffmpeg.exe not found (set CF_FFMPEG_DIR when building)";
-    auto dir = test::makeTempDir();
-    const QString wav = QDir(dir->path()).filePath(QStringLiteral("tone.wav"));
-    ASSERT_TRUE(writeWavFile(wav, tone(2000)).ok());
+    // Sample files: a 2 s tone at half volume (tests/data, made once with a
+    // full FFmpeg: the FFmpeg that ships has no MP3 or Vorbis encoder).
     for (const QString& ext : {QStringLiteral("mp3"), QStringLiteral("ogg"), QStringLiteral("flac")}) {
-        const QString out = QDir(dir->path()).filePath(QStringLiteral("tone.") + ext);
-        const QString codec = ext == QLatin1String("mp3")   ? QStringLiteral("libmp3lame")
-                              : ext == QLatin1String("ogg") ? QStringLiteral("libvorbis")
-                                                            : QStringLiteral("flac");
-        auto made = ffmpeg::run(ff, {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-y"),
-                                     QStringLiteral("-i"), wav, QStringLiteral("-c:a"), codec, out});
-        if (!made.ok()) {
-            ADD_FAILURE() << "could not make " << ext.toStdString() << ": " << made.error().toStdString();
-            continue;
-        }
+        const QString out = QDir(QStringLiteral(CF_TEST_DATA_DIR)).filePath(QStringLiteral("tone.") + ext);
+        ASSERT_TRUE(QFileInfo::exists(out)) << out.toStdString();
         // MP3 and FLAC work without FFmpeg; OGG needs it.
         auto withoutFfmpeg = decodeAudioFile(out);
         EXPECT_EQ(withoutFfmpeg.ok(), ext != QLatin1String("ogg")) << ext.toStdString();
@@ -517,7 +508,7 @@ TEST(Export, Mp4WithSoundAndGifThroughFfmpeg)
     EXPECT_TRUE(info.contains(QStringLiteral("aac"))) << info.toStdString();
     // Decode the middle of each half: red, then blue.
     for (const auto& [time, expected] : {std::pair{0.5, QColor(220, 40, 40)}, std::pair{1.5, QColor(40, 40, 220)}}) {
-        const QString png = QDir(dir->path()).filePath(QStringLiteral("probe-%1.png").arg(time));
+        const QString png = QDir(dir->path()).filePath(QStringLiteral("probe-%1.ppm").arg(time));
         ASSERT_TRUE(ffmpeg::run(ff, {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-y"),
                                      QStringLiteral("-ss"), QString::number(time), QStringLiteral("-i"), s.outputPath,
                                      QStringLiteral("-frames:v"), QStringLiteral("1"), png})

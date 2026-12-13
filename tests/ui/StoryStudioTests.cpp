@@ -540,16 +540,9 @@ TEST(StoryStudio, StyleDialogWatchesAVideo)
     const QString ff = ffmpeg::find();
     if (ff.isEmpty())
         GTEST_SKIP() << "FFmpeg is not installed";
+    // Two shots, dark blue then orange (tests/data).
     const QString file = QDir(f.tmp->path()).filePath(QStringLiteral("cartoon.mp4"));
-    QProcess p;
-    p.start(ff, {QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
-                 QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("color=c=0x1B2338:s=320x568:d=2:r=24"),
-                 QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"),
-                 QStringLiteral("color=c=0xC8763A:s=320x568:d=2:r=24"), QStringLiteral("-filter_complex"),
-                 QStringLiteral("[0:v][1:v]concat=n=2:v=1[v]"), QStringLiteral("-map"), QStringLiteral("[v]"),
-                 QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"), file});
-    ASSERT_TRUE(p.waitForFinished(60000));
-    ASSERT_EQ(p.exitCode(), 0);
+    ASSERT_TRUE(QFile::copy(QDir(QStringLiteral(CF_TEST_DATA_DIR)).filePath(QStringLiteral("two-shots.mp4")), file));
 
     VideoStyleDialog dialog(ff, {}, QSize(640, 360), f.window.get());
     dialog.show();

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(CartoonForgeStudio
-    VERSION 0.8.15
+    VERSION 0.8.16
     DESCRIPTION "Offline-first 2D cartoon creation studio"
     LANGUAGES CXX)
 
@@ -49,8 +49,9 @@ if(CF_LLAMA_DIR AND EXISTS "${CF_LLAMA_DIR}/lib/cmake/llama/llama-config.cmake")
     endif()
 endif()
 
-# FFmpeg for development: copies ffmpeg.exe and its DLLs to bin/ffmpeg, where
-# the app and the tests look for it. Not how it will ship (TD-008, KI-012).
+# FFmpeg: copies ffmpeg.exe (and DLLs, if any) to bin/ffmpeg, where the app
+# and the tests look for it. The installer ships only the FFmpeg made by
+# scripts/build-ffmpeg.bat (TD-042); a downloaded build is for development.
 set(CF_FFMPEG_DIR "" CACHE PATH "Folder containing ffmpeg.exe (LGPL build), copied to bin/ffmpeg")
 if(CF_FFMPEG_DIR AND EXISTS "${CF_FFMPEG_DIR}/ffmpeg.exe")
     file(GLOB _cf_ffmpeg_files "${CF_FFMPEG_DIR}/ffmpeg.exe" "${CF_FFMPEG_DIR}/*.dll")

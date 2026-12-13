@@ -14,7 +14,10 @@ _Last reviewed: 2026-12-11 (Phase 7, text-to-speech). This is the dependency inv
 | whisper.cpp / ggml C API headers | 1.9.5 (`whisper.h`, `ggml.h`, `ggml-cpu.h`, `ggml-backend.h`, `ggml-alloc.h`) | MIT | Compiled into `cf_core` (`third_party/whisper`): declarations only, to call `whisper.dll` when it is present (TD-026) | Keep the licence text (`third_party/whisper/LICENSE`) |
 | llama.cpp / ggml | 1.1.0-dev (commit `1715275`, CPU, AVX2) | MIT | Linked statically into the optional helper `cf_llm.exe` (AI story writer, TD-027); built only when `CF_LLAMA_DIR` is set | Ship the licence text (`third_party/llama/LICENSE`) with `cf_llm.exe` |
 | Windows Speech API (SAPI 5) | part of Windows | Windows licence | `sapi.lib` / COM: the Windows voices (TD-024) | None; nothing is redistributed |
-| Microsoft Visual C++ runtime | 14.44 | Microsoft redistributable licence | Required by the executable (to be bundled by the installer) | Redistribute only the official redistributable |
+| Microsoft Visual C++ runtime | 14.44 | Microsoft redistributable licence | Required by the executable (bundled by the installer next to the programs) | Redistribute only the official redistributable |
+| ONNX Runtime (`onnxruntime.dll`) | 1.31.1 (CPU) | MIT | Runs optional voice models (TD-024). Shipped by the installer in `onnxruntime\` (TD-042). Loaded at run time only when a model voice speaks; the dev build copies it to `bin/onnxruntime/` when `CF_ONNXRUNTIME_DIR` is set. Not shipped yet (KI-046); when shipped, include its LICENSE and ThirdPartyNotices. |
+| whisper.cpp (`whisper.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu.dll`) | 1.9.5 (CPU) | MIT | Optional speech recognition (TD-026). Shipped by the installer in `whisper\` (TD-042). Loaded at run time only when a clip is transcribed; the dev build copies the DLLs to `bin/whisper/` when `CF_WHISPER_DIR` is set. Not shipped yet (KI-047); when shipped, include its LICENSE. |
+| FFmpeg (static, built for the app) | 8.1 | LGPL-2.1+ (only LGPL parts: no `--enable-gpl`, `--enable-nonfree`, OpenH264 or outside libraries; `BUILD-CONFIGURATION.txt`) | `ffmpeg.exe` run as a separate program for MP4/GIF export and OGG/video sound (TD-019, TD-042); built by `scripts/build-ffmpeg.bat` with MinGW-w64 GCC | Shipped in `ffmpeg\` with its LGPL text, the unmodified source tarball, the build script and its configuration; replaceable |
 
 Qt plugins deployed: platforms (`qwindows`), styles, imageformats (`qgif`,
 `qico`, `qjpeg`, `qsvg`), iconengines (`qsvgicon`), and sqldrivers. Only
@@ -28,16 +31,15 @@ and TLS plugins. None of these are loaded. The installer will leave them out
 | Component | Version | Licence | Use |
 |---|---|---|---|
 | GoogleTest | 1.15.2 (SHA-256 `f179ec21…c0bf9f`) | BSD-3-Clause | Unit tests |
+| FFmpeg (BtbN `lgpl-shared` download) | 8.1 | LGPL-2.1+, but compiles in OpenH264 | Development only (it made the sample files in `tests/data`); never shipped (KI-012) |
+| MSYS2, MinGW-w64 GCC, NASM | 2026 / 16.2 / 3.02 | BSD / GPL-3.0 with runtime exception / BSD | Builds the shipped FFmpeg; nothing of them is shipped (static libgcc/winpthreads parts are under the GCC runtime exception) |
 | Qt Test | 6.8.3 | LGPL-3.0 | `QSignalSpy` in tests |
 | CMake, Ninja, MSVC Build Tools | 3.31.6 / bundled / 14.44 | BSD-3 / Apache-2.0 / Microsoft | Build |
 
-## Used at run time, not shipped yet
+## Used at run time, not shipped
 
 | Component | Version | Licence | Use / notes |
 |---|---|---|---|
-| ONNX Runtime (`onnxruntime.dll`) | 1.31.1 (CPU) | MIT | Runs optional voice models (TD-024). Loaded at run time only when a model voice speaks; the dev build copies it to `bin/onnxruntime/` when `CF_ONNXRUNTIME_DIR` is set. Not shipped yet (KI-046); when shipped, include its LICENSE and ThirdPartyNotices. |
-| whisper.cpp (`whisper.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu.dll`) | 1.9.5 (CPU) | MIT | Optional speech recognition (TD-026). Loaded at run time only when a clip is transcribed; the dev build copies the DLLs to `bin/whisper/` when `CF_WHISPER_DIR` is set. Not shipped yet (KI-047); when shipped, include its LICENSE. |
-| FFmpeg (shared, `lgpl` build) | 8.1 | LGPL-2.1+ (verified `--disable-libx264`, no `--enable-gpl` or `--enable-nonfree`) | `ffmpeg.exe` run as a separate program for MP4/GIF export and OGG/video sound (TD-019). The dev build copies it to `bin/ffmpeg/` for testing. **This build compiles in OpenH264, which Cisco's patent licence does not cover. Do not ship it** (TD-008, KI-012). When a build is shipped: include its LGPL text and source offer, unmodified and replaceable. |
 
 ## Present on the dev machine, not yet used
 

@@ -28,6 +28,7 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QStyle>
 #include <QStackedWidget>
 #include <QUrl>
@@ -607,6 +608,18 @@ void ProductionStudioWorkspace::refreshFfmpeg()
     m_ffmpegNote->setText(tr("FFmpeg was not found, so MP4 and GIF cannot be made. Set the location of "
                              "ffmpeg.exe in Settings, or export a PNG sequence or WAV."));
     m_export->setEnabled(!isExporting() && (!needs || found));
+    // An encoder this FFmpeg does not have cannot be chosen (the FFmpeg that
+    // comes with the app has only the Windows encoder, TD-042).
+    if (auto* model = qobject_cast<QStandardItemModel*>(m_encoder->model()); model && found) {
+        const QStringList have = ffmpeg::encoders(ffmpegPath());
+        for (int i = 0; i < m_encoder->count(); ++i) {
+            const bool ok = have.isEmpty() || have.contains(m_encoder->itemData(i).toString());
+            if (QStandardItem* item = model->item(i))
+                item->setEnabled(ok);
+            if (!ok && m_encoder->currentIndex() == i)
+                m_encoder->setCurrentIndex(0);
+        }
+    }
 }
 
 void ProductionStudioWorkspace::refreshSummary()

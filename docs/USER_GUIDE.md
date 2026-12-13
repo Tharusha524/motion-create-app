@@ -5,6 +5,17 @@ Scene Studio, the Animation Studio, the Story Studio, the Audio Studio,
 voices (text-to-speech), the Production Studio, the Asset Library and
 Settings._
 
+## Installing
+
+Run **CartoonForgeStudio-<version>-Setup.exe**. It installs for you only
+(no administrator needed) unless you choose all users, adds a Start menu
+entry (and a desktop icon if you tick it) and starts the app at the end.
+Everything the app needs comes with it, including **FFmpeg** for MP4 and
+GIF export and for OGG and video sound, the voice engine (ONNX Runtime)
+and speech recognition (whisper.cpp). Voice, drawing and story-writer
+**models** are not included; add them in Settings. Uninstalling removes
+only what was installed: your projects, settings and models stay.
+
 ## The window
 
 - **Left sidebar:** the workspaces. Click one, or press **Ctrl+1** to
@@ -565,7 +576,10 @@ Use it to bring your own pictures and sounds into a project.
 - **FFmpeg:** where `ffmpeg.exe` is. **Automatic** looks next to the
   application and in the `CF_FFMPEG` environment variable. The line below
   shows the version found. FFmpeg is needed for MP4 and GIF export and for
-  OGG and video sound.
+  OGG and video sound; the installed app has its own (in its `ffmpeg`
+  folder). You can choose another FFmpeg here; the one that comes with the
+  app uses Windows' own H.264 encoder only, so **Intel Quick Sync** is
+  greyed out in the Production Studio unless your FFmpeg has it.
 - **Voices:** the voice manager; see *Voices* below.
 - **Speech recognition:** models and language; see *Speech recognition*
   below.
