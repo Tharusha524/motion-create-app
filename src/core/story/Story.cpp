@@ -142,6 +142,8 @@ QJsonObject StoryDocument::toJson() const
             o[key::scene] = s.sceneId;
         if (!s.light.isEmpty())
             o[key::light] = s.light;
+        if (!s.weather.isEmpty())
+            o[QStringLiteral("weather")] = s.weather;
         if (s.stillCamera)
             o[key::camera] = QStringLiteral("still");
         if (!s.picture.isEmpty())
@@ -185,6 +187,7 @@ Result<StoryDocument> StoryDocument::fromJson(const QJsonObject& json)
         s.title = so.value(key::title).toString();
         s.setting = so.value(key::setting).toString(QStringLiteral("blank"));
         s.light = so.value(key::light).toString();
+        s.weather = so.value(QStringLiteral("weather")).toString();
         s.stillCamera = so.value(key::camera).toString() == QLatin1String("still");
         for (const QJsonValue& c : so.value(key::characters).toArray())
             s.characters << c.toString();

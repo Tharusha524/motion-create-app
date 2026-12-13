@@ -189,7 +189,6 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
     ctx.models = [&input](const QString& id) { return input.models.value(id); };
     ctx.fps = input.projectFps;
 
-    const scene::Scene shown = scene::sceneToDraw(input.scenes.at(k), local);
     // Keep the camera's aspect ratio: letterbox (or pillarbox) if needed.
     const QSizeF video = input.videoSize;
     QSize inner = size;
@@ -200,7 +199,21 @@ QImage renderPicture(const ExportInput& input, const FilmTiming& timing, int fra
         if (std::abs(inner.width() - size.width()) <= 1 && std::abs(inner.height() - size.height()) <= 1)
             inner = size;
     }
-    const QImage image = scene::renderCameraFrame(shown, ctx, inner);
+    auto draw = [&](int index, double at) {
+        ctx.time = at / std::max(1.0, input.projectFps);
+        return scene::renderCameraFrame(scene::sceneToDraw(input.scenes.at(index), at), ctx, inner);
+    };
+    QImage image = draw(k, local);
+    // The start of a scene: mixed with the end of the one before (TD-047).
+    const scene::Transition& tr = input.scenes.at(k).transitionIn;
+    const double into = local / std::max(1.0, input.projectFps);
+    if (!tr.isCut() && into < tr.seconds) {
+        QImage before(inner, QImage::Format_ARGB32_Premultiplied);
+        before.fill(Qt::black);
+        if (k > 0)
+            before = draw(k - 1, double(std::max(0, input.scenes.at(k - 1).animation.durationFrames - 1)));
+        image = scene::blendTransition(before, image, tr.kind, into / tr.seconds);
+    }
     if (inner == size)
         return image;
     QPainter p(&frame);

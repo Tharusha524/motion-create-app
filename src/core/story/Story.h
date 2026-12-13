@@ -72,6 +72,8 @@ struct StoryScene {
     /// Lighting preset id (scene::lightingPresets, e.g. "evening");
     /// empty = the background's own light (TD-031).
     QString light;
+    /// Weather id (scene::WeatherKind, e.g. "rain"); empty = none (TD-047).
+    QString weather;
     /// The camera stays still; otherwise it moves with the story (TD-031).
     bool stillCamera = false;
     /// Background picture drawn by AI (asset id, TD-037); empty = the

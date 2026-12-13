@@ -946,6 +946,8 @@ public:
                 if (!(light == QLatin1String("night") && s.scene.setting == QLatin1String("night")))
                     s.scene.light = light;
             }
+            if (s.scene.weather.isEmpty())
+                s.scene.weather = weatherForText(s.scene.title + QLatin1Char(' ') + s.body);
             if (s.scene.title.isEmpty())
                 s.scene.title = QObject::tr("Scene %1").arg(r.board.scenes.size() + 1);
             s.scene.title = s.scene.title.left(100);
@@ -1626,6 +1628,54 @@ QString lightForText(const QString& text)
             return QStringLiteral("evening");
         if (night.contains(w.lower))
             return QStringLiteral("night");
+    }
+    return {};
+}
+
+QString weatherForText(const QString& text)
+{
+    static const QHash<QString, QString> english = {
+        {QStringLiteral("rain"), QStringLiteral("rain")},       {QStringLiteral("rains"), QStringLiteral("rain")},
+        {QStringLiteral("raining"), QStringLiteral("rain")},    {QStringLiteral("rained"), QStringLiteral("rain")},
+        {QStringLiteral("rainy"), QStringLiteral("rain")},      {QStringLiteral("drizzle"), QStringLiteral("rain")},
+        {QStringLiteral("storm"), QStringLiteral("rain")},      {QStringLiteral("stormy"), QStringLiteral("rain")},
+        {QStringLiteral("monsoon"), QStringLiteral("rain")},    {QStringLiteral("downpour"), QStringLiteral("rain")},
+        {QStringLiteral("snow"), QStringLiteral("snow")},       {QStringLiteral("snows"), QStringLiteral("snow")},
+        {QStringLiteral("snowing"), QStringLiteral("snow")},    {QStringLiteral("snowy"), QStringLiteral("snow")},
+        {QStringLiteral("snowfall"), QStringLiteral("snow")},   {QStringLiteral("blizzard"), QStringLiteral("snow")},
+        {QStringLiteral("leaves"), QStringLiteral("leaves")},   {QStringLiteral("autumn"), QStringLiteral("leaves")},
+        {QStringLiteral("fog"), QStringLiteral("fog")},         {QStringLiteral("foggy"), QStringLiteral("fog")},
+        {QStringLiteral("mist"), QStringLiteral("fog")},        {QStringLiteral("misty"), QStringLiteral("fog")},
+        {QStringLiteral("haze"), QStringLiteral("fog")},        {QStringLiteral("smoke"), QStringLiteral("smoke")},
+        {QStringLiteral("smoky"), QStringLiteral("smoke")},     {QStringLiteral("smoking"), QStringLiteral("smoke")},
+        {QStringLiteral("magic"), QStringLiteral("sparkles")},
+        {QStringLiteral("magical"), QStringLiteral("sparkles")}, {QStringLiteral("sparkle"), QStringLiteral("sparkles")},
+        {QStringLiteral("sparkles"), QStringLiteral("sparkles")}, {QStringLiteral("sparkling"), QStringLiteral("sparkles")},
+        {QStringLiteral("glitter"), QStringLiteral("sparkles")}, {QStringLiteral("dust"), QStringLiteral("dust")},
+        {QStringLiteral("dusty"), QStringLiteral("dust")},      {QStringLiteral("sandstorm"), QStringLiteral("dust")},
+    };
+    static const QList<Stem> sinhala = makeStems({
+        {"rain", {"වැස්ස", "වැස්සක්", "වහින", "වැහි", "වැස්සේ"}},
+        {"snow", {"හිම"}},
+        {"fog", {"මීදුම"}},
+        {"smoke", {"දුම"}},
+        {"dust", {"දූවිලි"}},
+        {"sparkles", {"මැජික්", "ඉන්ද්‍රජාල"}},
+    });
+    for (const Word& w : words(text)) {
+        if (sinhalaWord(w.text)) {
+            if (const QString t = stemValue(sinhala, w.text); !t.isEmpty())
+                return t;
+            continue;
+        }
+        if (const auto it = english.constFind(w.lower); it != english.constEnd()) {
+            // "leaves" alone is usually someone leaving: only falling leaves count.
+            if (*it == QLatin1String("leaves") && w.lower == QLatin1String("leaves") &&
+                !text.contains(QLatin1String("falling leaves"), Qt::CaseInsensitive) &&
+                !text.contains(QLatin1String("leaves fall"), Qt::CaseInsensitive))
+                continue;
+            return *it;
+        }
     }
     return {};
 }

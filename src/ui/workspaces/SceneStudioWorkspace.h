@@ -185,6 +185,13 @@ private:
     QDoubleSpinBox* m_shadowAngle = nullptr;
     QDoubleSpinBox* m_shadowLength = nullptr;
     QDoubleSpinBox* m_shadowStrength = nullptr;
+    QComboBox* m_weather = nullptr;
+    QDoubleSpinBox* m_weatherAmount = nullptr;
+    QDoubleSpinBox* m_wind = nullptr;
+    QDoubleSpinBox* m_glow = nullptr;
+    QDoubleSpinBox* m_blur = nullptr;
+    QComboBox* m_transition = nullptr;
+    QDoubleSpinBox* m_transitionSeconds = nullptr;
     QDoubleSpinBox* m_cameraX = nullptr;
     QDoubleSpinBox* m_cameraY = nullptr;
     QDoubleSpinBox* m_cameraZoom = nullptr;

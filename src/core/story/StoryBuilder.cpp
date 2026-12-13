@@ -666,6 +666,11 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
     // A style gives scenes without a light of their own the video's light.
     applyStoryLight(s, story.light.isEmpty() && !ctx.style.isEmpty() ? ctx.style.light : story.light, ctx.videoSize);
     style::styleScene(s, ctx.style);
+    // Weather from the story's words, and a soft start (TD-047).
+    s.weather.kind = scene::weatherFromString(story.weather);
+    if (s.weather.kind == scene::WeatherKind::Rain || s.weather.kind == scene::WeatherKind::Snow)
+        s.weather.amount = 0.6;
+    s.transitionIn = {scene::TransitionKind::Fade, 0.5};
 
     // A background drawn by AI (TD-037) takes the place of the template's
     // shapes; the scene keeps the template's light. It covers the frame

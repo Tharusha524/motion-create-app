@@ -58,7 +58,8 @@ const QSize kPaletteIcon(56, 56);
 // one undo step (e.g. holding a spin box arrow).
 enum Field { FieldX = 1, FieldY, FieldRotation, FieldScale, FieldOpacity, FieldWidth, FieldHeight, FieldCamX,
              FieldCamY, FieldCamZoom, FieldDepth, FieldGlow, FieldLightAmount, FieldBrightness,
-             FieldShadowAngle, FieldShadowLength, FieldShadowStrength, FieldModelYaw, FieldModelPitch };
+             FieldShadowAngle, FieldShadowLength, FieldShadowStrength, FieldModelYaw, FieldModelPitch,
+             FieldWeatherAmount, FieldWind, FieldPictureGlow, FieldBlur, FieldTransitionSeconds };
 
 int mergeKeyFor(const QString& objectId, Field field)
 {
@@ -587,6 +588,77 @@ QWidget* SceneStudioWorkspace::buildSceneProperties(QWidget* parent)
                   mergeKeyFor(m_currentId, FieldShadowStrength));
     });
     form->addRow(tr("Shadow darkness"), m_shadowStrength);
+
+    // Effects (TD-047)
+    auto* fxTitle = new QLabel(tr("Effects"), page);
+    fxTitle->setObjectName(QStringLiteral("SectionTitle"));
+    form->addRow(fxTitle);
+    auto editScene = [this](const std::function<void(Scene&)>& change, const QString& text, int mergeKey = -1) {
+        if (m_updating || !current())
+            return;
+        Scene after = *current();
+        change(after);
+        if (after == *current())
+            return;
+        applyScene(after, text, mergeKey);
+    };
+    m_weather = new QComboBox(page);
+    m_weather->setObjectName(QStringLiteral("WeatherKind"));
+    m_weather->setToolTip(tr("Rain, snow, falling leaves … drawn over the whole scene"));
+    for (WeatherKind k : allWeatherKinds())
+        m_weather->addItem(displayName(k), toString(k));
+    connect(m_weather, &QComboBox::activated, this, [this, editScene] {
+        const WeatherKind k = weatherFromString(m_weather->currentData().toString());
+        editScene([k](Scene& s) { s.weather.kind = k; }, tr("Change weather"));
+    });
+    form->addRow(tr("Weather"), m_weather);
+    m_weatherAmount = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("WeatherAmount"));
+    m_weatherAmount->setSingleStep(10);
+    m_weatherAmount->setToolTip(tr("How much rain, snow …"));
+    connect(m_weatherAmount, &QDoubleSpinBox::valueChanged, this, [this, editScene](double v) {
+        editScene([v](Scene& s) { s.weather.amount = v / 100.0; }, tr("Change weather"),
+                  mergeKeyFor(m_currentId, FieldWeatherAmount));
+    });
+    form->addRow(tr("Amount"), m_weatherAmount);
+    m_wind = makeSpin(page, -100, 100, 0, QStringLiteral(" %"), QStringLiteral("WeatherWind"));
+    m_wind->setSingleStep(10);
+    m_wind->setToolTip(tr("Wind: negative blows to the left, positive to the right"));
+    connect(m_wind, &QDoubleSpinBox::valueChanged, this, [this, editScene](double v) {
+        editScene([v](Scene& s) { s.weather.wind = v / 100.0; }, tr("Change wind"), mergeKeyFor(m_currentId, FieldWind));
+    });
+    form->addRow(tr("Wind"), m_wind);
+    m_glow = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("PictureGlow"));
+    m_glow->setSingleStep(10);
+    m_glow->setToolTip(tr("Bright parts shine softly (magic, dreams, sunny days)"));
+    connect(m_glow, &QDoubleSpinBox::valueChanged, this, [this, editScene](double v) {
+        editScene([v](Scene& s) { s.effects.glow = v / 100.0; }, tr("Change glow"), mergeKeyFor(m_currentId, FieldPictureGlow));
+    });
+    form->addRow(tr("Glow"), m_glow);
+    m_blur = makeSpin(page, 0, 100, 0, QStringLiteral(" %"), QStringLiteral("PictureBlur"));
+    m_blur->setSingleStep(10);
+    m_blur->setToolTip(tr("A soft, dreamy picture (memories, waking up)"));
+    connect(m_blur, &QDoubleSpinBox::valueChanged, this, [this, editScene](double v) {
+        editScene([v](Scene& s) { s.effects.blur = v / 100.0; }, tr("Change blur"), mergeKeyFor(m_currentId, FieldBlur));
+    });
+    form->addRow(tr("Blur"), m_blur);
+    m_transition = new QComboBox(page);
+    m_transition->setObjectName(QStringLiteral("TransitionKind"));
+    m_transition->setToolTip(tr("How this scene starts after the scene before it in the film"));
+    for (TransitionKind k : allTransitionKinds())
+        m_transition->addItem(displayName(k), toString(k));
+    connect(m_transition, &QComboBox::activated, this, [this, editScene] {
+        const TransitionKind k = transitionFromString(m_transition->currentData().toString());
+        editScene([k](Scene& s) { s.transitionIn.kind = k; }, tr("Change transition"));
+    });
+    form->addRow(tr("Starts with"), m_transition);
+    m_transitionSeconds = makeSpin(page, 0.1, kMaxTransitionSeconds, 1, QStringLiteral(" s"),
+                                   QStringLiteral("TransitionSeconds"));
+    m_transitionSeconds->setSingleStep(0.1);
+    connect(m_transitionSeconds, &QDoubleSpinBox::valueChanged, this, [this, editScene](double v) {
+        editScene([v](Scene& s) { s.transitionIn.seconds = v; }, tr("Change transition"),
+                  mergeKeyFor(m_currentId, FieldTransitionSeconds));
+    });
+    form->addRow(tr("Transition time"), m_transitionSeconds);
 
     auto* camTitle = new QLabel(tr("Camera"), page);
     camTitle->setObjectName(QStringLiteral("SectionTitle"));
@@ -1221,6 +1293,16 @@ void SceneStudioWorkspace::refreshProperties()
         for (QWidget* w : {static_cast<QWidget*>(m_shadowAngle), static_cast<QWidget*>(m_shadowLength),
                            static_cast<QWidget*>(m_shadowStrength)})
             w->setEnabled(light.shadows);
+        m_weather->setCurrentIndex(std::max(0, m_weather->findData(toString(s->weather.kind))));
+        m_weatherAmount->setValue(s->weather.amount * 100);
+        m_wind->setValue(s->weather.wind * 100);
+        m_weatherAmount->setEnabled(!s->weather.isNone());
+        m_wind->setEnabled(!s->weather.isNone());
+        m_glow->setValue(s->effects.glow * 100);
+        m_blur->setValue(s->effects.blur * 100);
+        m_transition->setCurrentIndex(std::max(0, m_transition->findData(toString(s->transitionIn.kind))));
+        m_transitionSeconds->setValue(s->transitionIn.seconds);
+        m_transitionSeconds->setEnabled(s->transitionIn.kind != TransitionKind::Cut);
         const Camera& camera = shownScene()->camera;
         m_cameraX->setValue(camera.center.x());
         m_cameraY->setValue(camera.center.y());

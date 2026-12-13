@@ -44,6 +44,9 @@ QString settingForText(const QString& text);
 QString placeForText(const QString& text);
 /// Lighting preset for time words ("sunset" → "evening"), or "".
 QString lightForText(const QString& text);
+/// Weather for words like "rain", "snowing", "fog", "වැස්ස" (TD-047):
+/// a scene::WeatherKind id or "".
+QString weatherForText(const QString& text);
 /// A light change the sentence describes (TD-035): "The sun sets." →
 /// "light-sunset", "Mia turns off the light." → "light-off"; "" if none.
 QString lightChangeForText(const QString& text);

@@ -1133,3 +1133,28 @@ scraps; a T-pose picture the user made from the same character moved
 cleanly in every pose, and finding the joints by rule saves the 13 clicks.
 
 **Consequences:** see KI-070.
+
+## TD-047 — Effects and transitions (2026-12-13)
+
+**Decision:** a scene has `weather` (kind, amount 0–1, wind −1–1),
+`effects` (glow, blur 0–1) and `transition` (cut, fade through black,
+dissolve, wipe from either side; 0.1–5 s), saved only when set.
+Weather is drawn over the camera frame after the scene by `paintWeather`:
+light particles whose places are worked out from the time in the scene
+(`SceneContext::time`) and a fixed random number per particle, so a frame
+is the same each time it is drawn, particles move smoothly and wrap round
+the edges, and nothing is stored or simulated. Glow and blur are applied to
+the finished frame: a small copy (shrunk, two 3 × 3 box passes, stretched
+back) laid on with *Screen* for glow and over the picture for blur.
+A transition is made at export: during the first seconds of a scene the
+frame is mixed with the last frame of the scene before (black before the
+first scene) by `blendTransition`; a scene's length does not change.
+Story words set the weather (`weatherForText`: about 40 English words and
+Sinhala stems; "leaves" only as falling leaves), and scenes built from a
+story fade in over 0.5 s.
+
+**Why:** the user asked for rain, snow, smoke, glow, blur, fades and wipes
+as part of automating story → cartoon; drawing from the time keeps preview,
+scrubbing and export identical without particle state.
+
+**Consequences:** see KI-071.

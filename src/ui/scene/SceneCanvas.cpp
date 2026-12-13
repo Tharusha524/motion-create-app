@@ -67,6 +67,14 @@ void SceneCanvas::setScene(const std::optional<Scene>& scene)
     update();
 }
 
+void SceneCanvas::setTime(double seconds)
+{
+    if (m_context.time == seconds)
+        return;
+    m_context.time = seconds;
+    update();
+}
+
 void SceneCanvas::setContext(const SceneContext& context)
 {
     m_context = context;
@@ -302,11 +310,13 @@ void SceneCanvas::paintEvent(QPaintEvent* event)
         bp.scale(double(small.width()) / width(), double(small.height()) / height());
         bp.setTransform(view, true);
         paintScene(bp, *m_scene, m_context, visible);
+        paintWeather(bp, m_scene->weather, cam, m_context.time);
         bp.end();
         p.drawImage(QRectF(rect()), buffer);
     } else {
         p.setTransform(view);
         paintScene(p, *m_scene, m_context, visible);
+        paintWeather(p, m_scene->weather, cam, m_context.time);
         p.resetTransform();
     }
 

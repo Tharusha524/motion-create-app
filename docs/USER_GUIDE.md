@@ -212,6 +212,22 @@ things standing on the ground, like a bench or a ball) and **Glow** (makes
 it a light: a lamp, the moon, the sun). The built-in backgrounds are
 already lit.
 
+### Effects
+
+Also with nothing selected, under **Effects**:
+
+- **Weather:** *Rain, Snow, Falling leaves, Sparkles, Fog, Smoke* or
+  *Dust*, drawn over the whole scene and moving as it plays. **Amount**
+  says how much; **Wind** blows it left (negative) or right.
+- **Glow** makes bright parts shine softly (magic, dreams); **Blur** makes
+  the picture soft (memories, waking up).
+- **Starts with:** how the scene begins after the one before it in the
+  video — *Cut*, *Fade through black*, *Dissolve* or a *Wipe* — and
+  **Transition time**. You see it in the exported video.
+
+A story that says "it is raining", "a snowy morning", "misty", "වැස්ස" or
+"මීදුම" gets that weather by itself, and its scenes fade in.
+
 ### 3D models
 
 The **3D** tab of *Add to scene* lists your 3D models and two ready-made

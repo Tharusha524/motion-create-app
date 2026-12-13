@@ -198,6 +198,9 @@ unique name.
   "camera": { "center": [640, 360], "zoom": 1.0 },   // zoom 0.1–10
   "lighting": { "tint": "#5069be", "tintAmount": 0.4, "brightness": 0.8,   // optional (0.8.2)
                 "shadows": true, "shadowAngle": -25, "shadowLength": 0.9, "shadowOpacity": 0.22 },
+  "weather": { "kind": "rain", "amount": 0.6, "wind": 0.3 },   // optional (0.8.21)
+  "effects": { "glow": 0.4, "blur": 0 },                        // optional (0.8.21)
+  "transition": { "kind": "fade", "seconds": 0.5 },             // optional (0.8.21)
   "createdUtc": "2026-12-11T10:00:00.000Z",
   "modifiedUtc": "2026-12-11T10:05:00.000Z",
   "objects": [                       // back to front = layer order
@@ -307,6 +310,13 @@ Rules:
   written only when not 1) sets how much it follows camera moves away from
   the camera at frame 0. Values outside 0–3 are clamped on load. Older
   builds ignore it (no format change).
+- **Effects (0.8.21, TD-047).** `weather.kind` is `none`, `rain`, `snow`,
+  `leaves`, `sparkles`, `fog`, `smoke` or `dust`; `amount` 0–1, `wind`
+  −1–1. `effects.glow` and `effects.blur` 0–1. `transition.kind` is
+  `cut`, `fade`, `dissolve`, `wipe-left` or `wipe-right`; `seconds` 0–5.
+  Each is written only when set; unknown kinds read as none / cut and
+  values are clamped. Older builds keep them as unknown fields (no format
+  change). Story scenes may have `"weather"` (a kind id).
 - **Lighting (0.8.2, TD-030).** `lighting` is written only when it is not
   the default (no tint, brightness 1, no shadows). Ranges: `tintAmount`
   0–1, `brightness` 0.2–1.5, `shadowAngle` −80–80 degrees (0 = straight

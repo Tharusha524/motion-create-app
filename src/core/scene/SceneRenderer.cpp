@@ -431,7 +431,9 @@ QImage renderCameraFrame(const Scene& scene, const SceneContext& ctx, const QSiz
     p.scale(image.width() / cam.width(), image.height() / cam.height());
     p.translate(-cam.topLeft());
     paintScene(p, scene, ctx, cam);
+    paintWeather(p, scene.weather, cam, ctx.time);
     p.end();
+    applyPictureEffects(image, scene.effects);
     return image;
 }
 

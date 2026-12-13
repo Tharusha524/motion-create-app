@@ -725,6 +725,7 @@ void AnimationStudioWorkspace::refreshFrame()
     const Scene* s = current();
     if (s) {
         m_shown = sceneAtFrame(*s, m_frame);
+        m_canvas->setTime(m_frame / fps());
         if (!m_canvas->isInteracting())
             m_canvas->setScene(withParallax(m_shown, restCamera(*s)));
     } else {

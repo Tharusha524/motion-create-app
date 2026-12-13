@@ -28,6 +28,8 @@ struct SceneContext {
     class ModelSpriteCache* modelSprites = nullptr;
     /// Frames per second: how fast 3D model motions play.
     double fps = 24.0;
+    /// Seconds into the scene: moves the weather (TD-047).
+    double time = 0.0;
 };
 
 /// Object coordinates -> scene coordinates.

@@ -1,5 +1,17 @@
 # Test Report
 
+## Run: 2026-12-13 — effects and transitions, version 0.8.21
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **332 passed**, 11 skipped (need real models or `CF_TEST_*` files) |
+| Release core, pictures | `Effects.PicturesToLookAt` with `CF_TEST_EFFECTS_OUT` on a park scene | Rain, snow, leaves, sparkles with glow, fog, smoke and dust look right |
+| Release UI | `cf_ui_tests` | **88 / 88 passed** |
+
+New tests: **Effects.SavedWithTheScene**, **Effects.WeatherIsDrawnAndMoves**,
+**Effects.GlowLightensAndBlurSoftens**, **Effects.TransitionsMixTwoPictures**,
+**Effects.FilmUsesTheTransition** and **Effects.StoryWordsSetTheWeather**.
+
 ## Run: 2026-12-13 — T-pose pictures, version 0.8.20
 
 | Run | Command | Result |

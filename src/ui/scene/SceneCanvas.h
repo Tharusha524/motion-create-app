@@ -34,6 +34,8 @@ public:
     void setScene(const std::optional<scene::Scene>& scene);
     const std::optional<scene::Scene>& scene() const { return m_scene; }
     void setContext(const scene::SceneContext& context);
+    /// Seconds into the scene: where the weather is (TD-047).
+    void setTime(double seconds);
     const scene::SceneContext& context() const { return m_context; }
     void setPlaceholderText(const QString& text);
 

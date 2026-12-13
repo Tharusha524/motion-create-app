@@ -273,6 +273,12 @@ QJsonObject Scene::toJson() const
         QJsonObject{{QStringLiteral("center"), pointToJson(camera.center)}, {QStringLiteral("zoom"), camera.zoom}};
     if (lighting != Lighting{})
         o[QStringLiteral("lighting")] = lightingToJson(lighting);
+    if (!weather.isNone())
+        o[QStringLiteral("weather")] = weatherToJson(weather);
+    if (!effects.isNone())
+        o[QStringLiteral("effects")] = pictureEffectsToJson(effects);
+    if (transitionIn != Transition{})
+        o[QStringLiteral("transition")] = transitionToJson(transitionIn);
     o[QStringLiteral("createdUtc")] = toIso(createdUtc);
     o[QStringLiteral("modifiedUtc")] = toIso(modifiedUtc);
     QJsonArray array;
@@ -312,6 +318,12 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
     s.camera.zoom = std::clamp(finiteOr(cam.value(QStringLiteral("zoom")), 1.0), kMinCameraZoom, kMaxCameraZoom);
     if (json.contains(QStringLiteral("lighting")))
         s.lighting = lightingFromJson(json.value(QStringLiteral("lighting")).toObject());
+    if (json.contains(QStringLiteral("weather")))
+        s.weather = weatherFromJson(json.value(QStringLiteral("weather")).toObject());
+    if (json.contains(QStringLiteral("effects")))
+        s.effects = pictureEffectsFromJson(json.value(QStringLiteral("effects")).toObject());
+    if (json.contains(QStringLiteral("transition")))
+        s.transitionIn = transitionFromJson(json.value(QStringLiteral("transition")).toObject());
     s.createdUtc = fromIso(json.value(QStringLiteral("createdUtc")));
     s.modifiedUtc = fromIso(json.value(QStringLiteral("modifiedUtc")));
 
@@ -339,7 +351,9 @@ Result<Scene> Scene::fromJson(const QJsonObject& json)
                                       QStringLiteral("background"), QStringLiteral("camera"),
                                       QStringLiteral("createdUtc"), QStringLiteral("modifiedUtc"),
                                       QStringLiteral("objects"),    QStringLiteral("animation"),
-                                      QStringLiteral("audio"),      QStringLiteral("lighting")};
+                                      QStringLiteral("audio"),      QStringLiteral("lighting"),
+                                      QStringLiteral("weather"),    QStringLiteral("effects"),
+                                      QStringLiteral("transition")};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             s.unknownFields.insert(it.key(), it.value());

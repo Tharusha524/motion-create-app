@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/scene/Effects.h"
+
 #include "core/animation/Animation.h"
 #include "core/audio/SceneAudio.h"
 #include "core/character/Character.h"
@@ -122,6 +124,9 @@ struct Scene {
     QColor background{0xEE, 0xF3, 0xFA};
     Camera camera;
     Lighting lighting;          ///< Colour of the light and shadows (TD-030)
+    Weather weather;            ///< Rain, snow, fog … over the scene (TD-047)
+    PictureEffects effects;     ///< Glow and blur of the picture (TD-047)
+    Transition transitionIn;    ///< How it starts after the scene before (TD-047)
     QList<SceneObject> objects; ///< Back to front
     anim::Animation animation;  ///< Timeline (empty = still scene)
     audio::SceneAudio audio;    ///< Sound tracks (empty = silent)

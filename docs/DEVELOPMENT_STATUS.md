@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-13 — version 0.8.20_
+_Last updated: 2026-12-13 — version 0.8.21_
 
 ## Current phase: Phase 9 — Finalization (started)
 
@@ -14,6 +14,7 @@ _Last updated: 2026-12-13 — version 0.8.20_
 | Picture characters (0.8.12) | ✅ Done | Character Studio → **Picture Character…**: pictures of one character (files or a split sheet, background removed) for standing, walking, running, sitting, waving and faces; the picture follows the pose, so every motion and story works; three clicks on eyes and mouth give blinking, talking and face changes (TD-038) |
 | Sharper pictures (0.8.13) | ✅ Done | **Make Sharper** / **Make All Small Sharper** in the Picture Character window: small pictures become 4× bigger and sharper with a local AI upscaler (Real-ESRGAN anime model run by the drawing program, about 20 s a picture on the laptop), else the simple way; face marks stay (TD-039) |
 | Smooth picture characters (0.8.14) | ✅ Done | Click 13 joints on the standing picture (front or side view): it is cut into body, head, upper arms, forearms, thighs and shins along its outlines, the body behind the arms is filled in, and every motion bends the parts smoothly (walking, waving, both arms up, knees bending with the feet on the ground, head tilts); "Try a move" shows it in the window; an eraser clears background left inside a picture (TD-040) |
+| Effects and transitions (0.8.21) | ✅ Done | Weather over a scene (rain, snow, falling leaves, sparkles, fog, smoke, dust) with amount and wind; glow and blur of the whole picture; scenes start with a cut, fade, dissolve or wipe in the finished video; story words ("raining", "misty", "වැස්ස", "මීදුම") set the weather and story scenes fade in (TD-047) |
 | T-pose pictures (0.8.20) | ✅ Done | A picture drawn in a T-pose gets its 13 joints by itself (on adding it, or **Find Joints**); arms drawn held out hang down when the pose says nothing; the body ends at the shoulder of an arm held out, and thin scraps of an arm's edge are left out of the body — clean moves with nothing hidden (TD-046) |
 | Smoother bending (0.8.19) | ✅ Done | Rigged pictures bend their elbows and knees smoothly: each arm and leg is one picture, rigid away from the joint and drawn through a small mesh around it that blends the two parts' turns — no cut-out edge at the joint (TD-045) |
 | Holding things (0.8.18) | ✅ Done | Four new motions — give, take, hold, pick up (35 in all, English and Sinhala words); things a moment names come into the scene (a drawn picture or a simple shape) and sit in a character's hand (a new **Held by** track); stories give, take, pick up, hold and eat things, the giver and taker facing each other (TD-044) |
