@@ -61,6 +61,26 @@ Design the characters of your cartoon (**Ctrl+2**).
 - **From Images…** builds one from your own artwork (PNG or SVG works best,
   with a transparent background). Pick images already in the Asset Library
   or use **Import Images…** in the picker.
+- **Picture Character…** makes one from pictures of it drawn in any style —
+  for example by an AI image maker, in the style of a cartoon you like.
+  Add one picture per pose (**Add Pictures…**) or a whole character sheet
+  (**Add a Sheet…**: it is split into separate pictures and its labels are
+  left out); plain backgrounds are removed. Choose what each picture is:
+  **Standing** (the main one), **Walking** (and **Walking, other step**),
+  **Running**, **Sitting**, **Waving**, **Both arms up**, or a **Face**
+  (happy, sad, angry …). Then click the **eyes** and the **mouth** on the
+  standing picture (and on face pictures): the character can then blink,
+  talk and change faces. The character changes pictures as it moves: a
+  walk shows the walking pictures one step after the other, "sits" the
+  sitting picture, a wave the waving one. Use big pictures (1000 pixels
+  tall or more) for sharp videos; **Edit Pictures…** changes them later.
+  Small pictures (from a sheet, for example) look soft in a video: **Make
+  Sharper** makes the chosen picture 4× bigger and sharper, **Make All
+  Small Sharper** does it for every used picture under 1000 pixels tall
+  (about 20 seconds a picture; **Stop** stops it). The face marks stay. It
+  uses a free AI upscaler when one is in the `upscale` folder of the
+  drawing folder (for example `RealESRGAN_x4plus_anime_6B.pth`); without
+  one the pictures are enlarged the simple way, which is softer.
 
 **Change the look** (characters built from parts) with the tabs on the
 right:

@@ -843,3 +843,82 @@ and scaled up, so they are softer than the shapes; characters are still
 the app's own (drawn characters need rigging first: fixable limit 3). The
 program and models are not shipped (KI-063). Old versions keep `picture`
 as an unknown field of the scene and draw the template.
+
+## TD-038 — Picture characters (2026-12-13)
+
+**Decision:** a character can be a set of pictures drawn elsewhere — one
+per pose and per face — instead of the app's parts (`Character::pictures`,
+kind Image; saved as `pictures` with role, asset, scale, offset and face
+marks). Made with Character Studio → **Picture Character…**.
+
+- **Choosing the picture:** `poseRoleFor` reads the pose each frame, so
+  every motion works without new animation data: a lifted leg shows the
+  walking picture ("walk2" for the other step, else the same one, so a
+  walk alternates walking and standing), bent elbows while walking the
+  running one, a lowered body (the "sit" motion) the sitting one (drawn on
+  the ground, without the lowering), an arm above 100° the waving one, both
+  arms the "both arms up" one; otherwise the standing one.
+- **Sizes:** the standing picture is `kStandardHeight` × its scale tall;
+  other pictures are scaled so the eyes are as far apart as on the
+  standing picture when both are marked, else to a usual height (sitting
+  74 %); each has its own size and offset.
+- **Faces:** three clicks (both eyes, mouth) give the face. Blinking draws
+  skin-coloured lids (the skin is the middle value of both cheeks) and a
+  closed-eye line; talking covers the mouth with skin and draws the TD-028
+  mouth shapes; an expression with a face picture of its own is drawn over
+  the face, lined up by the eyes, faded at the edge of the face oval and
+  moved toward the body picture's skin colour. Story building keys
+  expressions that have a face picture and adds blinks and looks when the
+  standing picture has face marks.
+- **Getting pictures ready:** `removeBackground` follows the edge colour
+  inward (so a white shirt inside an outline stays) and softens the edge;
+  `findPictures` splits a sheet into its figures and heads (touching pixels,
+  small parts inside a figure join it, wide-and-short labels, thin lines
+  and specks are left out), in reading order. Pictures are added to the
+  project's assets as PNG; character export/import carries them.
+
+**Why:** the user wants characters that look like the cartoons they like
+(real proportions, shading). The app's parts cannot, and the local image
+model can neither repaint them into that shape nor draw the same character
+twice; image makers such as the one the user tried draw a whole sheet of
+one character in many poses and faces. Choosing pictures from the pose
+keeps all motions, the story builder and the Animation Studio working.
+
+**Consequences:** movement is pose-to-pose (like limited TV animation), not
+bending: there is no in-between for arms and legs, and only the poses that
+have pictures. Pictures from a sheet are small and look soft (KI-064). Face
+marks are clicked by hand. Old versions keep `pictures` as an unknown
+field and show the character's layers.
+
+## TD-039 — Sharper pictures with an AI upscaler (2026-12-13)
+
+**Decision:** small pictures of a picture character can be made 4× bigger
+and sharper in the Picture Character window (**Make Sharper**, **Make All
+Small Sharper**). The drawing program of TD-037 (`sd-cli --mode upscale`)
+runs an ESRGAN upscaler model as a separate process — the app looks for a
+`.pth`, `.safetensors` or `.gguf` file in the drawing folder's `upscale`
+sub-folder, or one with "esrgan" in its name; Real-ESRGAN's anime model
+(`RealESRGAN_x4plus_anime_6B.pth`, 18 MB, BSD-3-Clause) is the one tested.
+
+- The upscaler gets a plain picture: the edge colours are spread six
+  pixels into the see-through parts (white further out), so no light rim
+  appears at the edge; the result gets the original's see-through parts
+  back, scaled up with a firmer edge.
+- Results are at most 1600 pixels tall; pictures 1000 pixels tall or more
+  are not offered. A picture is made sharper once.
+- Face marks are fractions of the picture, and sizes come from the
+  standing height and the eyes (TD-038), so a sharper picture looks the
+  same size and its face still moves.
+- Without the program or a model, a simple enlarge (2× steps with a light
+  sharpen) is used at once, and the window says how to get the AI one.
+- A changed picture is saved as a new asset when the character is made
+  or saved; the window cannot be closed with OK while it works.
+
+**Why:** pictures cut from an AI-made sheet are 50–350 pixels tall and look
+blurry in a 1080p video. On the user's laptop the anime model makes a
+123 × 345 pose 492 × 1380 in about 20 s on the processor, with clean lines
+and shading; plain enlarging stays blurry. The drawing program can already
+run it, so nothing new is shipped or started.
+
+**Consequences:** it cannot invent detail, so tiny pictures stay somewhat
+soft (KI-065); the model is not shipped.

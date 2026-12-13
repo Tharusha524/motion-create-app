@@ -71,7 +71,7 @@ void addModels(const QDir& root, const QDir& dir, QList<DrawingModel>& out)
                           QDir::Files, QDir::Name);
     QFileInfoList models;
     for (const QFileInfo& f : files) {
-        if (isImageModel(f))
+        if (isImageModel(f) && !f.fileName().contains(QLatin1String("esrgan"), Qt::CaseInsensitive))
             models << f;
     }
     for (const QFileInfo& f : models) {
@@ -180,8 +180,10 @@ QList<DrawingModel> findDrawingModels(const QString& dir)
     if (!root.exists())
         return models;
     addModels(root, root, models);
-    for (const QString& sub : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
-        addModels(root, QDir(root.filePath(sub)), models);
+    for (const QString& sub : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        if (sub.compare(QLatin1String("upscale"), Qt::CaseInsensitive) != 0) // upscalers are not drawing models
+            addModels(root, QDir(root.filePath(sub)), models);
+    }
     return models;
 }
 
@@ -349,9 +351,196 @@ QImage fitToStyle(const QImage& image, const style::VideoStyle& style)
 
 // --------------------------------------------------------------------------
 
+namespace {
+
+bool isUpscalerFile(const QFileInfo& f)
+{
+    const QString s = f.suffix().toLower();
+    return f.isFile() && f.size() > 1024 * 1024 &&
+           (s == QLatin1String("pth") || s == QLatin1String("safetensors") || s == QLatin1String("gguf"));
+}
+
+/// Sharpens a little: the picture plus some of its difference from a
+/// blurred copy (an unsharp mask), on colour only.
+QImage sharpen(const QImage& image, double amount)
+{
+    const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    QImage out = src;
+    const int w = src.width(), h = src.height();
+    for (int y = 0; y < h; ++y) {
+        const auto* line = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+        auto* dst = reinterpret_cast<QRgb*>(out.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            int sum[3] = {0, 0, 0}, n = 0;
+            for (int dy = -1; dy <= 1; ++dy) {
+                const int yy = std::clamp(y + dy, 0, h - 1);
+                const auto* l2 = reinterpret_cast<const QRgb*>(src.constScanLine(yy));
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const QRgb p = l2[std::clamp(x + dx, 0, w - 1)];
+                    sum[0] += qRed(p);
+                    sum[1] += qGreen(p);
+                    sum[2] += qBlue(p);
+                    ++n;
+                }
+            }
+            const QRgb p = line[x];
+            auto px = [&](int v, int s) { return std::clamp(int(std::lround(v + amount * (v - double(s) / n))), 0, 255); };
+            dst[x] = qRgba(px(qRed(p), sum[0]), px(qGreen(p), sum[1]), px(qBlue(p), sum[2]), qAlpha(p));
+        }
+    }
+    return out;
+}
+
+QSize sharpSize(const QSize& original)
+{
+    QSize s = original * kUpscaleFactor;
+    if (s.height() > kMaxSharpHeight)
+        s = s.scaled(QSize(s.width(), kMaxSharpHeight), Qt::KeepAspectRatio);
+    return s.expandedTo(QSize(1, 1));
+}
+
+} // namespace
+
+QString findUpscaler(const QString& dir)
+{
+    if (dir.isEmpty() || !QDir(dir).exists())
+        return {};
+    const QDir root(dir);
+    const QStringList patterns{QStringLiteral("*.pth"), QStringLiteral("*.safetensors"), QStringLiteral("*.gguf")};
+    const QDir upscale(root.filePath(QStringLiteral("upscale")));
+    for (const QFileInfo& f : upscale.entryInfoList(patterns, QDir::Files, QDir::Name)) {
+        if (isUpscalerFile(f))
+            return f.absoluteFilePath();
+    }
+    QList<QDir> places{root};
+    for (const QString& sub : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+        places << QDir(root.filePath(sub));
+    for (const QDir& d : places) {
+        for (const QFileInfo& f : d.entryInfoList(patterns, QDir::Files, QDir::Name)) {
+            if (isUpscalerFile(f) && f.fileName().contains(QLatin1String("esrgan"), Qt::CaseInsensitive))
+                return f.absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+QStringList upscaleArguments(const QString& upscaler, const QString& inputFile, const QString& outputFile)
+{
+    return {QStringLiteral("--mode"),       QStringLiteral("upscale"), QStringLiteral("--upscale-model"),
+            QDir::toNativeSeparators(upscaler), QStringLiteral("--init-img"), QDir::toNativeSeparators(inputFile),
+            QStringLiteral("--output"),     QDir::toNativeSeparators(outputFile)};
+}
+
+bool worthUpscaling(const QImage& image) { return !image.isNull() && image.height() < kSharpEnough; }
+
+QImage upscaleInput(const QImage& image)
+{
+    if (image.isNull())
+        return image;
+    if (!image.hasAlphaChannel())
+        return image.convertToFormat(QImage::Format_RGB888);
+    // The picture's edge colours are spread a few pixels into the
+    // see-through parts, so the upscaler does not mix white into the edge
+    // (a light rim on dark backgrounds); further out it is white.
+    const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    const int w = src.width(), h = src.height();
+    QImage out(src.size(), QImage::Format_RGB32);
+    QList<bool> known(qsizetype(w) * h);
+    for (int y = 0; y < h; ++y) {
+        const auto* s = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+        auto* d = reinterpret_cast<QRgb*>(out.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            known[qsizetype(y) * w + x] = qAlpha(s[x]) >= 128;
+            d[x] = qRgb(qRed(s[x]), qGreen(s[x]), qBlue(s[x]));
+        }
+    }
+    constexpr int kSpread = 6;
+    for (int pass = 0; pass < kSpread; ++pass) {
+        QList<bool> next = known;
+        const QImage before = out;
+        for (int y = 0; y < h; ++y) {
+            auto* d = reinterpret_cast<QRgb*>(out.scanLine(y));
+            for (int x = 0; x < w; ++x) {
+                if (known[qsizetype(y) * w + x])
+                    continue;
+                int r = 0, g = 0, b = 0, n = 0;
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int xx = x + dx, yy = y + dy;
+                        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !known[qsizetype(yy) * w + xx])
+                            continue;
+                        const QRgb p = reinterpret_cast<const QRgb*>(before.constScanLine(yy))[xx];
+                        r += qRed(p);
+                        g += qGreen(p);
+                        b += qBlue(p);
+                        ++n;
+                    }
+                }
+                if (n > 0) {
+                    d[x] = qRgb(r / n, g / n, b / n);
+                    next[qsizetype(y) * w + x] = true;
+                }
+            }
+        }
+        known = next;
+    }
+    for (int y = 0; y < h; ++y) {
+        auto* d = reinterpret_cast<QRgb*>(out.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            if (!known[qsizetype(y) * w + x])
+                d[x] = qRgb(255, 255, 255);
+        }
+    }
+    return out.convertToFormat(QImage::Format_RGB888);
+}
+
+QImage withAlphaOf(const QImage& upscaled, const QImage& original)
+{
+    if (upscaled.isNull() || original.isNull())
+        return upscaled;
+    const QSize size = sharpSize(original.size());
+    QImage colour = upscaled.convertToFormat(QImage::Format_ARGB32);
+    if (colour.size() != size)
+        colour = colour.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (!original.hasAlphaChannel())
+        return colour;
+    const QImage alpha = original.convertToFormat(QImage::Format_ARGB32)
+                             .scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    for (int y = 0; y < size.height(); ++y) {
+        auto* c = reinterpret_cast<QRgb*>(colour.scanLine(y));
+        const auto* a = reinterpret_cast<const QRgb*>(alpha.constScanLine(y));
+        for (int x = 0; x < size.width(); ++x) {
+            // A firmer edge than plain scaling gives: the soft band of a 4×
+            // stretch is narrowed around half see-through.
+            const double t = std::clamp((qAlpha(a[x]) / 255.0 - 0.55) * 1.8 + 0.5, 0.0, 1.0);
+            c[x] = qRgba(qRed(c[x]), qGreen(c[x]), qBlue(c[x]), int(std::lround(t * 255)));
+        }
+    }
+    return colour;
+}
+
+QImage simpleUpscale(const QImage& image)
+{
+    if (image.isNull())
+        return image;
+    const QSize target = sharpSize(image.size());
+    // Separate colour (on white) and see-through parts, so the edges do not
+    // turn dark when stretched.
+    QImage colour = upscaleInput(image).convertToFormat(QImage::Format_ARGB32);
+    while (colour.height() * 2 <= target.height())
+        colour = sharpen(colour.scaled(colour.size() * 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation), 0.35);
+    colour = colour.scaled(target, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    return withAlphaOf(colour, image);
+}
+
 DrawJob::DrawJob(QString engine, DrawingModel model, DrawRequest request, QString outputFile, QObject* parent)
-    : QObject(parent), m_engine(std::move(engine)), m_model(std::move(model)), m_request(std::move(request)),
-      m_output(std::move(outputFile))
+    : QObject(parent), m_engine(std::move(engine)), m_output(std::move(outputFile))
+{
+    m_arguments = engineArguments(model, request, m_output);
+}
+
+DrawJob::DrawJob(QString engine, QStringList arguments, QString outputFile, QObject* parent)
+    : QObject(parent), m_engine(std::move(engine)), m_arguments(std::move(arguments)), m_output(std::move(outputFile))
 {
 }
 
@@ -389,7 +578,7 @@ void DrawJob::start()
     });
     m_timeout->start(kTimeoutMinutes * 60 * 1000);
     m_process->setWorkingDirectory(QFileInfo(m_engine).absolutePath());
-    m_process->start(m_engine, engineArguments(m_model, m_request, m_output));
+    m_process->start(m_engine, m_arguments);
 }
 
 void DrawJob::cancel()

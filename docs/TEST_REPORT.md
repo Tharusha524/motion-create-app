@@ -1,5 +1,44 @@
 # Test Report
 
+## Run: 2026-12-13 — sharper pictures, version 0.8.13
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **307 / 307 passed** (7 skipped: need real models, `CF_TEST_STYLE_VIDEO`, `CF_TEST_DRAW_DIR`, `CF_TEST_UPSCALE_PICTURE` or `CF_TEST_PICTURE_SHEET`) |
+| Release core, real upscaler | `cf_core_tests --gtest_filter=Drawing.RealUpscale` with `CF_TEST_DRAW_DIR=D:\CartoonForge\Drawing` (sd-cli CPU, RealESRGAN_x4plus_anime_6B) and a 123 × 345 pose cut from the user's sheet | Passed: 492 × 1380 in 18–23 s on an i5-1135G7; clean lines and shading, no light rim on a dark background |
+| Release UI | `cf_ui_tests` | **85 / 85 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| Drawing.FindsTheUpscaler | The `upscale` folder first, "esrgan" files elsewhere, tiny files left out, upscalers not listed as drawing models; the program's arguments |
+| Drawing.SharperPicturesKeepTheirShape | Which pictures are worth it; the plain picture for the upscaler; see-through parts put back; the simple way (4×, no dark rim, at most 1600 tall) |
+| Drawing.JobUpscalesAPicture | The stand-in program upscales 4×; a failing upscaler is reported |
+| Drawing.RealUpscale | Optional: a real picture with the real upscaler |
+| CharacterStudio.PicturesAreMadeSharper | The window: small used pictures made sharper in the background (OK off meanwhile), a big one left; face marks and see-through parts kept; saved as new assets; the simple way without an upscaler |
+
+## Run: 2026-12-13 — picture characters, version 0.8.12
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **304 / 304 passed** (6 skipped: need real models, `CF_TEST_STYLE_VIDEO`, `CF_TEST_DRAW_DIR` or `CF_TEST_PICTURE_SHEET`) |
+| Release core, real sheet | `cf_core_tests --gtest_filter=PictureCharacter.RealSheet` with `CF_TEST_PICTURE_SHEET` (an AI-made sheet of 10 characters, faces and poses, 1312 × 1199) | Passed: 52 pictures found — every figure, head and pose, no labels |
+| Release UI | `cf_ui_tests` | **84 / 84 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| PictureCharacter.ChoosesThePictureFromThePose | Standing, both walking steps, one walking picture for both, running, sitting, waving, both arms up, missing pictures |
+| PictureCharacter.SavedLoadedAndChecked | JSON round trip, asset list, same use twice, marks outside, size limits |
+| PictureCharacter.SizesAndPlaces | Standing size, eyes keep pictures the same size, usual sitting height, size and offset, bounds |
+| PictureCharacter.DrawsThePictureForThePose | The right picture for each pose; sitting on the ground; blink covers the eyes; talking opens the mouth; a face picture over the face, colour-matched |
+| PictureCharacter.BackgroundsAndSheets | Background removed but white inside outlines kept; a sheet split into its three figures (label, line and speck left out); cropping |
+| PictureCharacter.StoryMotionsShowTheirPictures | A story with a picture character: walking, sitting and standing pictures shown, a happy face, blinks |
+| PictureCharacter.RealSheet | Optional: splits a real sheet |
+| CharacterStudio.PictureCharacterFromPicturesAndASheet | The dialog: files and a sheet, cut out and cropped, uses (taken from another picture), face marks in order, unfinished marks, size; making the character adds assets; Edit Pictures keeps existing assets; undo |
+
 ## Run: 2026-12-13 — AI-drawn backgrounds, version 0.8.11
 
 | Run | Command | Result |

@@ -1,0 +1,145 @@
+#pragma once
+
+#include <QDialog>
+#include <QImage>
+#include <QList>
+#include <QPointF>
+#include <QString>
+
+#include <memory>
+
+class QComboBox;
+class QTemporaryDir;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+
+namespace cf::draw {
+class DrawJob;
+}
+
+namespace cf::ui {
+
+class PicturePreview;
+
+/// Makes or changes a picture character (TD-038): pictures from files or
+/// split from one sheet, cut out of their background; each gets a use
+/// (standing, walking, a face …) and, for the face to move, three clicks
+/// on the eyes and the mouth.
+class PictureCharacterDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    struct Item {
+        QImage image;      ///< Cut out and cropped
+        QString role;      ///< "" = not used
+        QString assetId;   ///< Already in the project (when changing a character)
+        QString source;    ///< File it came from (shown)
+        QPointF leftEye{-1, -1};
+        QPointF rightEye{-1, -1};
+        QPointF mouth{-1, -1};
+        double scale = 1.0;
+        double offsetX = 0.0;
+        double offsetY = 0.0;
+        bool sharpened = false; ///< Made bigger and sharper here
+
+        bool hasFace() const { return leftEye.x() >= 0 && rightEye.x() >= 0 && mouth.x() >= 0; }
+    };
+
+    /// Pictures smaller than this (height in pixels) look soft on a video.
+    static constexpr int kSmallPicture = 500;
+
+    explicit PictureCharacterDialog(const QString& name, const QList<Item>& items = {}, QWidget* parent = nullptr);
+    ~PictureCharacterDialog() override;
+
+    /// Where the drawing program and the upscaler model are (TD-039).
+    void setDrawingFolder(const QString& folder);
+    /// True when the AI upscaler can be used; else pictures are enlarged
+    /// the simple way.
+    bool canUpscaleWithAi() const;
+
+    QString name() const;
+    void setName(const QString& name);
+
+    /// Adds one picture per file (background removed, cropped); the first
+    /// pose picture becomes the standing one. Returns how many were added.
+    int addFiles(const QStringList& files);
+    /// Splits a sheet of many pictures; each piece is added unused (the
+    /// first becomes the standing picture when there is none).
+    int addSheet(const QString& file);
+    void removeItem(int index);
+
+    int count() const { return int(m_items.size()); }
+    Item item(int index) const { return m_items.value(index); }
+    int current() const;
+    void setCurrent(int index);
+    void setRole(int index, const QString& role);
+    void setScale(int index, double scale);
+    /// Marks the face of the current picture: the next of left eye, right
+    /// eye and mouth (fractions of the picture). A fourth click starts again.
+    void markAt(const QPointF& fraction);
+    void clearMarks(int index);
+
+    /// Makes the pictures 4× bigger and sharper (TD-039): with the AI
+    /// upscaler one after another in the background, else at once the
+    /// simple way. Face marks stay where they are. sharpeningFinished() is
+    /// sent when all are done or stopped.
+    void makeSharper(const QList<int>& indices);
+    /// Used pictures that are small and not made sharper yet.
+    QList<int> smallPictures() const;
+    bool isSharpening() const;
+    void stopSharpening();
+
+    /// Pictures with a use, in list order.
+    QList<Item> usedItems() const;
+    /// Why it cannot be made yet ("" = it can).
+    QString problem() const;
+    QString hint() const;
+
+    void accept() override;
+    void reject() override;
+
+signals:
+    void sharpeningFinished();
+
+private:
+    void sharpenNext();
+    void sharpenDone(int index, const QImage& image);
+    void endSharpening(const QString& message);
+    void refreshList();
+    void refreshCurrent();
+    QString nextFreeRole() const;
+    QString itemText(int index) const;
+
+    QList<Item> m_items;
+    bool m_updating = false;
+
+    QLineEdit* m_name = nullptr;
+    QListWidget* m_list = nullptr;
+    PicturePreview* m_preview = nullptr;
+    QComboBox* m_role = nullptr;
+    QDoubleSpinBox* m_scale = nullptr;
+    QLabel* m_markHint = nullptr;
+    QPushButton* m_clearMarks = nullptr;
+    QPushButton* m_remove = nullptr;
+    QLabel* m_hint = nullptr;
+    QPushButton* m_ok = nullptr;
+
+    QString m_folder;
+    QString m_engine;
+    QString m_upscaler;
+    QWidget* m_body = nullptr;
+    QPushButton* m_sharpen = nullptr;
+    QPushButton* m_sharpenAll = nullptr;
+    QPushButton* m_stopSharpen = nullptr;
+    QLabel* m_sharpenStatus = nullptr;
+    QList<int> m_queue;
+    int m_queueTotal = 0;
+    int m_queueDone = 0;
+    draw::DrawJob* m_job = nullptr;
+    std::unique_ptr<QTemporaryDir> m_temp;
+};
+
+} // namespace cf::ui

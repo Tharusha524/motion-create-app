@@ -2,6 +2,7 @@
 
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
+#include "core/character/CharacterPictures.h"
 #include "core/project/Project.h"
 #include "core/scene/AnimationPresets.h"
 #include "core/scene/SceneAnimation.h"
@@ -418,6 +419,11 @@ void addFaceLife(scene::Scene& s, const StoryScene& story, const QList<std::pair
         if (!o || o->kind != scene::SceneObjectKind::Character)
             return false;
         const character::Character* c = cast.value(o->name.toLower());
+        if (c && c->isPictureCharacter()) {
+            // Picture characters blink and look only with face marks (TD-038).
+            const character::CharacterPicture* main = character::findPicture(*c, character::kStandRole);
+            return main && main->hasFace();
+        }
         return c && c->kind == character::CharacterKind::Parts;
     };
     auto xAt = [&s](const QString& objectId, int frame) {
@@ -597,7 +603,11 @@ Result<scene::Scene> buildScene(const StoryScene& story, const QString& sceneId,
                                     .arg(name, b.character, b.motion, moved.error());
             }
             if (!b.expression.isEmpty()) {
-                if (c->kind == character::CharacterKind::Parts && hasExpression(*c, b.expression))
+                const bool canShow =
+                    c->isPictureCharacter()
+                        ? character::findPicture(*c, character::faceRole(b.expression)) != nullptr
+                        : c->kind == character::CharacterKind::Parts && hasExpression(*c, b.expression);
+                if (canShow)
                     keyExpression(s, objectId, start, b.expression);
                 else
                     warnings << QObject::tr("Scene \"%1\": %2 has no \"%3\" expression.")

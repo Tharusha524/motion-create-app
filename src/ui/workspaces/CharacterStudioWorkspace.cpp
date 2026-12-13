@@ -3,9 +3,11 @@
 #include "core/assets/AssetImageCache.h"
 #include "core/assets/AssetManager.h"
 #include "core/character/CharacterLibrary.h"
+#include "core/character/CharacterPictures.h"
 #include "core/character/CharacterRenderer.h"
 #include "core/project/Project.h"
 #include "core/scene/SceneLibrary.h"
+#include "core/settings/AppSettings.h"
 #include "core/util/FileUtils.h"
 #include "ui/Icons.h"
 #include "ui/character/CharacterCanvas.h"
@@ -26,6 +28,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QUuid>
 #include <QVBoxLayout>
 
 namespace cf::ui {
@@ -143,6 +146,12 @@ QWidget* CharacterStudioWorkspace::buildLibraryPanel(QWidget* parent)
     newRow->addWidget(create);
     newRow->addWidget(fromImages);
     layout->addLayout(newRow);
+    auto* fromPictures = new QPushButton(loadIcon(QStringLiteral("file-image")), tr("Picture Character…"), panel);
+    fromPictures->setObjectName(QStringLiteral("NewPictureCharacterButton"));
+    fromPictures->setToolTip(tr("Make a character from pictures of it in different poses and faces (for example made "
+                                "by an AI image maker); it moves by changing pictures"));
+    connect(fromPictures, &QPushButton::clicked, this, &CharacterStudioWorkspace::openNewPictureCharacter);
+    layout->addWidget(fromPictures);
 
     m_search = new QLineEdit(panel);
     m_search->setPlaceholderText(tr("Search characters…"));
@@ -184,6 +193,12 @@ QWidget* CharacterStudioWorkspace::buildLibraryPanel(QWidget* parent)
     row1->addWidget(m_duplicate);
     row1->addWidget(m_delete);
     layout->addLayout(row1);
+    m_editPictures = new QPushButton(tr("Edit Pictures…"), panel);
+    m_editPictures->setObjectName(QStringLiteral("EditPicturesButton"));
+    m_editPictures->setToolTip(tr("Add or change the pictures of this picture character and its face marks"));
+    connect(m_editPictures, &QPushButton::clicked, this, &CharacterStudioWorkspace::openEditPictures);
+    m_editPictures->hide();
+    layout->addWidget(m_editPictures);
 
     auto* row2 = new QHBoxLayout();
     auto* import = new QPushButton(loadIcon(QStringLiteral("import")), tr("Import…"), panel);
@@ -469,8 +484,9 @@ void CharacterStudioWorkspace::refreshCurrent()
     m_export->setEnabled(c);
     m_name->setEnabled(c);
     m_category->setEnabled(c);
-    m_previewExpression->setEnabled(c && c->kind == CharacterKind::Parts);
-    m_previewPose->setEnabled(c && c->kind == CharacterKind::Parts);
+    m_previewExpression->setEnabled(c && (c->kind == CharacterKind::Parts || c->isPictureCharacter()));
+    m_previewPose->setEnabled(c && (c->kind == CharacterKind::Parts || c->isPictureCharacter()));
+    m_editPictures->setVisible(c && c->isPictureCharacter());
 
     if (!c) {
         m_name->clear();
@@ -502,8 +518,8 @@ void CharacterStudioWorkspace::refreshCurrent()
 
     int missing = 0;
     if (c->kind == CharacterKind::Image && m_project) {
-        for (const ImageLayer& l : c->layers) {
-            if (m_project->assetImages().image(l.assetId).isNull())
+        for (const QString& id : c->imageAssetIds()) {
+            if (m_project->assetImages().image(id).isNull())
                 ++missing;
         }
     }
@@ -598,6 +614,151 @@ bool CharacterStudioWorkspace::addLayers(const QStringList& assetIds)
     }
     m_editor->layerList()->setCurrentRow(int(after.layers.size()) - 1);
     return true;
+}
+
+namespace {
+
+/// Adds the pictures to the project's assets (new ones as PNG files) and
+/// gives the character's picture list.
+Result<QList<CharacterPicture>> importPictures(Project& project, const QString& name,
+                                               const QList<PictureCharacterDialog::Item>& items)
+{
+    QList<CharacterPicture> out;
+    const QString temp = QDir(project.rootPath())
+                             .filePath(QStringLiteral(".cache/pictures-") +
+                                       QUuid::createUuid().toString(QUuid::Id128).left(8));
+    QDir().mkpath(temp);
+    Status failure = Status::success();
+    for (const PictureCharacterDialog::Item& item : items) {
+        if (item.role.isEmpty())
+            continue;
+        CharacterPicture p;
+        p.role = item.role;
+        p.assetId = item.assetId;
+        p.scale = item.scale;
+        p.offsetX = item.offsetX;
+        p.offsetY = item.offsetY;
+        if (item.hasFace()) {
+            p.leftEye = item.leftEye;
+            p.rightEye = item.rightEye;
+            p.mouth = item.mouth;
+        }
+        if (p.assetId.isEmpty()) {
+            const QString base = fs::sanitizeFileName(name + QLatin1Char(' ') + item.role.mid(item.role.indexOf(u':') + 1));
+            const QString file = QDir(temp).filePath((base.isEmpty() ? QStringLiteral("picture") : base) +
+                                                     QStringLiteral(".png"));
+            if (!item.image.save(file, "PNG")) {
+                failure = Status::failure(QObject::tr("A picture could not be saved."));
+                break;
+            }
+            auto imported = project.assets().importFile(file);
+            if (!imported.ok()) {
+                failure = imported.status();
+                break;
+            }
+            p.assetId = imported.value().record.id;
+        }
+        out << p;
+    }
+    QDir(temp).removeRecursively();
+    if (!failure.ok())
+        return failure;
+    return out;
+}
+
+} // namespace
+
+QString CharacterStudioWorkspace::createPictureCharacter(const QString& name,
+                                                        const QList<PictureCharacterDialog::Item>& items)
+{
+    if (!m_project)
+        return {};
+    Character c = makeCharacter(QStringLiteral("x"), CharacterKind::Image);
+    c.name = m_project->characters().uniqueName(name.trimmed().isEmpty() ? tr("New character") : name.trimmed());
+    auto pictures = importPictures(*m_project, c.name, items);
+    if (!pictures.ok()) {
+        QMessageBox::warning(this, tr("Picture Character"), pictures.error());
+        return {};
+    }
+    c.pictures = pictures.value();
+    auto id = m_project->characters().add(c, tr("New picture character"));
+    if (!id.ok()) {
+        QMessageBox::warning(this, tr("Picture Character"), id.error());
+        return {};
+    }
+    selectCharacter(id.value());
+    emit statusMessage(tr("Made \"%1\" from %n picture(s). It changes pictures as it moves.", nullptr,
+                          int(c.pictures.size()))
+                           .arg(c.name));
+    return id.value();
+}
+
+bool CharacterStudioWorkspace::setPictures(const QList<PictureCharacterDialog::Item>& items)
+{
+    const Character* c = current();
+    if (!c || !m_project)
+        return false;
+    Character after = *c;
+    auto pictures = importPictures(*m_project, after.name, items);
+    if (!pictures.ok()) {
+        QMessageBox::warning(this, tr("Character Pictures"), pictures.error());
+        return false;
+    }
+    after.kind = CharacterKind::Image;
+    after.pictures = pictures.value();
+    if (after.pictures == c->pictures)
+        return false;
+    if (auto st = m_project->characters().update(after, tr("Change pictures")); !st.ok()) {
+        QMessageBox::warning(this, tr("Character Pictures"), st.error());
+        return false;
+    }
+    return true;
+}
+
+QList<PictureCharacterDialog::Item> CharacterStudioWorkspace::currentPictures() const
+{
+    QList<PictureCharacterDialog::Item> items;
+    const Character* c = current();
+    if (!c || !m_project)
+        return items;
+    for (const CharacterPicture& p : c->pictures) {
+        PictureCharacterDialog::Item item;
+        item.image = m_project->assetImages().image(p.assetId);
+        item.role = p.role;
+        item.assetId = p.assetId;
+        auto record = m_project->assets().find(p.assetId);
+        item.source = (record.ok() && record.value()) ? record.value()->name : tr("picture");
+        item.leftEye = p.leftEye;
+        item.rightEye = p.rightEye;
+        item.mouth = p.mouth;
+        item.scale = p.scale;
+        item.offsetX = p.offsetX;
+        item.offsetY = p.offsetY;
+        items << item;
+    }
+    return items;
+}
+
+void CharacterStudioWorkspace::openNewPictureCharacter()
+{
+    if (!m_project)
+        return;
+    PictureCharacterDialog dialog(m_project->characters().uniqueName(tr("New character")), {}, this);
+    dialog.setDrawingFolder(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory());
+    if (dialog.exec() == QDialog::Accepted)
+        createPictureCharacter(dialog.name(), dialog.usedItems());
+}
+
+void CharacterStudioWorkspace::openEditPictures()
+{
+    const Character* c = current();
+    if (!c || !m_project)
+        return;
+    PictureCharacterDialog dialog(c->name, currentPictures(), this);
+    dialog.setDrawingFolder(m_settings ? m_settings->drawingDirectory() : AppSettings::builtInDrawingDirectory());
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    setPictures(dialog.usedItems());
 }
 
 void CharacterStudioWorkspace::onNewFromImages()

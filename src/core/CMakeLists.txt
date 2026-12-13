@@ -52,6 +52,7 @@ add_library(cf_core STATIC
     story/StoryBuilder.h        story/StoryBuilder.cpp
     style/VideoStyle.h          style/VideoStyle.cpp
     draw/Drawing.h              draw/Drawing.cpp
+    character/CharacterPictures.h character/CharacterPictures.cpp
     speech/Speech.h             speech/Speech.cpp
     speech/WindowsVoices.h      speech/WindowsVoices.cpp
     speech/VitsVoices.h         speech/VitsVoices.cpp

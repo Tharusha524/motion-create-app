@@ -376,3 +376,138 @@ TEST(Drawing, RealModel)
         fitToStyle(picture, mutedStyle()).save(keep);
     }
 }
+
+// --- Sharper pictures (TD-039) ----------------------------------------------
+
+namespace {
+
+/// A see-through picture: an opaque dark-red box in the middle.
+QImage boxPicture(QSize size)
+{
+    QImage img(size, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    for (int y = size.height() / 4; y < size.height() * 3 / 4; ++y) {
+        for (int x = size.width() / 4; x < size.width() * 3 / 4; ++x)
+            img.setPixel(x, y, qRgba(150, 20, 20, 255));
+    }
+    return img;
+}
+
+} // namespace
+
+TEST(Drawing, FindsTheUpscaler)
+{
+    auto dir = test::makeTempDir();
+    const QDir root(dir->path());
+    EXPECT_TRUE(findUpscaler(dir->path()).isEmpty());
+    EXPECT_TRUE(findUpscaler({}).isEmpty());
+    writeModel(root.filePath(s("models/RealESRGAN_x4plus.safetensors")), "x", 64LL * 1024 * 1024);
+    EXPECT_EQ(QFileInfo(findUpscaler(dir->path())).fileName(), s("RealESRGAN_x4plus.safetensors"));
+    // The "upscale" folder comes first; tiny files are not models.
+    writeModel(root.filePath(s("upscale/tiny.pth")), "x", 100);
+    writeModel(root.filePath(s("upscale/anime.pth")), "x", 18LL * 1024 * 1024);
+    EXPECT_EQ(QFileInfo(findUpscaler(dir->path())).fileName(), s("anime.pth"));
+    // Upscalers are not drawing models.
+    writeModel(root.filePath(s("upscale/big.safetensors")), "x", 64LL * 1024 * 1024);
+    EXPECT_TRUE(findDrawingModels(dir->path()).isEmpty());
+
+    const QStringList args = upscaleArguments(s("C:/m/anime.pth"), s("C:/t/in.png"), s("C:/t/out.png"));
+    EXPECT_EQ(args.value(args.indexOf(s("--mode")) + 1), s("upscale"));
+    EXPECT_EQ(QDir::fromNativeSeparators(args.value(args.indexOf(s("--upscale-model")) + 1)), s("C:/m/anime.pth"));
+    EXPECT_EQ(QDir::fromNativeSeparators(args.value(args.indexOf(s("--init-img")) + 1)), s("C:/t/in.png"));
+    EXPECT_EQ(QDir::fromNativeSeparators(args.value(args.indexOf(s("--output")) + 1)), s("C:/t/out.png"));
+}
+
+TEST(Drawing, SharperPicturesKeepTheirShape)
+{
+    const QImage small = boxPicture(QSize(40, 80));
+    EXPECT_TRUE(worthUpscaling(small));
+    EXPECT_FALSE(worthUpscaling(QImage(300, kSharpEnough, QImage::Format_ARGB32)));
+    EXPECT_FALSE(worthUpscaling(QImage()));
+
+    // The upscaler gets a plain picture: see-through parts are white.
+    const QImage in = upscaleInput(small);
+    EXPECT_FALSE(in.hasAlphaChannel());
+    EXPECT_EQ(in.pixelColor(1, 1), QColor(Qt::white));
+    EXPECT_EQ(in.pixelColor(20, 40), QColor(150, 20, 20));
+
+    // Its answer gets the see-through parts back.
+    QImage answer(160, 320, QImage::Format_RGB32);
+    answer.fill(QColor(240, 140, 30));
+    const QImage sharp = withAlphaOf(answer, small);
+    EXPECT_EQ(sharp.size(), QSize(160, 320));
+    EXPECT_EQ(qAlpha(sharp.pixel(4, 4)), 0);
+    EXPECT_EQ(qAlpha(sharp.pixel(80, 160)), 255);
+    EXPECT_EQ(sharp.pixelColor(80, 160).rgb(), QColor(240, 140, 30).rgb());
+
+    // Without the upscaler: 4× bigger, edges stay clean (no dark rim).
+    const QImage simple = simpleUpscale(small);
+    EXPECT_EQ(simple.size(), QSize(160, 320));
+    EXPECT_EQ(qAlpha(simple.pixel(4, 4)), 0);
+    const QColor middle = simple.pixelColor(80, 160);
+    EXPECT_EQ(middle.alpha(), 255);
+    EXPECT_NEAR(middle.red(), 150, 6);
+    for (int x = 30; x < 50; ++x) { // across the left edge of the box
+        const QColor c = simple.pixelColor(x, 160);
+        if (c.alpha() > 40)
+            EXPECT_GE(c.red(), 120) << "x " << x;
+    }
+
+    // Tall pictures stop at kMaxSharpHeight.
+    const QImage tall = simpleUpscale(boxPicture(QSize(300, 600)));
+    EXPECT_EQ(tall.height(), kMaxSharpHeight);
+    EXPECT_EQ(tall.width(), 800);
+}
+
+TEST(Drawing, JobUpscalesAPicture)
+{
+    auto dir = test::makeTempDir();
+    const QDir root(dir->path());
+    const QString in = root.filePath(s("in.png")), out = root.filePath(s("out.png"));
+    ASSERT_TRUE(upscaleInput(boxPicture(QSize(30, 50))).save(in, "PNG"));
+    DrawJob job(QStringLiteral(CF_FAKE_DRAW), upscaleArguments(s("C:/m/anime.pth"), in, out), out);
+    JobRun run = runJob(job);
+    ASSERT_TRUE(run.result && run.result->ok()) << str(run.result ? run.result->error() : QString());
+    EXPECT_EQ(QImage(out).size(), QSize(120, 200));
+    EXPECT_TRUE(job.lastLines().contains(s("upscale")));
+
+    const QString bad = root.filePath(s("FAIL.png"));
+    ASSERT_TRUE(QFile::copy(in, bad));
+    DrawJob failing(QStringLiteral(CF_FAKE_DRAW), upscaleArguments(s("C:/m/anime.pth"), bad, out), out);
+    JobRun failed = runJob(failing);
+    ASSERT_TRUE(failed.result);
+    EXPECT_TRUE(failed.result->error().contains(s("failed to load upscaler"))) << str(failed.result->error());
+}
+
+// Makes a real picture sharper when CF_TEST_DRAW_DIR has sd-cli and an
+// upscaler and CF_TEST_UPSCALE_PICTURE names a picture; CF_TEST_DRAW_KEEP
+// keeps the result.
+TEST(Drawing, RealUpscale)
+{
+    const QString dir = qEnvironmentVariable("CF_TEST_DRAW_DIR");
+    const QString picture = qEnvironmentVariable("CF_TEST_UPSCALE_PICTURE");
+    if (dir.isEmpty() || picture.isEmpty())
+        GTEST_SKIP() << "set CF_TEST_DRAW_DIR and CF_TEST_UPSCALE_PICTURE";
+    const QString engine = findDrawingEngine(dir), upscaler = findUpscaler(dir);
+    ASSERT_FALSE(engine.isEmpty());
+    ASSERT_FALSE(upscaler.isEmpty());
+    const QImage original(picture);
+    ASSERT_FALSE(original.isNull());
+    auto tmp = test::makeTempDir();
+    const QString in = QDir(tmp->path()).filePath(s("in.png")), out = QDir(tmp->path()).filePath(s("out.png"));
+    ASSERT_TRUE(upscaleInput(original).save(in, "PNG"));
+    DrawJob job(engine, upscaleArguments(upscaler, in, out), out);
+    QElapsedTimer clock;
+    clock.start();
+    JobRun run = runJob(job, -1, 10 * 60 * 1000);
+    ASSERT_TRUE(run.result && run.result->ok()) << str(run.result ? run.result->error() : QString()) << "\n"
+                                                << str(job.lastLines().join(u'\n'));
+    const QImage sharp = withAlphaOf(QImage(out), original);
+    EXPECT_EQ(sharp.height(), std::min(original.height() * kUpscaleFactor, kMaxSharpHeight));
+    std::cout << "made " << original.width() << "x" << original.height() << " into " << sharp.width() << "x"
+              << sharp.height() << " in " << clock.elapsed() / 1000.0 << " s\n";
+    if (const QString keep = qEnvironmentVariable("CF_TEST_DRAW_KEEP"); !keep.isEmpty()) {
+        QFile::remove(keep);
+        sharp.save(keep);
+    }
+}

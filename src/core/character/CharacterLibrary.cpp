@@ -130,7 +130,7 @@ QStringList CharacterLibrary::charactersUsingAsset(const QString& assetId) const
 {
     QStringList names;
     for (const Character& c : m_characters) {
-        if (std::any_of(c.layers.begin(), c.layers.end(), [&](const ImageLayer& l) { return l.assetId == assetId; }))
+        if (c.imageAssetIds().contains(assetId))
             names << c.name;
     }
     return names;
@@ -295,26 +295,29 @@ Status CharacterLibrary::exportCharacter(const QString& id, const QString& fileP
         return Status::failure(QStringLiteral("The character no longer exists."));
 
     QJsonArray images;
-    QStringList done;
-    for (const ImageLayer& layer : c->layers) {
-        if (done.contains(layer.assetId))
-            continue;
-        done << layer.assetId;
-        auto record = assets.find(layer.assetId);
+    for (const QString& assetId : c->imageAssetIds()) {
+        QString layerName;
+        for (const ImageLayer& layer : c->layers) {
+            if (layer.assetId == assetId && layerName.isEmpty())
+                layerName = layer.name;
+        }
+        if (layerName.isEmpty())
+            layerName = QStringLiteral("picture");
+        auto record = assets.find(assetId);
         if (!record.ok())
             return record.status();
         if (!record.value()) {
             return Status::failure(
-                QStringLiteral("Layer \"%1\" uses an image that is no longer in the asset library.").arg(layer.name));
+                QStringLiteral("Layer \"%1\" uses an image that is no longer in the asset library.").arg(layerName));
         }
         const QString path = assets.absolutePath(*record.value());
         auto bytes = fs::readFile(path, kMaxExportFileBytes);
         if (!bytes.ok()) {
             return Status::failure(QStringLiteral("The image of layer \"%1\" is missing or unreadable (%2).")
-                                       .arg(layer.name, bytes.error()));
+                                       .arg(layerName, bytes.error()));
         }
         QJsonObject img;
-        img[QStringLiteral("assetId")] = layer.assetId;
+        img[QStringLiteral("assetId")] = assetId;
         img[QStringLiteral("name")] = record.value()->name;
         img[QStringLiteral("fileName")] = QFileInfo(path).fileName();
         img[QStringLiteral("sha256")] =
@@ -383,6 +386,11 @@ Result<QString> CharacterLibrary::importCharacter(const QString& filePath, Asset
             return Status::failure(QStringLiteral("The character file is missing the image of layer \"%1\".")
                                        .arg(layer.name));
     }
+    for (const CharacterPicture& picture : c.pictures) {
+        if (std::none_of(pending.begin(), pending.end(),
+                         [&](const PendingImage& p) { return p.oldId == picture.assetId; }))
+            return Status::failure(QStringLiteral("The character file is missing one of its pictures."));
+    }
 
     // Import images through a temporary folder inside the project.
     QHash<QString, QString> idMap;
@@ -411,6 +419,8 @@ Result<QString> CharacterLibrary::importCharacter(const QString& filePath, Asset
 
     for (ImageLayer& layer : c.layers)
         layer.assetId = idMap.value(layer.assetId);
+    for (CharacterPicture& picture : c.pictures)
+        picture.assetId = idMap.value(picture.assetId);
     c.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     c.name = uniqueName(c.name);
     c.createdUtc = QDateTime();

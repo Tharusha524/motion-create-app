@@ -81,6 +81,27 @@ struct ImageLayer {
     friend bool operator==(const ImageLayer&, const ImageLayer&) = default;
 };
 
+/// One picture of a picture character (TD-038): the character in one
+/// pose ("stand", "walk", "sit" …) or one face ("face:happy" …). Pictures
+/// are cut out (transparent background) and cropped. The picture's bottom
+/// centre stands at the character's feet plus the offset.
+struct CharacterPicture {
+    QString role;
+    QString assetId;
+    double scale = 1.0; ///< Size compared with what the app works out
+    double offsetX = 0.0;
+    double offsetY = 0.0;
+    /// Face marks, as fractions of the picture (0…1); x < 0 = not marked.
+    /// With them the app blinks, talks and swaps faces on the picture.
+    QPointF leftEye{-1, -1};
+    QPointF rightEye{-1, -1};
+    QPointF mouth{-1, -1};
+
+    bool hasFace() const { return leftEye.x() >= 0 && rightEye.x() >= 0 && mouth.x() >= 0; }
+
+    friend bool operator==(const CharacterPicture&, const CharacterPicture&) = default;
+};
+
 /// Talking mouth shapes (TD-028), drawn instead of the expression's mouth:
 /// "a" (A, I: wide open), "e" (E: wide, teeth), "o" (O: round), "u" (U, W,
 /// OO: small and pushed forward), "f" (F, V: teeth on the lower lip),
@@ -124,6 +145,9 @@ struct Character {
     CharacterKind kind = CharacterKind::Parts;
     CharacterDesign design;               ///< Used when kind == Parts
     QList<ImageLayer> layers;             ///< Used when kind == Image (back to front)
+    /// Picture character (kind == Image, TD-038): one picture per pose and
+    /// face; when there are any, they are drawn instead of the layers.
+    QList<CharacterPicture> pictures;
     QList<Expression> customExpressions;  ///< Character-specific expressions
     QString defaultExpressionId = QStringLiteral("neutral");
     QDateTime createdUtc;
@@ -135,6 +159,9 @@ struct Character {
     /// Expression with the given id, or the neutral expression.
     Expression expression(const QString& expressionId) const;
     Expression defaultExpression() const { return expression(defaultExpressionId); }
+    /// Assets of the layers and pictures, each once.
+    QStringList imageAssetIds() const;
+    bool isPictureCharacter() const { return kind == CharacterKind::Image && !pictures.isEmpty(); }
 
     QJsonObject toJson() const;
     QByteArray toJsonBytes() const;

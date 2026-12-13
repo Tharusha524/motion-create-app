@@ -203,6 +203,20 @@ Expression Character::expression(const QString& expressionId) const
     return builtInExpressions().constFirst();
 }
 
+QStringList Character::imageAssetIds() const
+{
+    QStringList ids;
+    for (const ImageLayer& l : layers) {
+        if (!l.assetId.isEmpty() && !ids.contains(l.assetId))
+            ids << l.assetId;
+    }
+    for (const CharacterPicture& p : pictures) {
+        if (!p.assetId.isEmpty() && !ids.contains(p.assetId))
+            ids << p.assetId;
+    }
+    return ids;
+}
+
 QJsonObject Character::toJson() const
 {
     QJsonObject o = unknownFields;
@@ -228,6 +242,24 @@ QJsonObject Character::toJson() const
         layerArray.append(lo);
     }
     o[QStringLiteral("layers")] = layerArray;
+    if (!pictures.isEmpty()) {
+        QJsonArray pictureArray;
+        auto point = [](const QPointF& p) { return QJsonArray{p.x(), p.y()}; };
+        for (const CharacterPicture& p : pictures) {
+            QJsonObject po{{QStringLiteral("role"), p.role},
+                           {QStringLiteral("assetId"), p.assetId},
+                           {QStringLiteral("scale"), p.scale},
+                           {QStringLiteral("offsetX"), p.offsetX},
+                           {QStringLiteral("offsetY"), p.offsetY}};
+            if (p.hasFace()) {
+                po[QStringLiteral("leftEye")] = point(p.leftEye);
+                po[QStringLiteral("rightEye")] = point(p.rightEye);
+                po[QStringLiteral("mouth")] = point(p.mouth);
+            }
+            pictureArray.append(po);
+        }
+        o[QStringLiteral("pictures")] = pictureArray;
+    }
 
     QJsonArray expressionArray;
     for (const Expression& e : customExpressions)
@@ -270,6 +302,25 @@ Result<Character> Character::fromJson(const QJsonObject& json)
         l.scale = lo.value(QStringLiteral("scale")).toDouble(1.0);
         c.layers << l;
     }
+    for (const QJsonValue& v : json.value(QStringLiteral("pictures")).toArray()) {
+        const QJsonObject po = v.toObject();
+        CharacterPicture p;
+        p.role = po.value(QStringLiteral("role")).toString();
+        p.assetId = po.value(QStringLiteral("assetId")).toString();
+        p.scale = po.value(QStringLiteral("scale")).toDouble(1.0);
+        p.offsetX = po.value(QStringLiteral("offsetX")).toDouble();
+        p.offsetY = po.value(QStringLiteral("offsetY")).toDouble();
+        auto point = [&](const char* key) {
+            const QJsonArray a = po.value(QString::fromLatin1(key)).toArray();
+            return a.size() == 2 ? QPointF(a.at(0).toDouble(-1), a.at(1).toDouble(-1)) : QPointF(-1, -1);
+        };
+        p.leftEye = point("leftEye");
+        p.rightEye = point("rightEye");
+        p.mouth = point("mouth");
+        if (!p.hasFace())
+            p.leftEye = p.rightEye = p.mouth = QPointF(-1, -1);
+        c.pictures << p;
+    }
     for (const QJsonValue& v : json.value(QStringLiteral("expressions")).toArray())
         c.customExpressions << expressionFromJson(v.toObject());
 
@@ -282,7 +333,8 @@ Result<Character> Character::fromJson(const QJsonObject& json)
         QStringLiteral("format"),     QStringLiteral("formatVersion"), QStringLiteral("id"),
         QStringLiteral("name"),       QStringLiteral("category"),      QStringLiteral("kind"),
         QStringLiteral("createdUtc"), QStringLiteral("modifiedUtc"),   QStringLiteral("defaultExpression"),
-        QStringLiteral("design"),     QStringLiteral("layers"),        QStringLiteral("expressions")};
+        QStringLiteral("design"),     QStringLiteral("layers"),        QStringLiteral("expressions"),
+        QStringLiteral("pictures")};
     for (auto it = json.constBegin(); it != json.constEnd(); ++it) {
         if (!known.contains(it.key()))
             c.unknownFields.insert(it.key(), it.value());
@@ -345,6 +397,24 @@ Status validateCharacter(const Character& c)
                                        .arg(kMaxLayerScale * 100));
         if (std::abs(l.offsetX) > kMaxLayerOffset || std::abs(l.offsetY) > kMaxLayerOffset)
             return Status::failure(QStringLiteral("A layer offset is out of range."));
+    }
+
+    QStringList roles;
+    for (const CharacterPicture& p : c.pictures) {
+        if (p.assetId.isEmpty() || p.role.isEmpty() || p.role.size() > 60)
+            return Status::failure(QStringLiteral("A picture of the character has no image or no use."));
+        if (roles.contains(p.role))
+            return Status::failure(QStringLiteral("Two pictures of the character have the same use."));
+        roles << p.role;
+        if (!std::isfinite(p.scale) || p.scale < kMinLayerScale || p.scale > kMaxLayerScale)
+            return Status::failure(QStringLiteral("A picture's size is out of range."));
+        if (!std::isfinite(p.offsetX) || !std::isfinite(p.offsetY) || std::abs(p.offsetX) > kMaxLayerOffset ||
+            std::abs(p.offsetY) > kMaxLayerOffset)
+            return Status::failure(QStringLiteral("A picture's position is out of range."));
+        for (const QPointF& m : {p.leftEye, p.rightEye, p.mouth}) {
+            if (p.hasFace() && (m.x() < 0 || m.x() > 1 || m.y() < 0 || m.y() > 1))
+                return Status::failure(QStringLiteral("A picture's face marks are outside it."));
+        }
     }
 
     QStringList ids;

@@ -1,5 +1,7 @@
 #include "core/character/CharacterRenderer.h"
 
+#include "core/character/CharacterPictures.h"
+
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
@@ -1181,6 +1183,8 @@ QRectF imageLayerRect(const ImageLayer& layer, const QImage& image)
 
 QRectF characterBounds(const Character& c, const ImageResolver& images)
 {
+    if (c.isPictureCharacter())
+        return picturesBounds(c, images);
     if (c.kind == CharacterKind::Image) {
         QRectF bounds;
         for (const ImageLayer& layer : c.layers)
@@ -1199,7 +1203,9 @@ void paintCharacter(QPainter& painter, const Character& character, const Express
 {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
-    if (character.kind == CharacterKind::Image)
+    if (character.isPictureCharacter())
+        paintPictures(painter, character, expression, pose, images, groundShadow);
+    else if (character.kind == CharacterKind::Image)
         paintImageLayers(painter, character, pose, images, groundShadow);
     else
         paintParts(painter, character, expression, pose, groundShadow);

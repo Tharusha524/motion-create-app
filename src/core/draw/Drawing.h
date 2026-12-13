@@ -89,12 +89,48 @@ DrawRequest backgroundRequest(const QString& place, const QString& templateId, c
 /// does for shapes); without a style the picture is unchanged.
 QImage fitToStyle(const QImage& image, const style::VideoStyle& style);
 
+// --- Making pictures sharper (TD-039) -------------------------------------
+
+/// The upscaler model (an ESRGAN file such as RealESRGAN_x4plus_anime_6B.pth)
+/// for the drawing program's upscale mode: a `*.pth`, `*.safetensors` or
+/// `*.gguf` file in the folder's "upscale" sub-folder, or one with "esrgan"
+/// in its name in the folder or a sub-folder; "" when there is none.
+QString findUpscaler(const QString& dir);
+
+/// Arguments for the drawing program to make one picture 4× bigger.
+QStringList upscaleArguments(const QString& upscaler, const QString& inputFile, const QString& outputFile);
+
+/// How much bigger the upscaler makes a picture.
+constexpr int kUpscaleFactor = 4;
+/// A sharper picture is at most this tall (taller ones are scaled down).
+constexpr int kMaxSharpHeight = 1600;
+/// Pictures this tall or taller are sharp enough already.
+constexpr int kSharpEnough = 1000;
+
+/// True when a picture is small enough to gain from being made sharper.
+bool worthUpscaling(const QImage& image);
+
+/// The picture the upscaler gets: see-through parts filled with white
+/// (upscalers work on plain colour pictures).
+QImage upscaleInput(const QImage& image);
+
+/// The upscaler's picture with the original's see-through parts, scaled
+/// down to kMaxSharpHeight when taller.
+QImage withAlphaOf(const QImage& upscaled, const QImage& original);
+
+/// Without an upscaler: kUpscaleFactor× bigger (at most kMaxSharpHeight)
+/// with smooth steps and a light sharpen, keeping see-through parts. Not as
+/// sharp as the AI upscaler, but cleaner than plain stretching.
+QImage simpleUpscale(const QImage& image);
+
 /// Runs the drawing program once for one picture.
 class DrawJob : public QObject {
     Q_OBJECT
 
 public:
     DrawJob(QString engine, DrawingModel model, DrawRequest request, QString outputFile, QObject* parent = nullptr);
+    /// Runs the program with ready arguments (for example upscaleArguments).
+    DrawJob(QString engine, QStringList arguments, QString outputFile, QObject* parent = nullptr);
     ~DrawJob() override;
 
     void start();
@@ -117,8 +153,7 @@ private:
     void done(int exitCode, QProcess::ExitStatus status);
 
     QString m_engine;
-    DrawingModel m_model;
-    DrawRequest m_request;
+    QStringList m_arguments;
     QString m_output;
     QProcess* m_process = nullptr;
     QTimer* m_timeout = nullptr;

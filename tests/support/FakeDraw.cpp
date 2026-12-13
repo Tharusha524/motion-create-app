@@ -7,6 +7,8 @@
 //   SLOW  -> 100 steps, 50 ms apart (to test Stop)
 //   NOPIC -> succeeds without writing a picture
 // The arguments are echoed, one per line, after "args".
+// With "--mode upscale" it reads the size of the --init-img PNG and writes
+// an orange picture 4x as big (a PPM file); an input name with FAIL fails.
 #ifdef _MSC_VER
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -23,7 +25,7 @@
 
 int main(int argc, char** argv)
 {
-    std::string prompt, output;
+    std::string prompt, output, mode, input;
     int width = 512, height = 512, steps = 2;
     std::printf("args\n");
     for (int i = 1; i < argc; ++i) {
@@ -40,6 +42,37 @@ int main(int argc, char** argv)
             height = std::atoi(argv[i + 1]);
         else if (std::strcmp(argv[i], "--steps") == 0)
             steps = std::atoi(argv[i + 1]);
+        else if (std::strcmp(argv[i], "--mode") == 0)
+            mode = argv[i + 1];
+        else if (std::strcmp(argv[i], "--init-img") == 0)
+            input = argv[i + 1];
+    }
+    if (mode == "upscale") {
+        if (input.find("FAIL") != std::string::npos) {
+            std::printf("[ERROR] failed to load upscaler\n");
+            return 1;
+        }
+        FILE* in = std::fopen(input.c_str(), "rb");
+        if (!in)
+            return 4;
+        unsigned char head[24] = {};
+        const size_t got = std::fread(head, 1, 24, in);
+        std::fclose(in);
+        if (got < 24)
+            return 5;
+        // PNG: the width and height are big-endian at bytes 16 and 20.
+        const int w = (head[16] << 24 | head[17] << 16 | head[18] << 8 | head[19]) * 4;
+        const int h = (head[20] << 24 | head[21] << 16 | head[22] << 8 | head[23]) * 4;
+        std::printf("  |==========| 1/1 - 0.05s/it\r\n[INFO ] upscale completed\n");
+        FILE* f = std::fopen(output.c_str(), "wb");
+        if (!f)
+            return 3;
+        std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+        const unsigned char px[3] = {240, 140, 30};
+        for (int i = 0; i < w * h; ++i)
+            std::fwrite(px, 1, 3, f);
+        std::fclose(f);
+        return 0;
     }
     std::printf("[INFO ] loading model\n");
     std::fflush(stdout);

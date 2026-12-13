@@ -121,6 +121,7 @@ void MainWindow::buildWorkspaces()
     addWorkspace(m_dashboard);
 
     m_characters = new CharacterStudioWorkspace(m_stack);
+    m_characters->setSettings(&m_settings);
     connect(m_characters, &CharacterStudioWorkspace::statusMessage, this,
             [this](const QString& text) { showStatus(text); });
     addWorkspace(m_characters);

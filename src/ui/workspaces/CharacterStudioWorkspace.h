@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/character/CharacterRenderer.h"
+#include "ui/dialogs/PictureCharacterDialog.h"
 #include "ui/workspaces/Workspace.h"
 
 #include <QHash>
@@ -16,6 +17,10 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+
+namespace cf {
+class AppSettings;
+}
 
 namespace cf::ui {
 
@@ -33,6 +38,8 @@ public:
     explicit CharacterStudioWorkspace(QWidget* parent = nullptr);
 
     void setProject(Project* project) override;
+    /// Where the drawing program and upscaler are (for sharper pictures).
+    void setSettings(AppSettings* settings) { m_settings = settings; }
 
     QString currentCharacterId() const;
     void selectCharacter(const QString& id);
@@ -44,6 +51,15 @@ public:
     QString createImageCharacter(const QStringList& assetIds, const QString& name = {});
     /// Adds image layers to the current (image-based) character.
     bool addLayers(const QStringList& assetIds);
+    /// Picture characters (TD-038): makes one from prepared pictures (they
+    /// are added to the assets) and selects it.
+    QString createPictureCharacter(const QString& name, const QList<PictureCharacterDialog::Item>& items);
+    /// Replaces the pictures of the current picture character (one undo step).
+    bool setPictures(const QList<PictureCharacterDialog::Item>& items);
+    /// The pictures of the current picture character, ready for the dialog.
+    QList<PictureCharacterDialog::Item> currentPictures() const;
+    void openNewPictureCharacter();
+    void openEditPictures();
 
     /// Build tour (TD-034): characters left out of the list while the tour
     /// shows them being made. View only.
@@ -81,6 +97,7 @@ private:
     void onAddLayers();
 
     QPointer<Project> m_project;
+    AppSettings* m_settings = nullptr;
     QString m_currentId;
     QString m_previewExpressionId;
     bool m_updating = false;
@@ -96,6 +113,7 @@ private:
     QPushButton* m_duplicate = nullptr;
     QPushButton* m_delete = nullptr;
     QPushButton* m_export = nullptr;
+    QPushButton* m_editPictures = nullptr;
 
     QLineEdit* m_name = nullptr;
     QComboBox* m_category = nullptr;

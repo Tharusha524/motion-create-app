@@ -62,11 +62,11 @@ ExportInput makeExportInput(Project& project, const QStringList& sceneIds, const
             const auto it = in.characters.constFind(o.refId);
             if (o.kind != scene::SceneObjectKind::Character || it == in.characters.constEnd())
                 continue;
-            for (const character::ImageLayer& layer : it->layers) {
-                if (!layer.assetId.isEmpty() && !in.images.contains(layer.assetId)) {
-                    const QImage image = project.assetImages().image(layer.assetId);
+            for (const QString& assetId : it->imageAssetIds()) {
+                if (!in.images.contains(assetId)) {
+                    const QImage image = project.assetImages().image(assetId);
                     if (!image.isNull())
-                        in.images.insert(layer.assetId, image);
+                        in.images.insert(assetId, image);
                 }
             }
         }

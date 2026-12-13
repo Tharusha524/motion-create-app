@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-13 — version 0.8.11_
+_Last updated: 2026-12-13 — version 0.8.13_
 
 ## Current phase: Phase 9 — Finalization (started)
 
@@ -11,6 +11,8 @@ _Last updated: 2026-12-13 — version 0.8.11_
 | More story words and Sinhala stories (0.8.9) | ✅ Done | 16 new motions with their animations (look, clap, point, nod, shake the head, bow, hug, cheer, think, shrug, kick, climb, sneak, shiver, lie down, eat, throw; 31 in all) and many more words for the old ones and for faces; stories written in Sinhala: cast, scene and narrator lines, motions, faces, names with endings, he / she / they, places and light |
 | Style from a video, step 1 (0.8.10) | ✅ Done | Story Studio → **Style from Video…** watches a cartoon (FFmpeg, offline) and finds its shots, light, look, pace, camera, palette and the colours its characters wear (clothes, skin, hair); new characters, built scenes, light, camera and moment lengths follow it; optional video shape (TD-036) |
 | Style from a video, step 2 (0.8.11) | ✅ Done | Story Studio → **Draw Backgrounds…**: a local image model (stable-diffusion.cpp `sd-cli`, e.g. SD-Turbo; optional, not shipped) draws an empty cartoon background per scene from its place words (English and Sinhala), light and the video style's colours; the picture replaces the simple background when built, one undo step (TD-037). Drawn characters wait for rigging (limit 3) |
+| Picture characters (0.8.12) | ✅ Done | Character Studio → **Picture Character…**: pictures of one character (files or a split sheet, background removed) for standing, walking, running, sitting, waving and faces; the picture follows the pose, so every motion and story works; three clicks on eyes and mouth give blinking, talking and face changes (TD-038) |
+| Sharper pictures (0.8.13) | ✅ Done | **Make Sharper** / **Make All Small Sharper** in the Picture Character window: small pictures become 4× bigger and sharper with a local AI upscaler (Real-ESRGAN anime model run by the drawing program, about 20 s a picture on the laptop), else the simple way; face marks stay (TD-039) |
 | Fixing the fixable limits | In progress | 1 light changes ✅ · 2 more story verbs + Sinhala stories ✅ · 3 rigging for picture characters · 4 mouth shapes from the voice · 5 FFmpeg in the installer |
 | Speed tuning | Next | AI writer speed first |
 

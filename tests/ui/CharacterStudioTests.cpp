@@ -11,12 +11,17 @@
 #include "ui/character/ColorSwatchRow.h"
 #include "ui/theme/ThemeManager.h"
 #include "ui/workspaces/CharacterStudioWorkspace.h"
+#include "ui/dialogs/PictureCharacterDialog.h"
+#include "core/character/CharacterPictures.h"
 
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QFile>
+#include <QTest>
 #include <QDoubleSpinBox>
+#include <QPainter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -300,4 +305,190 @@ TEST(CharacterStudio, SavedCharactersAppearAfterReopen)
     EXPECT_EQ(f.studio->visibleCharacterCount(), 1);
     EXPECT_EQ(f.current().name, QStringLiteral("Keeper"));
     EXPECT_FALSE(f.window->isWindowModified());
+}
+
+namespace {
+
+/// A drawn "person" on a white background, saved as a PNG.
+QString writePerson(const QString& dir, const QString& name, const QColor& body, int w, int h)
+{
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(Qt::white);
+    QPainter p(&img);
+    p.setPen(QPen(Qt::black, 3));
+    p.setBrush(body);
+    p.drawRect(QRectF(w * 0.3, h * 0.35, w * 0.4, h * 0.55));
+    p.setBrush(QColor(0xE8, 0xB0, 0x88));
+    p.drawEllipse(QRectF(w * 0.3, h * 0.08, w * 0.4, h * 0.26));
+    p.end();
+    const QString file = QDir(dir).filePath(name);
+    img.save(file);
+    return file;
+}
+
+} // namespace
+
+TEST(CharacterStudio, PictureCharacterFromPicturesAndASheet)
+{
+    StudioFixture f;
+    const QString dir = f.tmp->path();
+    const QString stand = writePerson(dir, QStringLiteral("stand.png"), QColor(200, 40, 40), 300, 700);
+    const QString walk = writePerson(dir, QStringLiteral("walk.png"), QColor(40, 160, 40), 300, 700);
+    // A sheet: three small figures in a row on a pale background.
+    QImage sheet(600, 300, QImage::Format_RGB32);
+    sheet.fill(QColor(0xF0, 0xF3, 0xFA));
+    {
+        QPainter p(&sheet);
+        for (int i = 0; i < 3; ++i) {
+            p.setPen(QPen(Qt::black, 3));
+            p.setBrush(QColor(60 + i * 60, 90, 200));
+            p.drawEllipse(QRectF(40 + i * 190, 30, 110, 240));
+        }
+    }
+    const QString sheetFile = QDir(dir).filePath(QStringLiteral("sheet.png"));
+    sheet.save(sheetFile);
+
+    PictureCharacterDialog dialog(QStringLiteral("Nila")); // not shown: a missing file would ask
+    EXPECT_FALSE(dialog.problem().isEmpty()); // no pictures yet
+    ASSERT_EQ(dialog.addFiles({stand, walk, QDir(dir).filePath(QStringLiteral("missing.png"))}), 2);
+    EXPECT_EQ(dialog.item(0).role, kStandRole);
+    EXPECT_EQ(dialog.item(1).role, QStringLiteral("walk"));
+    // The white background is gone and the picture is cropped.
+    EXPECT_EQ(qAlpha(dialog.item(0).image.pixel(0, 0)), 0);
+    EXPECT_LT(dialog.item(0).image.width(), 300);
+    EXPECT_TRUE(dialog.hint().contains(QStringLiteral("eyes"))) << dialog.hint().toStdString();
+    EXPECT_TRUE(dialog.problem().isEmpty());
+
+    // Face marks: three clicks; half-marked pictures must be finished.
+    dialog.setCurrent(0);
+    dialog.markAt(QPointF(0.6, 0.2)); // clicked the right one first
+    EXPECT_FALSE(dialog.problem().isEmpty());
+    dialog.markAt(QPointF(0.4, 0.2));
+    dialog.markAt(QPointF(0.5, 0.3));
+    EXPECT_TRUE(dialog.item(0).hasFace());
+    EXPECT_LT(dialog.item(0).leftEye.x(), dialog.item(0).rightEye.x()); // put in order
+    EXPECT_TRUE(dialog.problem().isEmpty());
+
+    // A sheet: split into three unused pictures; give one a use.
+    ASSERT_EQ(dialog.addSheet(sheetFile), 3);
+    EXPECT_EQ(dialog.count(), 5);
+    EXPECT_TRUE(dialog.item(2).role.isEmpty()); // there is a standing picture already
+    dialog.setRole(4, QStringLiteral("sit"));
+    dialog.setRole(3, QStringLiteral("walk")); // takes "walk" from the walking picture
+    EXPECT_TRUE(dialog.item(1).role.isEmpty());
+    dialog.setScale(4, 0.9);
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("picture-character-dialog.png")));
+    const QList<PictureCharacterDialog::Item> used = dialog.usedItems();
+    ASSERT_EQ(used.size(), 3);
+
+    // Making the character adds the pictures as assets.
+    const int assetsBefore = f.project().assets().count().value();
+    const QString id = f.studio->createPictureCharacter(dialog.name(), used);
+    ASSERT_FALSE(id.isEmpty());
+    EXPECT_EQ(f.project().assets().count().value(), assetsBefore + 3);
+    const Character& c = f.current();
+    EXPECT_EQ(c.name, QStringLiteral("Nila"));
+    EXPECT_TRUE(c.isPictureCharacter());
+    ASSERT_EQ(c.pictures.size(), 3);
+    EXPECT_TRUE(findPicture(c, kStandRole)->hasFace());
+    EXPECT_DOUBLE_EQ(findPicture(c, QStringLiteral("sit"))->scale, 0.9);
+    EXPECT_FALSE(f.child<QPushButton>(QStringLiteral("EditPicturesButton"))->isHidden());
+    for (const CharacterPicture& p : c.pictures)
+        EXPECT_FALSE(f.project().assetImages().image(p.assetId).isNull());
+    f.screenshot(QStringLiteral("picture-character-studio"));
+
+    // Changing the pictures: existing ones are kept, one undo step.
+    QList<PictureCharacterDialog::Item> items = f.studio->currentPictures();
+    ASSERT_EQ(items.size(), 3);
+    EXPECT_FALSE(items.at(0).image.isNull());
+    items[2].role = faceRole(QStringLiteral("happy"));
+    ASSERT_TRUE(f.studio->setPictures(items));
+    EXPECT_EQ(f.project().assets().count().value(), assetsBefore + 3); // nothing new imported
+    EXPECT_NE(findPicture(f.current(), faceRole(QStringLiteral("happy"))), nullptr);
+    f.undoAction()->trigger();
+    EXPECT_EQ(findPicture(f.current(), faceRole(QStringLiteral("happy"))), nullptr);
+    EXPECT_NE(findPicture(f.current(), QStringLiteral("sit")), nullptr);
+}
+
+// Small pictures are made 4x bigger and sharper (TD-039): with the AI
+// upscaler (here the stand-in program) in the background, else the simple way.
+TEST(CharacterStudio, PicturesAreMadeSharper)
+{
+    StudioFixture f;
+    const QString dir = f.tmp->path();
+    const QString stand = writePerson(dir, QStringLiteral("stand.png"), QColor(200, 40, 40), 120, 260);
+    const QString walk = writePerson(dir, QStringLiteral("walk.png"), QColor(40, 160, 40), 120, 260);
+    const QString big = writePerson(dir, QStringLiteral("big.png"), QColor(40, 40, 160), 600, 1300);
+
+    // A drawing folder with the stand-in program and an upscaler model.
+    const QDir root(QDir(dir).filePath(QStringLiteral("Drawing")));
+    ASSERT_TRUE(QDir().mkpath(root.filePath(QStringLiteral("engine"))));
+    ASSERT_TRUE(QDir().mkpath(root.filePath(QStringLiteral("upscale"))));
+    ASSERT_TRUE(QFile::copy(QStringLiteral(CF_FAKE_DRAW), root.filePath(QStringLiteral("engine/sd-cli.exe"))));
+    {
+        QFile m(root.filePath(QStringLiteral("upscale/anime.pth")));
+        ASSERT_TRUE(m.open(QIODevice::WriteOnly));
+        ASSERT_TRUE(m.resize(2 * 1024 * 1024));
+    }
+
+    PictureCharacterDialog dialog(QStringLiteral("Nila"));
+    EXPECT_FALSE(dialog.canUpscaleWithAi());
+    dialog.setDrawingFolder(root.path());
+    EXPECT_TRUE(dialog.canUpscaleWithAi());
+    ASSERT_EQ(dialog.addFiles({stand, walk, big}), 3);
+    dialog.setCurrent(0);
+    dialog.markAt(QPointF(0.4, 0.2));
+    dialog.markAt(QPointF(0.6, 0.2));
+    dialog.markAt(QPointF(0.5, 0.3));
+    const PictureCharacterDialog::Item before = dialog.item(0);
+    EXPECT_TRUE(dialog.hint().contains(QStringLiteral("Sharper"))) << dialog.hint().toStdString();
+    // The big picture is sharp enough already.
+    EXPECT_EQ(dialog.smallPictures(), (QList<int>{0, 1}));
+    auto* all = dialog.findChild<QPushButton*>(QStringLiteral("SharpenSmallPictures"));
+    ASSERT_TRUE(all);
+    EXPECT_TRUE(all->isEnabled());
+
+    bool finished = false;
+    QObject::connect(&dialog, &PictureCharacterDialog::sharpeningFinished, [&] { finished = true; });
+    all->click();
+    EXPECT_TRUE(dialog.isSharpening());
+    EXPECT_FALSE(dialog.findChild<QPushButton*>(QStringLiteral("PictureCharacterOk"))->isEnabled());
+    EXPECT_TRUE(QTest::qWaitFor([&] { return finished; }, 30000));
+    EXPECT_FALSE(dialog.isSharpening());
+    for (int i : {0, 1}) {
+        EXPECT_TRUE(dialog.item(i).sharpened);
+        EXPECT_EQ(dialog.item(i).image.height(), before.image.height() * 4);
+    }
+    EXPECT_FALSE(dialog.item(2).sharpened);
+    // Face marks and see-through parts stay.
+    EXPECT_EQ(dialog.item(0).leftEye, before.leftEye);
+    EXPECT_EQ(dialog.item(0).mouth, before.mouth);
+    EXPECT_EQ(qAlpha(dialog.item(0).image.pixel(0, 0)), 0);
+    EXPECT_TRUE(dialog.smallPictures().isEmpty());
+    EXPECT_FALSE(all->isEnabled());
+    auto* status = dialog.findChild<QLabel*>(QStringLiteral("SharpenStatus"));
+    ASSERT_TRUE(status);
+    EXPECT_TRUE(status->text().contains(QStringLiteral("2 picture"))) << status->text().toStdString();
+    EXPECT_TRUE(dialog.problem().isEmpty());
+
+    // A changed picture is saved as a new asset when the character is made.
+    const int assetsBefore = f.project().assets().count().value();
+    ASSERT_FALSE(f.studio->createPictureCharacter(dialog.name(), dialog.usedItems()).isEmpty());
+    // (The stand-in makes the same orange picture for both, kept once.)
+    EXPECT_EQ(f.project().assets().count().value(), assetsBefore + 2);
+    const QImage saved = f.project().assetImages().image(f.current().pictures.at(0).assetId);
+    EXPECT_EQ(saved.height(), before.image.height() * 4);
+
+    // Without an upscaler: the simple way, at once.
+    PictureCharacterDialog plain(QStringLiteral("Ravi"));
+    plain.setDrawingFolder(QDir(dir).filePath(QStringLiteral("nothing-here")));
+    ASSERT_EQ(plain.addFiles({stand}), 1);
+    const int h = plain.item(0).image.height();
+    plain.makeSharper({0});
+    EXPECT_FALSE(plain.isSharpening());
+    EXPECT_TRUE(plain.item(0).sharpened);
+    EXPECT_EQ(plain.item(0).image.height(), h * 4);
+    EXPECT_TRUE(plain.findChild<QLabel*>(QStringLiteral("SharpenStatus"))->text().contains(QStringLiteral("simple")));
 }
