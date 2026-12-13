@@ -301,7 +301,10 @@ scene::Scene lipSyncClip(scene::Scene s, const QString& clipId, const audio::Aud
         return s;
     if (ok)
         *ok = true;
-    const QStringList frameShapes = frameMouthShapes(shapes, c->line);
+    // Shapes from the voice itself (TD-041), else from the words.
+    QStringList frameShapes = frameMouthShapes(shapes, voiceShapes(sound), c->inMs, fps);
+    if (frameShapes.isEmpty())
+        frameShapes = frameMouthShapes(shapes, c->line);
     return applyMouth(std::move(s), object, c->startFrame, shapes, c->startFrame + int(shapes.size()) - 1,
                       frameShapes);
 }

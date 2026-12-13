@@ -1,5 +1,23 @@
 # Test Report
 
+## Run: 2026-12-13 — mouth shapes from the voice, version 0.8.15
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **315 / 315 passed** (9 skipped: need real models or `CF_TEST_*` files) |
+| Release core, real voices | `cf_core_tests --gtest_filter=VoiceShapes.RealVoice` with `CF_TEST_VOICE_WAV` (Windows David and Zira saying "ah, ee, oo, oh", words and a sentence) and `CF_TEST_VOICE_MODELS=D:\CartoonForge\Voices` (Sinhala Roshan and Sanuki: අම්මා, ඊයේ, ඌරා, ඔව්, ආයුබෝවන්) | Passed; read by eye: "ah" open, "ee" spread, "oo"/"oh" round for all four voices (with glides at vowel ends), "s"/"f" teeth, pauses closed; Sinhala lines now get shapes (before: none) |
+| Release UI | `cf_ui_tests` | **86 / 86 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| VoiceShapes.VowelsFromFormants | The vowel chart: ah, cup, ee, bit, oo, book, oh, aw, the a in "about" |
+| VoiceShapes.ReadFromTheSound | Synthetic vowels (pulse train through three formants) for a man's voice and a higher voice (formants 1.2×, pitch 220 Hz): six vowels, hiss, a quiet hum and the pauses between |
+| VoiceShapes.FramesTakeTheCommonShape | Per-frame majority, open frames without a shape keep the one before, trimmed clips, no shapes → none |
+| VoiceShapes.LipSyncFollowsTheVoice | The Lip Sync path keys the voice's shape, not the spelling ("Mama" said as "ee" → e), and a Sinhala line gets shapes |
+| VoiceShapes.RealVoice | Optional: prints the shapes of a WAV file or of each voice model |
+
 ## Run: 2026-12-13 — smooth picture characters, version 0.8.14
 
 | Run | Command | Result |

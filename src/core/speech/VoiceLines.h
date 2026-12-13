@@ -37,6 +37,7 @@ struct SpokenLine {
     QString wavPath;
     qint64 durationMs = 0;
     std::vector<float> loudness; ///< Per 10 ms, for lip sync
+    std::vector<char> voice;     ///< Mouth shape per 10 ms (voiceShapes)
     QString error;
 
     bool ok() const { return error.isEmpty() && !wavPath.isEmpty(); }
@@ -65,6 +66,7 @@ struct LineSound {
     QString voiceId;              ///< Empty for a recording
     std::vector<float> loudness;  ///< Per 10 ms; empty = no lip sync
     bool fitScene = true;
+    std::vector<char> voice;      ///< Mouth shape per 10 ms; empty = from the words
 };
 
 /// Puts a sound in place of a line's clip (TD-025):

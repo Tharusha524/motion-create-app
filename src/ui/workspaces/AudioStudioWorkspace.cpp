@@ -933,7 +933,7 @@ QString AudioStudioWorkspace::stopRecording()
             Scene after = speech::placeSpokenLine(
                 *s, placeholder,
                 speech::LineSound{id, std::max<qint64>(1, sound.value()->durationMs()), QString(),
-                                  speech::loudness(*sound.value()), true},
+                                  speech::loudness(*sound.value()), true, speech::voiceShapes(*sound.value())},
                 fps());
             after.audio.sortClips();
             if (applyScene(after, tr("Record line"))) {

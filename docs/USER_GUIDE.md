@@ -603,9 +603,11 @@ Made voices are added to the Asset Library like recordings.
 
 **Lip sync.** When a voice or a recording replaces a story line, the
 speaker's mouth follows the sound: closed in pauses, a little, half or wide
-open. The **words** of the line shape the mouth too — round for "oh",
-wide for "ee", pressed lips for "m", "b" and "p", teeth on the lip for "f"
-and "v" (English spelling; other scripts only open and close). For any other clip, select it in the Audio Studio, choose the
+open. The **sound of the voice** shapes the mouth too — open for "ah",
+wide for "ee" and teeth for "s", round for "oh" and "oo", pressed lips for
+a hum ("m", "n"), teeth on the lip for a soft "f" — in any language,
+including Sinhala, and for recordings of your own voice. (Only when the
+sound gives no shapes do the words of an English line decide.) For any other clip, select it in the Audio Studio, choose the
 character under **Mouth of** and click **Lip Sync**.
 
 **Timing.** When a story line (voice or recording) takes longer than the

@@ -1,6 +1,6 @@
 # Development Status
 
-_Last updated: 2026-12-13 — version 0.8.14_
+_Last updated: 2026-12-13 — version 0.8.15_
 
 ## Current phase: Phase 9 — Finalization (started)
 
@@ -14,7 +14,8 @@ _Last updated: 2026-12-13 — version 0.8.14_
 | Picture characters (0.8.12) | ✅ Done | Character Studio → **Picture Character…**: pictures of one character (files or a split sheet, background removed) for standing, walking, running, sitting, waving and faces; the picture follows the pose, so every motion and story works; three clicks on eyes and mouth give blinking, talking and face changes (TD-038) |
 | Sharper pictures (0.8.13) | ✅ Done | **Make Sharper** / **Make All Small Sharper** in the Picture Character window: small pictures become 4× bigger and sharper with a local AI upscaler (Real-ESRGAN anime model run by the drawing program, about 20 s a picture on the laptop), else the simple way; face marks stay (TD-039) |
 | Smooth picture characters (0.8.14) | ✅ Done | Click 13 joints on the standing picture (front or side view): it is cut into body, head, upper arms, forearms, thighs and shins along its outlines, the body behind the arms is filled in, and every motion bends the parts smoothly (walking, waving, both arms up, knees bending with the feet on the ground, head tilts); "Try a move" shows it in the window; an eraser clears background left inside a picture (TD-040) |
-| Fixing the fixable limits | In progress | 1 light changes ✅ · 2 more story verbs + Sinhala stories ✅ · 3 rigging for picture characters ✅ · 4 mouth shapes from the voice · 5 FFmpeg in the installer |
+| Mouth shapes from the voice (0.8.15) | ✅ Done | Lip sync reads the mouth shape from the sound every 10 ms — vowels from their formants (linear prediction, scaled to the voice's pitch), hiss for teeth, a hum for closed lips — so shapes follow the real timing and work for Sinhala, any voice and recordings; English spelling is only the fallback (TD-041) |
+| Fixing the fixable limits | In progress | 1 light changes ✅ · 2 more story verbs + Sinhala stories ✅ · 3 rigging for picture characters ✅ · 4 mouth shapes from the voice ✅ · 5 FFmpeg in the installer |
 | Speed tuning | Next | AI writer speed first |
 
 ## Phase 8 — Advanced ✅

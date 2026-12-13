@@ -99,6 +99,7 @@ SpokenLine speakLine(SpeechRegistry& registry, const VoiceLine& line, const QStr
     out.wavPath = path;
     out.durationMs = std::max<qint64>(1, buffer.durationMs());
     out.loudness = loudness(buffer);
+    out.voice = voiceShapes(buffer);
     return out;
 }
 
@@ -151,7 +152,11 @@ scene::Scene placeSpokenLine(scene::Scene s, const QString& clipId, const LineSo
         if (!object.isEmpty() && !shapes.empty()) {
             // The talk motion's mouth covered the planned time; after a
             // shorter sound it would flap on its own, so that goes too.
-            s = applyMouth(std::move(s), object, start, shapes, plannedEnd - 1, frameMouthShapes(shapes, words));
+            // Shapes from the voice itself (TD-041), else from the words.
+            QStringList frameShapes = frameMouthShapes(shapes, sound.voice, 0, fps);
+            if (frameShapes.isEmpty())
+                frameShapes = frameMouthShapes(shapes, words);
+            s = applyMouth(std::move(s), object, start, shapes, plannedEnd - 1, frameShapes);
         }
     }
     s.animation.durationFrames =
@@ -190,7 +195,7 @@ VoiceApplyResult applySpokenLines(Project& project, const QList<SpokenLine>& lin
         bool longer = false;
         s = placeSpokenLine(std::move(s), l.line.clipId,
                             LineSound{imported.value().record.id, l.durationMs, l.line.voiceId, l.loudness,
-                                      l.line.fitScene},
+                                      l.line.fitScene, l.voice},
                             fps, &longer);
         ++result.made;
         if (longer)

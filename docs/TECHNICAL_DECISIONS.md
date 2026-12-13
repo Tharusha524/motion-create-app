@@ -976,3 +976,43 @@ hips).
 hidden body is a plain fill, front views walk with legs swinging sideways.
 Old versions keep `joints` and `facing` inside the picture data and switch
 pictures as before.
+
+## TD-041 — Mouth shapes from the voice (2026-12-13)
+
+**Decision:** lip sync takes the mouth *shape* from the sound itself, as it
+already took the *opening* from the loudness (TD-025). `voiceShapes` reads
+every 10 ms of the voice:
+
+- **Loudness** (at 48 kHz) relative to the line's loud parts: quiet bits
+  stay closed.
+- **Hiss**: the share of energy that changes within 4 samples (above about
+  3 kHz) and **voicing** (normalised autocorrelation at 12 kHz, 70–400 Hz,
+  the shortest period that repeats within 90 % of the best, so the pitch is
+  not an octave low). Unvoiced hiss shows teeth ("e": s, sh) when loud,
+  else "f".
+- **Formants**: the voice at 12 kHz (low-passed), pre-emphasised, 30 ms
+  Hamming window, linear prediction of order 12 (Levinson–Durbin); the
+  roots of the prediction polynomial (Durand–Kerner) give the formants
+  exactly even when the first two lie close together (spectrum peaks as a
+  fallback). They are divided by a scale from the voice's median pitch
+  (110 Hz → 1, 160 Hz → 1.2, at most 1.3), since women and children have
+  higher formants.
+- **Vowel → mouth** (`vowelShape`, adult-male Hz): F1 ≥ 620 open "a";
+  F2 ≥ 1600 spread "e"; F2 < 1100 round ("u" when F1 < 460, else "o");
+  F1 < 400 "u"; central vowels (the a in "about", Sinhala short a) "a" up
+  to F2 1450, else "e". A quiet voiced hum with F1 < 330 is "m".
+- A 50 ms majority filter removes wobbles; each video frame takes its most
+  common shape (an open frame with none keeps the shape before).
+
+Voice lines (`SpokenLine`, `LineSound`), recordings that replace a line
+and the **Lip Sync** button all use it; the English spelling rules of
+TD-028 are used only when the sound gives no shapes.
+
+**Why:** spelling rules guessed the timing (shapes shared out evenly) and
+gave Sinhala nothing; the sound has both. A phoneme recogniser would need
+a model per language. Formant analysis is small, fast (well under a second
+a line) and language-free. Checked on synthetic vowels (a man's and a
+higher voice), the two Windows voices and both Sinhala voices.
+
+**Consequences:** see KI-053 — what the lips do that the sound cannot show
+(m/oo, fronted oo, stops) is approximate.

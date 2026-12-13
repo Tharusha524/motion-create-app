@@ -60,6 +60,7 @@ add_library(cf_core STATIC
     speech/VitsVoices.h         speech/VitsVoices.cpp
     speech/VoiceLines.h         speech/VoiceLines.cpp
     speech/LipSync.h            speech/LipSync.cpp
+    speech/VoiceShapes.cpp
     speech/Recognizer.h         speech/Recognizer.cpp
     settings/AppSettings.h      settings/AppSettings.cpp
     system/MemoryMonitor.h      system/MemoryMonitor.cpp

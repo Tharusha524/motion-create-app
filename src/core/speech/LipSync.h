@@ -39,6 +39,24 @@ QStringList mouthShapesForText(const QString& text);
 /// gives no shapes.
 QStringList frameMouthShapes(const std::vector<double>& openness, const QString& text);
 
+/// The mouth shape the voice makes in every 10 ms (TD-041), read from the
+/// sound itself, so it works for any language and voice: 'a' (open jaw),
+/// 'e' (spread lips, or teeth for s/sh), 'o' and 'u' (round lips), 'f'
+/// (soft hiss: f, th), 'm' (a quiet hum: m, n), 0 = quiet. Vowels come from
+/// the first two formants (linear prediction), scaled to the voice; hiss
+/// and hum from how much high sound there is and whether it is voiced.
+std::vector<char> voiceShapes(const audio::AudioBuffer& sound);
+
+/// The vowel's mouth shape from its first two formants (Hz, for an adult
+/// man's voice).
+char vowelShape(double f1, double f2);
+
+/// A shape for every frame of the part of a sound a clip plays (inMs):
+/// the most common voice shape in that frame; closed frames get "". Empty
+/// when the voice gives no shapes.
+QStringList frameMouthShapes(const std::vector<double>& openness, const std::vector<char>& voice, qint64 inMs,
+                             double fps);
+
 /// The character object that says a speaker's lines: the character whose
 /// name in the scene is the speaker's (ignoring case). Empty if none.
 QString speakerObject(const scene::Scene& scene, const QString& speaker);
