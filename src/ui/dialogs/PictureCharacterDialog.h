@@ -101,6 +101,9 @@ public:
     /// click starts again.
     void markJointAt(const QPointF& fraction);
     void clearJoints(int index);
+    /// Finds the joints of a picture drawn in a T-pose (TD-046); false when
+    /// it does not look like one.
+    bool findJoints(int index);
     void setFacing(int index, int facing);
     /// Clears the background left at a place on the current picture.
     bool eraseAt(const QPointF& fraction);
@@ -149,6 +152,7 @@ private:
     QLabel* m_markHint = nullptr;
     QPushButton* m_clearMarks = nullptr;
     QPushButton* m_clearJoints = nullptr;
+    QPushButton* m_findJoints = nullptr;
     QComboBox* m_clickModeBox = nullptr;
     QComboBox* m_facing = nullptr;
     QComboBox* m_tryMove = nullptr;

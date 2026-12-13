@@ -81,6 +81,12 @@ Design the characters of your cartoon (**Ctrl+2**).
   uses a free AI upscaler when one is in the `upscale` folder of the
   drawing folder (for example `RealESRGAN_x4plus_anime_6B.pth`); without
   one the pictures are enlarged the simple way, which is softer.
+  **Best: a T-pose picture** — one character, from the front, arms
+  straight out to the sides, legs a little apart, plain background, big
+  (1000 pixels or more). The app then **finds the joints by itself** when
+  you add it (or click **Find Joints**), and the arms hang down when the
+  character just stands. Nothing is hidden behind the arms, so every move
+  is clean.
   **Smooth moves:** on the standing picture choose *Click on the picture
   to → Mark the joints* and click the 13 joints the window names (neck,
   shoulders, elbows, hands, hips, knees, feet). Set *Drawn from* to the

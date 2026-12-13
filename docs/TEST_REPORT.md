@@ -1,5 +1,18 @@
 # Test Report
 
+## Run: 2026-12-13 — T-pose pictures, version 0.8.20
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **326 / 326 passed** |
+| Release core, real picture | `Rig.RealPicture` with `CF_TEST_RIG_JOINTS=auto` on the user's T-pose office worker (1199 × 1312) | Joints found by themselves within a few percent of hand-placed ones; standing with arms down, waving, walking, knees bent and both arms up are clean (no smears, lines or sleeve stubs) |
+| Release UI | `cf_ui_tests` | **88 / 88 passed** |
+
+New tests: **Rig.TPosePictures** (joints of a drawn T-pose figure; arms hang
+down at rest and are held out at 80°; other pictures give nothing) and
+**CharacterStudio.TPosePicturesGetTheirJoints** (joints set on adding a
+T-pose picture, not for another picture; Find Joints again after clearing).
+
 ## Run: 2026-12-13 — smooth elbows and knees, version 0.8.19
 
 | Run | Command | Result |

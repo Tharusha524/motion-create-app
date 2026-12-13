@@ -270,6 +270,16 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     m_clearJoints->setObjectName(QStringLiteral("ClearPictureJoints"));
     connect(m_clearJoints, &QPushButton::clicked, this, [this] { clearJoints(current()); });
     marks->addWidget(m_clearJoints);
+    m_findJoints = new QPushButton(tr("Find Joints"), right);
+    m_findJoints->setObjectName(QStringLiteral("FindTPoseJoints"));
+    m_findJoints->setToolTip(tr("For a picture drawn in a T-pose (arms straight out to the sides, from the front): "
+                                "finds all the joints by itself"));
+    connect(m_findJoints, &QPushButton::clicked, this, [this] {
+        if (!findJoints(current()))
+            m_markHint->setText(tr("This picture does not look like a T-pose (arms straight out to the sides, from "
+                                   "the front, plain background). Click the joints instead."));
+    });
+    marks->addWidget(m_findJoints);
     form->addRow(tr("Marks"), marks);
     m_facing = new QComboBox(right);
     m_facing->setObjectName(QStringLiteral("PictureFacing"));
@@ -514,6 +524,20 @@ void PictureCharacterDialog::clearJoints(int index)
     refreshCurrent();
 }
 
+bool PictureCharacterDialog::findJoints(int index)
+{
+    if (index < 0 || index >= m_items.size())
+        return false;
+    const QList<QPointF> joints = character::findTPoseJoints(m_items.at(index).image);
+    if (joints.isEmpty())
+        return false;
+    m_items[index].joints = joints;
+    m_items[index].facing = 0;
+    refreshList();
+    refreshCurrent();
+    return true;
+}
+
 void PictureCharacterDialog::setFacing(int index, int facing)
 {
     if (index < 0 || index >= m_items.size())
@@ -575,6 +599,8 @@ int PictureCharacterDialog::addFiles(const QStringList& files)
         item.image = prepare(image);
         item.source = QFileInfo(file).fileName();
         item.role = nextFreeRole();
+        // A T-pose picture gets its joints at once (TD-046).
+        item.joints = character::findTPoseJoints(item.image);
         m_items << item;
         ++added;
     }
@@ -778,6 +804,7 @@ void PictureCharacterDialog::refreshCurrent()
     m_remove->setEnabled(item != nullptr);
     m_sharpen->setEnabled(item && !item->sharpened && draw::worthUpscaling(item->image) && !isSharpening());
     m_clearJoints->setEnabled(item && !item->joints.isEmpty());
+    m_findJoints->setEnabled(item != nullptr);
     m_facing->setEnabled(item != nullptr && !character::isFaceRole(item ? item->role : QString()));
     m_facing->setCurrentIndex(item ? std::max(0, m_facing->findData(item->facing)) : 0);
     m_tryMove->setEnabled(item && item->isRigged());

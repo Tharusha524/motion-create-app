@@ -586,3 +586,39 @@ TEST(CharacterStudio, PicturesGetJointsAndBend)
     dialog.clearJoints(0);
     EXPECT_TRUE(dialog.item(0).joints.isEmpty());
 }
+
+// A T-pose picture gets its joints by itself (TD-046).
+TEST(CharacterStudio, TPosePicturesGetTheirJoints)
+{
+    StudioFixture f;
+    const QString dir = f.tmp->path();
+    const QString file = QDir(dir).filePath(QStringLiteral("tpose.png"));
+    {
+        QImage img(400, 420, QImage::Format_RGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        p.setPen(QPen(QColor(200, 40, 40), 16, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(20, 110), QPointF(380, 110));
+        p.setPen(QPen(QColor(60, 40, 120), 26, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(185, 250), QPointF(170, 400));
+        p.drawLine(QPointF(215, 250), QPointF(230, 400));
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(40, 60, 200));
+        p.drawRect(QRectF(160, 95, 80, 160));
+        p.setBrush(QColor(230, 200, 60));
+        p.drawEllipse(QPointF(200, 55), 32, 36);
+        p.drawRect(QRectF(192, 85, 16, 14));
+        p.end();
+        img.save(file);
+    }
+    PictureCharacterDialog dialog(QStringLiteral("Nila"));
+    ASSERT_EQ(dialog.addFiles({file, writePerson(dir, QStringLiteral("person.png"), QColor(40, 160, 40), 300, 700)}), 2);
+    EXPECT_TRUE(dialog.item(0).isRigged()); // found at once
+    EXPECT_FALSE(dialog.item(1).isRigged()); // not a T-pose
+    EXPECT_TRUE(dialog.findChild<QListWidget*>(QStringLiteral("PictureList"))->item(0)->text().contains(QStringLiteral("bends")));
+    dialog.clearJoints(0);
+    EXPECT_FALSE(dialog.item(0).isRigged());
+    EXPECT_TRUE(dialog.findJoints(0));
+    EXPECT_TRUE(dialog.item(0).isRigged());
+    EXPECT_FALSE(dialog.findJoints(1));
+}

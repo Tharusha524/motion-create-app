@@ -94,6 +94,12 @@ std::array<QTransform, kBoneCount> boneTransforms(const QList<QPointF>& joints, 
 void paintRigged(QPainter& painter, const QImage& image, const CharacterPicture& picture, const QRectF& rect,
                  const Pose& pose, const std::function<void()>& drawFace);
 
+/// The 13 joints of a picture drawn in a T-pose (TD-046): arms straight
+/// out to the sides, legs a little apart, from the front, on a transparent
+/// background. As fractions of the picture, in RigJoint order; empty when
+/// the picture does not look like a T-pose.
+QList<QPointF> findTPoseJoints(const QImage& cutOut);
+
 /// The area a rigged picture can reach (arms raised, legs out), in the same
 /// units as rect.
 QRectF riggedReach(const CharacterPicture& picture, const QSize& imageSize, const QRectF& rect);

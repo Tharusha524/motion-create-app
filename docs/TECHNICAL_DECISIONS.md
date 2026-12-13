@@ -1106,3 +1106,30 @@ round edge and a notch at large bends (KI-066).
 
 **Consequences:** a bent joint costs about 70 small clipped drawings per
 limb; shoulders and hips are still cut-out joints.
+
+## TD-046 — T-pose pictures (2026-12-13)
+
+**Decision:** the best picture for a rigged character is a front-view
+T-pose: nothing is hidden behind the arms, so the cut is clean.
+`findTPoseJoints` finds its 13 joints from the picture's shape: the arms
+are the rows in the upper half that reach both sides; the body is the
+widest run just below them; the neck lies half-way between the narrowest
+row above the arms (the chin) and the top of the arms; shoulders sit at the
+body's sides a quarter of an arm's thickness above the arm's middle line;
+hands near the ends; elbows half-way; the legs are where a row splits into
+two runs (hips 6 % of the height above the split, feet near the bottom,
+knees half-way), each at the middle of its run. Pictures that do not fit
+give nothing. The Picture Character window does it when a picture is added
+and with **Find Joints**.
+
+An arm drawn held out more than 35° from hanging counts its turn from a
+hanging arm (10° out, like the app's own characters), so a T-pose character
+stands with its arms down. For such an arm, the body ends at that shoulder
+(it may not grow past it, and keeps no sleeve beyond it), and pixels of the
+body mostly surrounded by arm (an arm's edge) are left out.
+
+**Why:** the user's pictures with arms against the body left smears and
+scraps; a T-pose picture the user made from the same character moved
+cleanly in every pose, and finding the joints by rule saves the 13 clicks.
+
+**Consequences:** see KI-070.

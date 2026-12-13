@@ -307,7 +307,24 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
     // Below the hips the body does not reach into the legs (it would creep
     // down their outlines).
     const double pelvis = std::max(J[kLeftHip].y(), J[kRightHip].y()) + wL * 0.8;
-    allowed << [&limbs, pelvis](const QPointF& p) {
+    // An arm held out (T-pose, TD-046): the body ends at that shoulder.
+    double outerLeft = -1e9, outerRight = 1e9;
+    if (facing == 0) {
+        auto heldOut = [&](int shoulder, int elbow, int side) {
+            const QPointF v = J[elbow] - J[shoulder];
+            return qRadiansToDegrees(std::atan2(side * v.x(), v.y())) > 35.0;
+        };
+        if (heldOut(kLeftShoulder, kLeftElbow, -1))
+            outerLeft = J[kLeftShoulder].x() - wA * 0.2;
+        if (heldOut(kRightShoulder, kRightElbow, 1))
+            outerRight = J[kRightShoulder].x() + wA * 0.2;
+    }
+    auto beyondShoulders = [outerLeft, outerRight](const QPointF& p) {
+        return p.x() < outerLeft || p.x() > outerRight;
+    };
+    allowed << [&limbs, pelvis, beyondShoulders](const QPointF& p) {
+        if (beyondShoulders(p))
+            return 0.f;
         if (p.y() <= pelvis)
             return 1.f;
         for (int i = 2; i < 4; ++i) {
@@ -410,14 +427,11 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
                 taken.push_back(int(m));
             }
         }
-        // Spilled over most of its reach: no outline stopped it (a sleeve the
-        // colour of the shirt); then only its line is sure.
-        if (taken.size() > zone * 0.9) {
-            for (int at : taken)
-                preset[size_t(at)] = -1;
-        } else {
-            armFlooded[i] = true;
-        }
+        // The fill cannot spill far: it stays within the arm's usual
+        // thickness and away from the shoulder. An arm held out on its own
+        // (T-pose) fills nearly all of that, rightly.
+        (void)zone;
+        armFlooded[i] = !taken.empty();
     }
     // Near an arm's own area (its outline around it) is not body for sure.
     std::vector<char> nearArm(size_t(w) * h, 0);
@@ -459,7 +473,8 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
         for (int y = std::max(0, int(top)); y < std::min(h, int(bottom)); ++y) {
             for (int x = 0; x < w; ++x) {
                 const size_t at = size_t(y) * w + x;
-                if (preset[at] >= 0 || nearArm[at] || qAlpha(img.pixel(x, y)) <= 8)
+                if (preset[at] >= 0 || nearArm[at] || qAlpha(img.pixel(x, y)) <= 8 ||
+                    beyondShoulders(QPointF(x + 0.5, y + 0.5)))
                     continue;
                 const QPointF p(x + 0.5, y + 0.5);
                 bool onLimb = false;
@@ -537,8 +552,19 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
                     m |= bit(a) | bit(b);
             };
             share(J[kNeck], neckRadius, Bone::Torso, Bone::Head);
-            share(J[kLeftShoulder], wA * 1.15, Bone::Torso, Bone::LeftUpperArm);
-            share(J[kRightShoulder], wA * 1.15, Bone::Torso, Bone::RightUpperArm);
+            // At a shoulder the body keeps only what lies on its own side:
+            // an arm held out (T-pose) leaves no stub of sleeve when lowered.
+            auto shareShoulder = [&](const QPointF& c, Bone arm, int side) {
+                if (!(m & (bit(Bone::Torso) | bit(arm))) || length(p - c) > wA * 1.15)
+                    return;
+                m |= bit(arm);
+                if (facing != 0 || (p.x() - c.x()) * side <= wA * 0.2)
+                    m |= bit(Bone::Torso);
+                else
+                    m &= quint16(~bit(Bone::Torso));
+            };
+            shareShoulder(J[kLeftShoulder], Bone::LeftUpperArm, -1);
+            shareShoulder(J[kRightShoulder], Bone::RightUpperArm, 1);
             share(J[kLeftElbow], wA * 1.05, Bone::LeftUpperArm, Bone::LeftForearm);
             share(J[kRightElbow], wA * 1.05, Bone::RightUpperArm, Bone::RightForearm);
             share(J[kLeftHip], wL * 1.15, Bone::Torso, Bone::LeftThigh);
@@ -547,6 +573,36 @@ RigPieces cutRigPieces(const QImage& image, const QList<QPointF>& J, int facing)
             share(J[kRightKnee], wL * 1.05, Bone::RightThigh, Bone::RightShin);
             mask[size_t(y) * w + x] = m;
         }
+    }
+
+    // Thin scraps the body got from an arm's edge (a line along an arm held
+    // out, a few pixels) are dropped: the arm piece has them.
+    {
+        const quint16 armBits = bit(Bone::LeftUpperArm) | bit(Bone::LeftForearm) | bit(Bone::RightUpperArm) |
+                                bit(Bone::RightForearm);
+        const quint16 limbBits = armBits | bit(Bone::LeftThigh) | bit(Bone::RightThigh) | bit(Bone::LeftShin) |
+                                 bit(Bone::RightShin);
+        std::vector<quint16> cleaned = mask;
+        const int r = 3;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const quint16 m = mask[size_t(y) * w + x];
+                if (!(m & bit(Bone::Torso)) || (m & limbBits))
+                    continue;
+                int body = 0, near = 0;
+                for (int yy = std::max(0, y - r); yy <= std::min(h - 1, y + r); ++yy) {
+                    for (int xx = std::max(0, x - r); xx <= std::min(w - 1, x + r); ++xx) {
+                        const quint16 n = mask[size_t(yy) * w + xx];
+                        body += (n & bit(Bone::Torso)) ? 1 : 0;
+                        near += (n & armBits) ? 1 : 0;
+                    }
+                }
+                // Mostly arm around it and little body: a scrap.
+                if (near > 0 && body < (2 * r + 1) * (2 * r + 1) / 3)
+                    cleaned[size_t(y) * w + x] = quint16(m & ~bit(Bone::Torso));
+            }
+        }
+        mask.swap(cleaned);
     }
 
     // The body behind an arm or hand that lay over it: filled in from the
@@ -921,7 +977,16 @@ std::array<QTransform, kBoneCount> boneTransforms(const QList<QPointF>& J, int f
                              pose.leftElbow},
                          Arm{Bone::RightUpperArm, Bone::RightForearm, kRightShoulder, kRightElbow, 1,
                              pose.rightShoulder, pose.rightElbow}}) {
-        const QTransform upper = rotateAbout(J[a.shoulder], upperTurn(a.a1, a.side)) * move;
+        // An arm drawn held out (a T-pose picture) hangs down when the pose
+        // says nothing: the turn counts from a hanging arm, about 10° out
+        // like the app's own characters (TD-046).
+        double drawn = 0;
+        if (facing == 0) {
+            const QPointF v = J[a.elbow] - J[a.shoulder];
+            drawn = qRadiansToDegrees(std::atan2(a.side * v.x(), v.y()));
+        }
+        const double rest = drawn > 35.0 ? drawn - 10.0 : 0.0;
+        const QTransform upper = rotateAbout(J[a.shoulder], upperTurn(a.a1 - rest, a.side)) * move;
         t[int(a.upper)] = upper;
         t[int(a.lower)] = rotateAbout(J[a.elbow], elbowTurn(a.a2, a.side)) * upper;
     }
@@ -1032,6 +1097,159 @@ void paintRigged(QPainter& p, const QImage& image, const CharacterPicture& pictu
     }
     p.setWorldTransform(base);
     p.restore();
+}
+
+QList<QPointF> findTPoseJoints(const QImage& cutOut)
+{
+    if (cutOut.isNull() || !cutOut.hasAlphaChannel())
+        return {};
+    const QImage img = cutOut.convertToFormat(QImage::Format_ARGB32);
+    const int w = img.width(), h = img.height();
+    auto solid = [&](int x, int y) { return qAlpha(reinterpret_cast<const QRgb*>(img.constScanLine(y))[x]) >= 128; };
+    // Runs of solid pixels in a row (start, end).
+    auto runs = [&](int y) {
+        QList<std::pair<int, int>> out;
+        int start = -1;
+        for (int x = 0; x <= w; ++x) {
+            const bool s = x < w && solid(x, y);
+            if (s && start < 0)
+                start = x;
+            if (!s && start >= 0) {
+                if (x - start > 1)
+                    out << std::pair{start, x - 1};
+                start = -1;
+            }
+        }
+        return out;
+    };
+    int top = -1, bottom = -1, left = w, right = -1;
+    for (int y = 0; y < h; ++y) {
+        const auto r = runs(y);
+        if (r.isEmpty())
+            continue;
+        if (top < 0)
+            top = y;
+        bottom = y;
+        left = std::min(left, r.first().first);
+        right = std::max(right, r.last().second);
+    }
+    if (top < 0 || bottom - top < 50)
+        return {};
+    const double H = bottom - top, W = right - left;
+    if (W < H * 0.6)
+        return {}; // not wide enough for arms held out
+    // The arms: rows in the upper half that reach near both sides.
+    int armTop = -1, armBottom = -1;
+    for (int y = top; y < top + int(H * 0.55); ++y) {
+        const auto r = runs(y);
+        if (!r.isEmpty() && r.first().first <= left + W * 0.08 && r.last().second >= right - W * 0.08) {
+            if (armTop < 0)
+                armTop = y;
+            armBottom = y;
+        }
+    }
+    // Arms may tilt a little: also count rows reaching one side.
+    if (armTop < 0)
+        return {};
+    const double armY = (armTop + armBottom) / 2.0;
+    const double armThick = std::max(4.0, double(armBottom - armTop));
+    // The body below the arms: its edges.
+    const int bodyY = std::min(bottom, int(armBottom + armThick * 1.5 + H * 0.03));
+    const auto bodyRuns = runs(bodyY);
+    if (bodyRuns.isEmpty())
+        return {};
+    std::pair<int, int> body = bodyRuns.first();
+    for (const auto& r : bodyRuns) {
+        if (r.second - r.first > body.second - body.first)
+            body = r;
+    }
+    const double bodyW = body.second - body.first, centre = (body.first + body.second) / 2.0;
+    if (bodyW < W * 0.08 || bodyW > W * 0.7)
+        return {};
+    // The neck: the narrowest row between the head and the arms.
+    double neckY = armTop;
+    int narrowest = w;
+    for (int y = top + int(H * 0.06); y < armTop; ++y) {
+        const auto r = runs(y);
+        if (r.isEmpty())
+            continue;
+        const int width = r.last().second - r.first().first;
+        if (width <= narrowest) {
+            narrowest = width;
+            neckY = y;
+        }
+    }
+    // The legs: from the bottom up, rows with two separate runs.
+    auto legRuns = [&](int y) {
+        auto r = runs(y);
+        r.removeIf([&](const std::pair<int, int>& s) { return s.second - s.first < bodyW * 0.08; });
+        return r;
+    };
+    int crotch = -1;
+    for (int y = bottom - int(H * 0.05); y > bodyY; --y) {
+        if (legRuns(y).size() >= 2)
+            crotch = y;
+        else if (crotch >= 0)
+            break;
+    }
+    if (crotch < 0)
+        return {};
+    auto legCentres = [&](int y, double& l, double& r) {
+        const auto rr = legRuns(y);
+        if (rr.size() < 2)
+            return false;
+        l = (rr.first().first + rr.first().second) / 2.0;
+        r = (rr.last().first + rr.last().second) / 2.0;
+        return true;
+    };
+    double hipL = 0, hipR = 0, footL = 0, footR = 0, kneeL = 0, kneeR = 0;
+    const int hipSample = std::min(bottom, crotch + int(H * 0.03));
+    const int footY = bottom - int(H * 0.04);
+    if (!legCentres(hipSample, hipL, hipR) || !legCentres(footY, footL, footR))
+        return {};
+    const double hipY = crotch - H * 0.06;
+    const int kneeY = int((hipY + footY) / 2);
+    if (!legCentres(kneeY, kneeL, kneeR)) {
+        kneeL = (hipL + footL) / 2;
+        kneeR = (hipR + footR) / 2;
+    }
+    // Arm centre line at a column.
+    auto armCentre = [&](double x) {
+        const int xi = std::clamp(int(x), 0, w - 1);
+        int a = -1, b = -1;
+        for (int y = std::max(0, armTop - int(armThick)); y <= std::min(h - 1, armBottom + int(armThick)); ++y) {
+            if (solid(xi, y)) {
+                if (a < 0)
+                    a = y;
+                b = y;
+            }
+        }
+        return a < 0 ? armY : (a + b) / 2.0;
+    };
+    // Shoulders: where the arms meet the body's sides, a little above the
+    // arm's middle line (the joint sits high in the shoulder).
+    const double shoulderL = body.first + bodyW * 0.02, shoulderR = body.second - bodyW * 0.02;
+    const double handL = left + W * 0.04, handR = right - W * 0.04;
+    const double elbowLX = shoulderL + (handL - shoulderL) * 0.48, elbowRX = shoulderR + (handR - shoulderR) * 0.48;
+    QList<QPointF> px(kRigJointCount);
+    // Between the chin (the narrowest row) and the top of the arms.
+    px[kNeck] = {centre, (neckY + armTop) / 2.0};
+    px[kLeftShoulder] = {shoulderL, armCentre(shoulderL - bodyW * 0.1) - armThick * 0.25};
+    px[kLeftElbow] = {elbowLX, armCentre(elbowLX)};
+    px[kLeftHand] = {handL, armCentre(handL)};
+    px[kRightShoulder] = {shoulderR, armCentre(shoulderR + bodyW * 0.1) - armThick * 0.25};
+    px[kRightElbow] = {elbowRX, armCentre(elbowRX)};
+    px[kRightHand] = {handR, armCentre(handR)};
+    px[kLeftHip] = {hipL, hipY};
+    px[kLeftKnee] = {kneeL, double(kneeY)};
+    px[kLeftFoot] = {footL, double(footY)};
+    px[kRightHip] = {hipR, hipY};
+    px[kRightKnee] = {kneeR, double(kneeY)};
+    px[kRightFoot] = {footR, double(footY)};
+    QList<QPointF> out;
+    for (const QPointF& p : px)
+        out << QPointF(std::clamp(p.x() / w, 0.0, 1.0), std::clamp(p.y() / h, 0.0, 1.0));
+    return out;
 }
 
 QRectF riggedReach(const CharacterPicture& picture, const QSize& imageSize, const QRectF& rect)

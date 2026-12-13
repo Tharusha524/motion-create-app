@@ -12,6 +12,7 @@
 #include <QPainter>
 
 #include <gtest/gtest.h>
+#include <iostream>
 
 using namespace cf;
 using namespace cf::character;
@@ -306,7 +307,15 @@ TEST(Rig, RealPicture)
     const QImage img(file);
     ASSERT_FALSE(img.isNull());
     CharacterPicture pic{kStandRole, s("real")};
+    if (qEnvironmentVariable("CF_TEST_RIG_JOINTS") == QLatin1String("auto")) {
+        pic.joints = findTPoseJoints(img);
+        for (const QPointF& j : pic.joints)
+            std::cout << int(j.x() * img.width()) << "," << int(j.y() * img.height()) << " ";
+        std::cout << "\n";
+    }
     for (const QString& pair : qEnvironmentVariable("CF_TEST_RIG_JOINTS").split(u';', Qt::SkipEmptyParts)) {
+        if (pair == QLatin1String("auto"))
+            break;
         const QStringList xy = pair.split(u',');
         ASSERT_EQ(xy.size(), 2);
         pic.joints << QPointF(xy[0].toDouble(), xy[1].toDouble());
@@ -363,7 +372,7 @@ TEST(Rig, RealPicture)
     if (const QString dir = qEnvironmentVariable("CF_TEST_RIG_PIECES"); !dir.isEmpty()) {
         const RigPieces pieces = rigPiecesFor(img, pic);
         for (const RigPiece& piece : pieces.pieces)
-            piece.image.save(QStringLiteral("%1/piece-%2.png").arg(dir).arg(int(piece.bone)));
+            piece.image.save(QStringLiteral("%1/piece-%2-%3-%4.png").arg(dir).arg(int(piece.bone)).arg(piece.topLeft.x()).arg(piece.topLeft.y()));
     }
 }
 
@@ -402,4 +411,60 @@ TEST(Rig, LimbsBendSmoothlyAtTheJoint)
     // The elbow's outside corner is filled (no notch).
     const QPointF outside = t[int(Bone::LeftUpperArm)].map(elbow + QPointF(-4, 3)) + QPointF(100, 0);
     EXPECT_TRUE(near(out.pixelColor(outside.toPoint()), kLeftArm, 60)) << out.pixelColor(outside.toPoint()).name().toStdString();
+}
+
+// A T-pose picture (TD-046): the joints are found by themselves, and the
+// arms hang down when the pose says nothing.
+TEST(Rig, TPosePictures)
+{
+    // A figure with its arms straight out.
+    QImage img(400, 420, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    {
+        QPainter p(&img);
+        p.setPen(QPen(kLeftArm, 16, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(20, 110), QPointF(380, 110)); // both arms
+        p.setPen(QPen(kLeftLeg, 26, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(185, 250), QPointF(170, 400));
+        p.drawLine(QPointF(215, 250), QPointF(230, 400));
+        p.setPen(Qt::NoPen);
+        p.setBrush(kBody);
+        p.drawRect(QRectF(160, 95, 80, 160));
+        p.setBrush(kHead);
+        p.drawEllipse(QPointF(200, 55), 32, 36);
+        p.drawRect(QRectF(192, 85, 16, 14)); // neck
+    }
+    const QList<QPointF> j = findTPoseJoints(img);
+    ASSERT_EQ(j.size(), kRigJointCount);
+    auto px = [&](int k) { return QPointF(j[k].x() * 400, j[k].y() * 420); };
+    EXPECT_NEAR(px(kNeck).x(), 200, 8);
+    EXPECT_NEAR(px(kNeck).y(), 92, 12);
+    EXPECT_NEAR(px(kLeftHand).x(), 35, 15);
+    EXPECT_NEAR(px(kLeftHand).y(), 110, 6);
+    EXPECT_NEAR(px(kRightHand).x(), 365, 15);
+    EXPECT_LT(px(kLeftShoulder).x(), 200);
+    EXPECT_GT(px(kLeftShoulder).x(), 155);
+    EXPECT_LT(px(kLeftElbow).x(), px(kLeftShoulder).x() - 40);
+    EXPECT_NEAR(px(kLeftFoot).y(), 385, 15);
+    EXPECT_NEAR(px(kLeftFoot).x(), 171, 10);
+    EXPECT_NEAR(px(kRightFoot).x(), 229, 10);
+    EXPECT_GT(px(kLeftHip).y(), 230);
+    EXPECT_LT(px(kLeftKnee).y(), px(kLeftFoot).y());
+    EXPECT_GT(px(kLeftKnee).y(), px(kLeftHip).y());
+
+    // Standing, the arms hang down; held out at 90°, as drawn.
+    QList<QPointF> jp;
+    for (int k = 0; k < kRigJointCount; ++k)
+        jp << px(k);
+    auto t = boneTransforms(jp, 0, Pose{}, {});
+    const QPointF hand = t[int(Bone::LeftForearm)].map(px(kLeftHand));
+    EXPECT_GT(hand.y(), px(kLeftShoulder).y() + 80); // below the shoulder
+    Pose out;
+    out.leftShoulder = 80;
+    t = boneTransforms(jp, 0, out, {});
+    EXPECT_NEAR(t[int(Bone::LeftForearm)].map(px(kLeftHand)).y(), px(kLeftHand).y(), 12);
+
+    // Not a T-pose: nothing found.
+    EXPECT_TRUE(findTPoseJoints(figure()).isEmpty());
+    EXPECT_TRUE(findTPoseJoints(QImage()).isEmpty());
 }
