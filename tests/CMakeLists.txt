@@ -72,6 +72,7 @@ add_executable(cf_core_tests
     core/StyleTests.cpp
     core/DrawingTests.cpp
     core/PictureCharacterTests.cpp
+    core/RigTests.cpp
     core/SpeechTests.cpp
     core/SubtitleTests.cpp
     core/StoryWriterTests.cpp

@@ -643,6 +643,10 @@ Result<QList<CharacterPicture>> importPictures(Project& project, const QString& 
             p.rightEye = item.rightEye;
             p.mouth = item.mouth;
         }
+        if (item.isRigged()) {
+            p.joints = item.joints;
+            p.facing = item.facing;
+        }
         if (p.assetId.isEmpty()) {
             const QString base = fs::sanitizeFileName(name + QLatin1Char(' ') + item.role.mid(item.role.indexOf(u':') + 1));
             const QString file = QDir(temp).filePath((base.isEmpty() ? QStringLiteral("picture") : base) +
@@ -734,6 +738,8 @@ QList<PictureCharacterDialog::Item> CharacterStudioWorkspace::currentPictures() 
         item.scale = p.scale;
         item.offsetX = p.offsetX;
         item.offsetY = p.offsetY;
+        item.joints = p.joints;
+        item.facing = p.facing;
         items << item;
     }
     return items;

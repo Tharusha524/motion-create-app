@@ -492,3 +492,97 @@ TEST(CharacterStudio, PicturesAreMadeSharper)
     EXPECT_EQ(plain.item(0).image.height(), h * 4);
     EXPECT_TRUE(plain.findChild<QLabel*>(QStringLiteral("SharpenStatus"))->text().contains(QStringLiteral("simple")));
 }
+
+// Joints make a picture bend smoothly (TD-040); background left inside a
+// picture can be erased.
+TEST(CharacterStudio, PicturesGetJointsAndBend)
+{
+    StudioFixture f;
+    const QString dir = f.tmp->path();
+    // A person with a white hole inside its body (background left there).
+    const QString file = QDir(dir).filePath(QStringLiteral("holey.png"));
+    {
+        QImage img(300, 700, QImage::Format_RGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        p.setPen(QPen(Qt::black, 3));
+        p.setBrush(QColor(200, 40, 40));
+        p.drawRect(QRectF(90, 245, 120, 385));
+        p.setBrush(Qt::white);
+        p.drawEllipse(QPointF(150, 430), 30, 30);
+        p.setBrush(QColor(0xE8, 0xB0, 0x88));
+        p.drawEllipse(QRectF(90, 56, 120, 182));
+        p.end();
+        img.save(file);
+    }
+    PictureCharacterDialog dialog(QStringLiteral("Nila"));
+    ASSERT_EQ(dialog.addFiles({file, writePerson(dir, QStringLiteral("walk.png"), QColor(40, 160, 40), 300, 700)}), 2);
+    dialog.setCurrent(0);
+    const QImage before = dialog.item(0).image;
+
+    // Erase: a click on the white hole clears it; a click on clear does nothing.
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Erase);
+    const QSize size = before.size();
+    // The hole's middle on the cropped picture.
+    QPoint hole;
+    for (int y = 0; y < size.height() && hole.isNull(); ++y)
+        for (int x = size.width() / 3; x < size.width() * 2 / 3 && hole.isNull(); ++x)
+            if (before.pixelColor(x, y) == QColor(Qt::white) && y > size.height() / 2)
+                hole = QPoint(x, y);
+    ASSERT_FALSE(hole.isNull());
+    dialog.clickAt(QPointF((hole.x() + 0.5) / size.width(), (hole.y() + 0.5) / size.height()));
+    EXPECT_EQ(qAlpha(dialog.item(0).image.pixel(hole)), 0);
+    EXPECT_EQ(qAlpha(dialog.item(0).image.pixel(size.width() / 2, size.height() - 20)), 255); // body kept
+    EXPECT_FALSE(dialog.eraseAt(QPointF(0.01, 0.01)));
+
+    // Joints: thirteen clicks in order, named in the hint.
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Joints);
+    EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("PictureMarkHint"))->text().contains(QStringLiteral("Neck")));
+    const QList<QPointF> joints{{0.5, 0.33}, {0.3, 0.36}, {0.25, 0.5}, {0.22, 0.62}, {0.7, 0.36}, {0.75, 0.5}, {0.78, 0.62},
+                                {0.4, 0.62}, {0.4, 0.78}, {0.4, 0.95}, {0.6, 0.62}, {0.6, 0.78}, {0.6, 0.95}};
+    for (int i = 0; i < 5; ++i)
+        dialog.clickAt(joints[i]);
+    EXPECT_FALSE(dialog.problem().isEmpty()); // half done
+    EXPECT_TRUE(dialog.findChild<QLabel*>(QStringLiteral("PictureMarkHint"))->text().contains(QStringLiteral("6 of 13")));
+    for (int i = 5; i < joints.size(); ++i)
+        dialog.clickAt(joints[i]);
+    ASSERT_TRUE(dialog.item(0).isRigged());
+    EXPECT_TRUE(dialog.problem().isEmpty());
+    EXPECT_TRUE(dialog.findChild<QListWidget*>(QStringLiteral("PictureList"))->item(0)->text().contains(QStringLiteral("bends")));
+    dialog.setFacing(0, 1);
+    EXPECT_EQ(dialog.item(0).facing, 1);
+    // A face click mode still marks the face.
+    dialog.setClickMode(PictureCharacterDialog::ClickMode::Face);
+    dialog.clickAt(QPointF(0.4, 0.18));
+    EXPECT_EQ(dialog.item(0).leftEye, QPointF(0.4, 0.18));
+    dialog.clearMarks(0);
+
+    // Trying a move draws the picture moving.
+    auto* tryMove = dialog.findChild<QComboBox*>(QStringLiteral("PictureTryMove"));
+    ASSERT_TRUE(tryMove);
+    EXPECT_TRUE(tryMove->isEnabled());
+    for (auto move : {PictureCharacterDialog::TryMove::Walk, PictureCharacterDialog::TryMove::Wave,
+                      PictureCharacterDialog::TryMove::Cheer, PictureCharacterDialog::TryMove::Squat}) {
+        dialog.setTryMove(move);
+        EXPECT_FALSE(dialog.grab().isNull());
+    }
+    const QString shotDir = qEnvironmentVariable("CF_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        dialog.grab().save(QDir(shotDir).filePath(QStringLiteral("picture-joints-dialog.png")));
+    dialog.setTryMove(PictureCharacterDialog::TryMove::None);
+    dialog.setCurrent(1);
+    EXPECT_FALSE(tryMove->isEnabled()); // the other picture has no joints
+
+    // Saved with the character and back for editing.
+    ASSERT_FALSE(f.studio->createPictureCharacter(dialog.name(), dialog.usedItems()).isEmpty());
+    const CharacterPicture* stand = findPicture(f.current(), kStandRole);
+    ASSERT_TRUE(stand);
+    EXPECT_TRUE(stand->isRigged());
+    EXPECT_EQ(stand->facing, 1);
+    EXPECT_EQ(qAlpha(f.project().assetImages().image(stand->assetId).pixel(hole)), 0);
+    const QList<PictureCharacterDialog::Item> again = f.studio->currentPictures();
+    ASSERT_FALSE(again.isEmpty());
+    EXPECT_EQ(again.at(0).joints.size(), kRigJointCount);
+    dialog.clearJoints(0);
+    EXPECT_TRUE(dialog.item(0).joints.isEmpty());
+}

@@ -1,5 +1,24 @@
 # Test Report
 
+## Run: 2026-12-13 — smooth picture characters, version 0.8.14
+
+| Run | Command | Result |
+|---|---|---|
+| Release core | `cf_core_tests` | **311 / 311 passed** (8 skipped: need real models or `CF_TEST_*` files) |
+| Release core, real pictures | `cf_core_tests --gtest_filter=Rig.RealPicture` with `CF_TEST_RIG_PICTURE` / `CF_TEST_RIG_JOINTS` on three pictures from the user's sheet, made 4× sharper: front with arms down, side view, hands on hips | Passed; checked by eye in six poses (still, waving, two walking steps, knees bent, both arms up): parts come apart along their outlines, body filled in behind the arms, feet stay on the ground |
+| Release UI | `cf_ui_tests` | **86 / 86 passed** |
+
+New tests:
+
+| Test | Covers |
+|---|---|
+| Rig.SavedLoadedAndChecked | Joints and facing saved and loaded; unfinished, outside and unknown values refused |
+| Rig.CutsThePictureIntoParts | Each part gets its own colour and not the others'; joint areas in both parts; the body filled in behind a crossing arm; parts kept for the next frame |
+| Rig.PartsTurnAtTheirJoints | Rest, arms out and up, elbow, head tilt, a walking step, lowered body (feet stay, knees outward, knee joined), hop, side view forward and backward |
+| Rig.RiggedCharactersBendInsteadOfSwitching | Drawn as before at rest; a raised arm leaves the place it was clear; walking uses the bent standing picture; wider bounds |
+| Rig.RealPicture | Optional: a real picture in six poses |
+| CharacterStudio.PicturesGetJointsAndBend | The window: erasing background left inside, 13 joints named in order, unfinished joints, side view, face marks still work, trying each move, saved with the character and back for editing |
+
 ## Run: 2026-12-13 — sharper pictures, version 0.8.13
 
 | Run | Command | Result |

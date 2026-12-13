@@ -23,6 +23,25 @@ inline constexpr double kMinLayerScale = 0.05;
 inline constexpr double kMaxLayerScale = 4.0;
 inline constexpr double kMaxLayerOffset = 2000.0;
 
+/// Joints of a rigged picture (TD-040), in the order they are clicked.
+/// Left and right are the picture's sides as seen on screen.
+enum RigJoint {
+    kNeck,
+    kLeftShoulder,
+    kLeftElbow,
+    kLeftHand,
+    kRightShoulder,
+    kRightElbow,
+    kRightHand,
+    kLeftHip,
+    kLeftKnee,
+    kLeftFoot,
+    kRightHip,
+    kRightKnee,
+    kRightFoot,
+    kRigJointCount
+};
+
 /// Appearance of a character built from the built-in parts.
 struct CharacterDesign {
     HeadShape head = HeadShape::Round;
@@ -96,8 +115,16 @@ struct CharacterPicture {
     QPointF leftEye{-1, -1};
     QPointF rightEye{-1, -1};
     QPointF mouth{-1, -1};
+    /// Joints for bending the picture (TD-040), as fractions of the
+    /// picture, in RigJoint order (kRigJointCount points); empty = not
+    /// rigged. "Left" is the picture's left side (for a side view: the far
+    /// arm and leg).
+    QList<QPointF> joints;
+    /// 0 = drawn from the front, 1 = side view facing right, -1 = facing left.
+    int facing = 0;
 
     bool hasFace() const { return leftEye.x() >= 0 && rightEye.x() >= 0 && mouth.x() >= 0; }
+    bool isRigged() const;
 
     friend bool operator==(const CharacterPicture&, const CharacterPicture&) = default;
 };

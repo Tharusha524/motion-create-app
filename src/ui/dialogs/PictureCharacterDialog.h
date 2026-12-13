@@ -10,6 +10,7 @@
 
 class QComboBox;
 class QTemporaryDir;
+class QTimer;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
@@ -44,9 +45,19 @@ public:
         double offsetX = 0.0;
         double offsetY = 0.0;
         bool sharpened = false; ///< Made bigger and sharper here
+        /// Joints for smooth bending (TD-040), in RigJoint order; fewer
+        /// than all = not finished.
+        QList<QPointF> joints;
+        int facing = 0; ///< 0 front, 1 side facing right, -1 facing left
 
         bool hasFace() const { return leftEye.x() >= 0 && rightEye.x() >= 0 && mouth.x() >= 0; }
+        bool isRigged() const;
     };
+
+    /// What a click on the picture does.
+    enum class ClickMode { Face, Joints, Erase };
+    /// Moves shown on a rigged picture to try it.
+    enum class TryMove { None, Walk, Wave, Cheer, Squat };
 
     /// Pictures smaller than this (height in pixels) look soft on a video.
     static constexpr int kSmallPicture = 500;
@@ -81,6 +92,20 @@ public:
     /// eye and mouth (fractions of the picture). A fourth click starts again.
     void markAt(const QPointF& fraction);
     void clearMarks(int index);
+
+    void setClickMode(ClickMode mode);
+    ClickMode clickMode() const { return m_clickMode; }
+    /// A click on the current picture (fractions), as the click mode says.
+    void clickAt(const QPointF& fraction);
+    /// Marks the next joint of the current picture; after the last one a
+    /// click starts again.
+    void markJointAt(const QPointF& fraction);
+    void clearJoints(int index);
+    void setFacing(int index, int facing);
+    /// Clears the background left at a place on the current picture.
+    bool eraseAt(const QPointF& fraction);
+    /// Shows the current (rigged) picture moving.
+    void setTryMove(TryMove move);
 
     /// Makes the pictures 4× bigger and sharper (TD-039): with the AI
     /// upscaler one after another in the background, else at once the
@@ -123,6 +148,14 @@ private:
     QDoubleSpinBox* m_scale = nullptr;
     QLabel* m_markHint = nullptr;
     QPushButton* m_clearMarks = nullptr;
+    QPushButton* m_clearJoints = nullptr;
+    QComboBox* m_clickModeBox = nullptr;
+    QComboBox* m_facing = nullptr;
+    QComboBox* m_tryMove = nullptr;
+    QTimer* m_moveTimer = nullptr;
+    ClickMode m_clickMode = ClickMode::Face;
+    TryMove m_move = TryMove::None;
+    qint64 m_moveStart = 0;
     QPushButton* m_remove = nullptr;
     QLabel* m_hint = nullptr;
     QPushButton* m_ok = nullptr;

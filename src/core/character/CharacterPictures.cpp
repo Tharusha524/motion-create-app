@@ -1,5 +1,7 @@
 #include "core/character/CharacterPictures.h"
 
+#include "core/character/CharacterRig.h"
+
 #include <QLineF>
 #include <QObject>
 #include <QPainter>
@@ -393,8 +395,11 @@ QRectF picturesBounds(const Character& c, const ImageResolver& images)
 {
     QRectF bounds;
     for (const CharacterPicture& p : c.pictures) {
-        if (!isFaceRole(p.role))
-            bounds = bounds.united(pictureRect(c, p, images));
+        if (isFaceRole(p.role))
+            continue;
+        const QRectF r = pictureRect(c, p, images);
+        const QImage img = (p.isRigged() && images) ? images(p.assetId) : QImage();
+        bounds = bounds.united(img.isNull() ? r : riggedReach(p, img.size(), r));
     }
     if (bounds.isEmpty())
         bounds = QRectF(-120, -kStandardHeight, 240, kStandardHeight);
@@ -404,7 +409,12 @@ QRectF picturesBounds(const Character& c, const ImageResolver& images)
 void paintPictures(QPainter& p, const Character& c, const Expression& expression, const Pose& pose,
                    const ImageResolver& images, bool groundShadow)
 {
-    const QString role = poseRoleFor(pose, poseRoles(c));
+    QString role = poseRoleFor(pose, poseRoles(c));
+    // A rigged standing picture bends into every pose (TD-040); only a
+    // sitting picture is still used for sitting.
+    if (const CharacterPicture* stand = findPicture(c, kStandRole);
+        stand && stand->isRigged() && role != QLatin1String("sit"))
+        role = kStandRole;
     const CharacterPicture* picture = findPicture(c, role);
     if (!picture)
         return;
@@ -429,29 +439,94 @@ void paintPictures(QPainter& p, const Character& c, const Expression& expression
         p.restore();
         return;
     }
-    p.drawImage(rect, img);
-
-    if (picture->hasFace()) {
+    auto drawFace = [&] {
+        if (!picture->hasFace())
+            return;
         const Face face = faceOf(*picture, rect);
-        if (face.eyes > 0.5) {
-            // Another face picture for the expression.
-            const QColor skin = skinColour(img, *picture);
-            if (const CharacterPicture* fp = findPicture(c, faceRole(expression.id)); fp && fp->hasFace()) {
-                const QImage faceImg = images(fp->assetId);
-                if (!faceImg.isNull())
-                    paintFaceSwap(p, face, *fp, faceImg, skin);
-            }
-            const double openness = std::clamp(pose.mouthOpen, 0.0, 1.0);
-            if (isMouthShape(pose.mouthShape) || openness > 0.1)
-                paintTalk(p, face, pose.mouthShape, openness > 0.1 ? openness : 0.7, skin);
-            if (pose.blink > 0.05)
-                paintBlink(p, face, pose.blink, skin);
+        if (face.eyes <= 0.5)
+            return;
+        // Another face picture for the expression.
+        const QColor skin = skinColour(img, *picture);
+        if (const CharacterPicture* fp = findPicture(c, faceRole(expression.id)); fp && fp->hasFace()) {
+            const QImage faceImg = images(fp->assetId);
+            if (!faceImg.isNull())
+                paintFaceSwap(p, face, *fp, faceImg, skin);
         }
+        const double openness = std::clamp(pose.mouthOpen, 0.0, 1.0);
+        if (isMouthShape(pose.mouthShape) || openness > 0.1)
+            paintTalk(p, face, pose.mouthShape, openness > 0.1 ? openness : 0.7, skin);
+        if (pose.blink > 0.05)
+            paintBlink(p, face, pose.blink, skin);
+    };
+    if (picture->isRigged()) {
+        // The parts bend with the pose and take the body's move themselves.
+        p.translate(-offset);
+        Pose bent = pose;
+        if (role == QLatin1String("sit")) {
+            bent.bodyOffset.setY(0);
+            bent.leftHip = bent.leftKnee = bent.rightHip = bent.rightKnee = 0;
+        }
+        paintRigged(p, img, *picture, rect, bent, drawFace);
+    } else {
+        p.drawImage(rect, img);
+        drawFace();
     }
     p.restore();
 }
 
 // --- Getting pictures ready -----------------------------------------------------
+
+QImage eraseArea(const QImage& image, const QPoint& at, int tolerance)
+{
+    if (image.isNull() || !image.rect().contains(at))
+        return image;
+    QImage out = image.convertToFormat(QImage::Format_ARGB32);
+    const QRgb seed = out.pixel(at);
+    if (qAlpha(seed) < 16)
+        return image;
+    const int w = out.width(), h = out.height();
+    auto close = [&](QRgb c) {
+        return qAlpha(c) >= 16 && std::abs(qRed(c) - qRed(seed)) + std::abs(qGreen(c) - qGreen(seed)) +
+                                          std::abs(qBlue(c) - qBlue(seed)) <=
+                                      tolerance;
+    };
+    std::vector<char> seen(size_t(w) * h, 0);
+    std::vector<QPoint> todo{at};
+    seen[size_t(at.y()) * w + at.x()] = 1;
+    std::vector<QPoint> area;
+    while (!todo.empty()) {
+        const QPoint p = todo.back();
+        todo.pop_back();
+        area.push_back(p);
+        for (const QPoint d : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
+            const QPoint n = p + d;
+            if (n.x() < 0 || n.y() < 0 || n.x() >= w || n.y() >= h || seen[size_t(n.y()) * w + n.x()])
+                continue;
+            seen[size_t(n.y()) * w + n.x()] = 1;
+            if (close(out.pixel(n)))
+                todo.push_back(n);
+        }
+    }
+    for (const QPoint& p : area)
+        out.setPixel(p, qRgba(qRed(seed), qGreen(seed), qBlue(seed), 0));
+    // Soften the new edge: pixels next to the cleared area that are close
+    // to its colour become partly see-through.
+    for (const QPoint& p : area) {
+        for (const QPoint d : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
+            const QPoint n = p + d;
+            if (n.x() < 0 || n.y() < 0 || n.x() >= w || n.y() >= h)
+                continue;
+            const QRgb c = out.pixel(n);
+            if (qAlpha(c) < 255)
+                continue;
+            const int diff = std::abs(qRed(c) - qRed(seed)) + std::abs(qGreen(c) - qGreen(seed)) +
+                             std::abs(qBlue(c) - qBlue(seed));
+            if (diff < tolerance * 3)
+                out.setPixel(n, qRgba(qRed(c), qGreen(c), qBlue(c), std::clamp(diff * 255 / (tolerance * 3), 60, 255)));
+        }
+    }
+    return out;
+}
 
 QImage removeBackground(const QImage& image, int tolerance)
 {

@@ -256,6 +256,14 @@ QJsonObject Character::toJson() const
                 po[QStringLiteral("rightEye")] = point(p.rightEye);
                 po[QStringLiteral("mouth")] = point(p.mouth);
             }
+            if (p.isRigged()) {
+                QJsonArray joints;
+                for (const QPointF& j : p.joints)
+                    joints.append(point(j));
+                po[QStringLiteral("joints")] = joints;
+                if (p.facing != 0)
+                    po[QStringLiteral("facing")] = p.facing;
+            }
             pictureArray.append(po);
         }
         o[QStringLiteral("pictures")] = pictureArray;
@@ -319,6 +327,11 @@ Result<Character> Character::fromJson(const QJsonObject& json)
         p.mouth = point("mouth");
         if (!p.hasFace())
             p.leftEye = p.rightEye = p.mouth = QPointF(-1, -1);
+        for (const QJsonValue& j : po.value(QStringLiteral("joints")).toArray()) {
+            const QJsonArray a = j.toArray();
+            p.joints << (a.size() == 2 ? QPointF(a.at(0).toDouble(-1), a.at(1).toDouble(-1)) : QPointF(-1, -1));
+        }
+        p.facing = po.value(QStringLiteral("facing")).toInt(0);
         c.pictures << p;
     }
     for (const QJsonValue& v : json.value(QStringLiteral("expressions")).toArray())
@@ -415,6 +428,14 @@ Status validateCharacter(const Character& c)
             if (p.hasFace() && (m.x() < 0 || m.x() > 1 || m.y() < 0 || m.y() > 1))
                 return Status::failure(QStringLiteral("A picture's face marks are outside it."));
         }
+        if (!p.joints.isEmpty() && p.joints.size() != kRigJointCount)
+            return Status::failure(QStringLiteral("A picture's joints are not all marked."));
+        for (const QPointF& j : p.joints) {
+            if (!std::isfinite(j.x()) || !std::isfinite(j.y()) || j.x() < 0 || j.x() > 1 || j.y() < 0 || j.y() > 1)
+                return Status::failure(QStringLiteral("A picture's joints are outside it."));
+        }
+        if (p.facing < -1 || p.facing > 1)
+            return Status::failure(QStringLiteral("A picture's direction is not known."));
     }
 
     QStringList ids;
@@ -461,6 +482,13 @@ QString mouthShapeLabel(const QString& id)
 }
 
 bool isMouthShape(const QString& id) { return mouthShapeIds().contains(id); }
+
+bool CharacterPicture::isRigged() const
+{
+    if (joints.size() != kRigJointCount)
+        return false;
+    return std::all_of(joints.begin(), joints.end(), [](const QPointF& j) { return j.x() >= 0 && j.y() >= 0; });
+}
 
 QJsonObject poseToJson(const Pose& pose)
 {

@@ -1,6 +1,7 @@
 #include "ui/dialogs/PictureCharacterDialog.h"
 
 #include "core/character/CharacterPictures.h"
+#include "core/character/CharacterRig.h"
 #include "core/draw/Drawing.h"
 
 #include <QComboBox>
@@ -22,6 +23,8 @@
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
+#include <QDateTime>
 #include <QVBoxLayout>
 
 namespace cf::ui {
@@ -34,7 +37,7 @@ public:
         : QWidget(parent)
     {
         setObjectName(QStringLiteral("PicturePreview"));
-        setMinimumSize(260, 320);
+        setMinimumSize(240, 220);
         setCursor(Qt::CrossCursor);
     }
     void setItem(const PictureCharacterDialog::Item* item)
@@ -43,6 +46,8 @@ public:
         update();
     }
     std::function<void(const QPointF&)> clicked;
+    /// When set and it draws, the picture is shown moving instead.
+    std::function<bool(QPainter&, const QRectF&)> drawMoving;
 
     /// Where the picture is drawn.
     QRectF pictureRect() const
@@ -69,7 +74,33 @@ protected:
         if (!m_item)
             return;
         const QRectF r = pictureRect();
+        if (drawMoving) {
+            // Room for raised arms: the picture a little smaller.
+            const QRectF small(r.center().x() - r.width() * 0.36, r.bottom() - r.height() * 0.78, r.width() * 0.72,
+                               r.height() * 0.72);
+            if (drawMoving(p, small))
+                return;
+        }
         p.drawImage(r, m_item->image);
+        // Joints: dots joined into a stick figure.
+        const QList<QPointF>& j = m_item->joints;
+        auto at = [&](int i) { return QPointF(r.left() + j[i].x() * r.width(), r.top() + j[i].y() * r.height()); };
+        p.setPen(QPen(QColor(255, 140, 0), 2));
+        const int bones[][2] = {{character::kNeck, character::kLeftShoulder}, {character::kNeck, character::kRightShoulder},
+                                {character::kLeftShoulder, character::kLeftElbow}, {character::kLeftElbow, character::kLeftHand},
+                                {character::kRightShoulder, character::kRightElbow}, {character::kRightElbow, character::kRightHand},
+                                {character::kLeftHip, character::kLeftKnee}, {character::kLeftKnee, character::kLeftFoot},
+                                {character::kRightHip, character::kRightKnee}, {character::kRightKnee, character::kRightFoot},
+                                {character::kLeftHip, character::kRightHip}};
+        for (const auto& b : bones) {
+            if (b[0] < j.size() && b[1] < j.size())
+                p.drawLine(at(b[0]), at(b[1]));
+        }
+        for (int i = 0; i < j.size(); ++i) {
+            p.setPen(QPen(Qt::white, 2));
+            p.setBrush(QColor(255, 140, 0));
+            p.drawEllipse(at(i), 5, 5);
+        }
         auto mark = [&](const QPointF& f, const QColor& c, const QString& label) {
             if (f.x() < 0)
                 return;
@@ -118,7 +149,7 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
 {
     setWindowTitle(items.isEmpty() ? tr("New Picture Character") : tr("Character Pictures"));
     setObjectName(QStringLiteral("PictureCharacterDialog"));
-    resize(900, 640);
+    resize(980, 780);
 
     auto* l = new QVBoxLayout(this);
     auto* intro = new QLabel(
@@ -193,9 +224,17 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     auto* rl = new QVBoxLayout(right);
     rl->setContentsMargins(0, 0, 0, 0);
     m_preview = new PicturePreview(right);
-    m_preview->clicked = [this](const QPointF& f) { markAt(f); };
+    m_preview->clicked = [this](const QPointF& f) { clickAt(f); };
     rl->addWidget(m_preview, 1);
     auto* form = new QFormLayout;
+    m_clickModeBox = new QComboBox(right);
+    m_clickModeBox->setObjectName(QStringLiteral("PictureClickMode"));
+    m_clickModeBox->addItem(tr("Mark the face (eyes and mouth)"));
+    m_clickModeBox->addItem(tr("Mark the joints (for smooth moves)"));
+    m_clickModeBox->addItem(tr("Erase background left inside"));
+    connect(m_clickModeBox, &QComboBox::currentIndexChanged, this,
+            [this](int i) { setClickMode(ClickMode(std::clamp(i, 0, 2))); });
+    form->addRow(tr("Click on the picture to"), m_clickModeBox);
     m_role = new QComboBox(right);
     m_role->setObjectName(QStringLiteral("PictureRole"));
     m_role->addItem(tr("Not used"), QString());
@@ -219,14 +258,43 @@ PictureCharacterDialog::PictureCharacterDialog(const QString& name, const QList<
     form->addRow(tr("Size"), m_scale);
     auto* marks = new QHBoxLayout;
     m_markHint = new QLabel(right);
+    m_markHint->setTextFormat(Qt::RichText);
     m_markHint->setObjectName(QStringLiteral("PictureMarkHint"));
     m_markHint->setWordWrap(true);
     marks->addWidget(m_markHint, 1);
-    m_clearMarks = new QPushButton(tr("Clear Marks"), right);
+    m_clearMarks = new QPushButton(tr("Clear Face"), right);
     m_clearMarks->setObjectName(QStringLiteral("ClearPictureMarks"));
     connect(m_clearMarks, &QPushButton::clicked, this, [this] { clearMarks(current()); });
     marks->addWidget(m_clearMarks);
-    form->addRow(tr("Face"), marks);
+    m_clearJoints = new QPushButton(tr("Clear Joints"), right);
+    m_clearJoints->setObjectName(QStringLiteral("ClearPictureJoints"));
+    connect(m_clearJoints, &QPushButton::clicked, this, [this] { clearJoints(current()); });
+    marks->addWidget(m_clearJoints);
+    form->addRow(tr("Marks"), marks);
+    m_facing = new QComboBox(right);
+    m_facing->setObjectName(QStringLiteral("PictureFacing"));
+    m_facing->addItem(tr("The front"), 0);
+    m_facing->addItem(tr("The side, facing right"), 1);
+    m_facing->addItem(tr("The side, facing left"), -1);
+    connect(m_facing, &QComboBox::currentIndexChanged, this, [this] {
+        if (!m_updating)
+            setFacing(current(), m_facing->currentData().toInt());
+    });
+    form->addRow(tr("Drawn from"), m_facing);
+    m_tryMove = new QComboBox(right);
+    m_tryMove->setObjectName(QStringLiteral("PictureTryMove"));
+    m_tryMove->addItem(tr("Standing still"));
+    m_tryMove->addItem(tr("Walking"));
+    m_tryMove->addItem(tr("Waving"));
+    m_tryMove->addItem(tr("Both arms up"));
+    m_tryMove->addItem(tr("Bending the knees"));
+    m_tryMove->setToolTip(tr("Try the joints: the picture moves as it will in the video"));
+    connect(m_tryMove, &QComboBox::currentIndexChanged, this,
+            [this](int i) { setTryMove(TryMove(std::clamp(i, 0, 4))); });
+    form->addRow(tr("Try a move"), m_tryMove);
+    m_moveTimer = new QTimer(this);
+    m_moveTimer->setInterval(40);
+    connect(m_moveTimer, &QTimer::timeout, m_preview, qOverload<>(&QWidget::update));
     rl->addLayout(form);
     split->addWidget(left);
     split->addWidget(right);
@@ -402,6 +470,84 @@ void PictureCharacterDialog::stopSharpening()
         m_job->cancel();
 }
 
+bool PictureCharacterDialog::Item::isRigged() const
+{
+    return joints.size() == character::kRigJointCount;
+}
+
+void PictureCharacterDialog::setClickMode(ClickMode mode)
+{
+    m_clickMode = mode;
+    if (m_clickModeBox->currentIndex() != int(mode))
+        m_clickModeBox->setCurrentIndex(int(mode));
+    refreshCurrent();
+}
+
+void PictureCharacterDialog::clickAt(const QPointF& fraction)
+{
+    switch (m_clickMode) {
+    case ClickMode::Face: markAt(fraction); break;
+    case ClickMode::Joints: markJointAt(fraction); break;
+    case ClickMode::Erase: eraseAt(fraction); break;
+    }
+}
+
+void PictureCharacterDialog::markJointAt(const QPointF& fraction)
+{
+    const int i = current();
+    if (i < 0)
+        return;
+    Item& item = m_items[i];
+    if (item.joints.size() >= character::kRigJointCount)
+        item.joints.clear();
+    item.joints << QPointF(std::clamp(fraction.x(), 0.0, 1.0), std::clamp(fraction.y(), 0.0, 1.0));
+    refreshList();
+    refreshCurrent();
+}
+
+void PictureCharacterDialog::clearJoints(int index)
+{
+    if (index < 0 || index >= m_items.size())
+        return;
+    m_items[index].joints.clear();
+    refreshList();
+    refreshCurrent();
+}
+
+void PictureCharacterDialog::setFacing(int index, int facing)
+{
+    if (index < 0 || index >= m_items.size())
+        return;
+    m_items[index].facing = std::clamp(facing, -1, 1);
+    refreshCurrent();
+}
+
+bool PictureCharacterDialog::eraseAt(const QPointF& fraction)
+{
+    const int i = current();
+    if (i < 0)
+        return false;
+    Item& item = m_items[i];
+    const QPoint at(int(fraction.x() * item.image.width()), int(fraction.y() * item.image.height()));
+    const QImage erased = character::eraseArea(item.image, at);
+    if (erased.cacheKey() == item.image.cacheKey())
+        return false;
+    item.image = erased;
+    item.assetId.clear(); // a new picture for the project
+    refreshList();
+    refreshCurrent();
+    return true;
+}
+
+void PictureCharacterDialog::setTryMove(TryMove move)
+{
+    m_move = move;
+    if (m_tryMove->currentIndex() != int(move))
+        m_tryMove->setCurrentIndex(int(move));
+    m_moveStart = QDateTime::currentMSecsSinceEpoch();
+    refreshCurrent();
+}
+
 QString PictureCharacterDialog::name() const { return m_name->text().trimmed(); }
 void PictureCharacterDialog::setName(const QString& name) { m_name->setText(name); }
 
@@ -552,6 +698,11 @@ QString PictureCharacterDialog::problem() const
     for (const Item& i : m_items) {
         if (!i.role.isEmpty() && (i.leftEye.x() >= 0) != i.hasFace())
             return tr("Finish the face marks of \"%1\": click both eyes, then the mouth.").arg(i.source);
+        if (!i.role.isEmpty() && !i.joints.isEmpty() && !i.isRigged())
+            return tr("Finish the joints of \"%1\" (%2 of %3 marked), or clear them.")
+                .arg(i.source)
+                .arg(i.joints.size())
+                .arg(character::kRigJointCount);
     }
     return {};
 }
@@ -566,6 +717,8 @@ QString PictureCharacterDialog::itemText(int index) const
         text += QStringLiteral(" · ") + tr("face marked");
     if (i.sharpened)
         text += QStringLiteral(" · ") + tr("sharper");
+    if (i.isRigged())
+        text += QStringLiteral(" · ") + tr("bends");
     text += QStringLiteral("\n") + i.source;
     return text;
 }
@@ -624,12 +777,75 @@ void PictureCharacterDialog::refreshCurrent()
     m_clearMarks->setEnabled(item && item->leftEye.x() >= 0);
     m_remove->setEnabled(item != nullptr);
     m_sharpen->setEnabled(item && !item->sharpened && draw::worthUpscaling(item->image) && !isSharpening());
+    m_clearJoints->setEnabled(item && !item->joints.isEmpty());
+    m_facing->setEnabled(item != nullptr && !character::isFaceRole(item ? item->role : QString()));
+    m_facing->setCurrentIndex(item ? std::max(0, m_facing->findData(item->facing)) : 0);
+    m_tryMove->setEnabled(item && item->isRigged());
+    // The moving preview.
+    if (item && item->isRigged() && m_move != TryMove::None) {
+        const Item copy = *item;
+        const TryMove move = m_move;
+        const qint64 start = m_moveStart;
+        m_preview->drawMoving = [copy, move, start](QPainter& p, const QRectF& rect) {
+            character::CharacterPicture pic;
+            pic.joints = copy.joints;
+            pic.facing = copy.facing;
+            const double t = (QDateTime::currentMSecsSinceEpoch() - start) / 1000.0;
+            character::Pose pose;
+            const double s = std::sin(t * 2 * 3.141592653589793);
+            switch (move) {
+            case TryMove::Walk: {
+                const double l = std::max(0.0, s), r = std::max(0.0, -s);
+                pose.leftHip = 14 * l;
+                pose.leftKnee = -24 * l;
+                pose.rightHip = 14 * r;
+                pose.rightKnee = -24 * r;
+                pose.leftShoulder = (r - l) * 12;
+                pose.rightShoulder = (l - r) * 12;
+                pose.bodyOffset = QPointF(0, -std::abs(s) * rect.height() * 0.012);
+                break;
+            }
+            case TryMove::Wave:
+                pose.rightShoulder = 150;
+                pose.rightElbow = -15 + 25 * std::sin(t * 8);
+                pose.headTilt = -4;
+                break;
+            case TryMove::Cheer:
+                pose.leftShoulder = pose.rightShoulder = 150 + 12 * std::sin(t * 7);
+                break;
+            case TryMove::Squat:
+                pose.bodyOffset = QPointF(0, rect.height() * 0.1 * (1 - std::cos(t * 2.5)) / 2);
+                pose.leftShoulder = pose.rightShoulder = 20 * (1 - std::cos(t * 2.5)) / 2;
+                break;
+            case TryMove::None: break;
+            }
+            character::paintRigged(p, copy.image, pic, rect, pose, {});
+            return true;
+        };
+        m_moveTimer->start();
+    } else {
+        m_preview->drawMoving = nullptr;
+        m_moveTimer->stop();
+    }
+    m_preview->update();
     m_role->setCurrentIndex(item ? std::max(0, m_role->findData(item->role)) : 0);
     m_scale->setValue(item ? item->scale * 100.0 : 100.0);
     m_updating = false;
-    if (!item)
+    if (!item) {
         m_markHint->setText(tr("Add pictures to start."));
-    else if (item->hasFace())
+    } else if (m_clickMode == ClickMode::Erase) {
+        m_markHint->setText(tr("Click background that was left inside the picture (for example between an arm and "
+                               "the body) to clear it."));
+    } else if (m_clickMode == ClickMode::Joints) {
+        if (item->isRigged())
+            m_markHint->setText(tr("Joints marked: the picture bends smoothly. Try a move below; click again to "
+                                   "mark them anew."));
+        else
+            m_markHint->setText(tr("Click the <b>%1</b> (%2 of %3).")
+                                    .arg(character::rigJointName(int(item->joints.size()), item->facing))
+                                    .arg(item->joints.size() + 1)
+                                    .arg(character::kRigJointCount));
+    } else if (item->hasFace())
         m_markHint->setText(tr("Face marked. Click again to mark it anew."));
     else if (item->leftEye.x() < 0)
         m_markHint->setText(tr("Click the first eye on the picture."));

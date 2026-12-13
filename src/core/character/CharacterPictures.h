@@ -60,6 +60,11 @@ void paintPictures(QPainter& painter, const Character& c, const Expression& expr
 /// that already have a transparent edge are returned unchanged.
 QImage removeBackground(const QImage& image, int tolerance = 40);
 
+/// Makes the area of about the same colour around a point transparent
+/// (background left inside a picture, for example between an arm and the
+/// body). The image is unchanged when the point is already clear.
+QImage eraseArea(const QImage& image, const QPoint& at, int tolerance = 40);
+
 /// Cuts away the transparent border, keeping a small margin.
 QImage cropToContent(const QImage& image, int margin = 4);
 

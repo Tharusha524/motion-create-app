@@ -922,3 +922,57 @@ run it, so nothing new is shipped or started.
 
 **Consequences:** it cannot invent detail, so tiny pictures stay somewhat
 soft (KI-065); the model is not shipped.
+
+## TD-040 — Rigged pictures: smooth moves for picture characters (2026-12-13)
+
+**Decision:** a picture character's picture can get 13 joints (neck,
+shoulders, elbows, hands, hips, knees, feet; `CharacterPicture::joints`,
+fractions, plus `facing`: front, side right, side left). A rigged
+standing picture is cut into ten parts and drawn bent for every pose
+(`CharacterRig`), instead of switching pictures; only a sitting picture is
+still used for sitting.
+
+- **Cutting:** each arm first takes what lies inside its own outline:
+  from the line along its bones, through neighbouring pixels of about the
+  same colour, within its usual thickness and away from the shoulder.
+  Everything else between the neck and the hips that is not near an arm
+  or on a leg starts as body. Then all regions grow together from their
+  lines (Dijkstra): a step costs more across a colour edge (×0.3 per
+  colour step) and more for a limb beyond its usual thickness, so regions
+  meet at the picture's outlines. Below the hips the body may not enter
+  the legs (it would creep down their outlines); borders are smoothed by a
+  majority filter. The body above the neck is the head. Limb thickness is
+  measured beside each bone's middle.
+- **Joints:** round areas around the neck, shoulders, elbows, hips and
+  knees are in both parts that meet there, so no gap opens when a part
+  turns.
+- **Behind the arms:** where an arm lay over the body, the body is filled
+  in from the cloth on both sides — along the row (blended), else down the
+  column (the nearer side, thighs counting as body) when there is body on
+  the left and right too, or for short gaps — and softened.
+- **Bending:** parts turn as the app's own characters bend (front: a
+  positive angle moves a limb outward; side: a positive shoulder or hip
+  moves it forward). When the body is lowered, the feet stay on the ground
+  and the knees bend (two-bone inverse kinematics: outward from the front,
+  forward from the side); a hop lifts everything. The head turns about the
+  neck, with blinking, talking and face pictures drawn on it.
+- **Side views:** far limbs are drawn behind the body, near ones in front;
+  a far limb clicked on the same places as the near one (hidden) is drawn
+  as a darker copy of the near one.
+- **Window:** *Click on the picture to* marks the face, the joints (named
+  one by one) or erases background left inside a picture (a flood of
+  about the same colour, soft edge); *Try a move* animates the rigged
+  picture. Parts are cut once per picture and kept (256 MB cache).
+
+**Why:** the user wants every action smooth. Switching between pose
+pictures jumps; a cut-out rig of one good picture bends through every
+motion the app already has (walk, run, wave, cheer, sit, jump, story
+motions) with no new animation data. Region growing along outlines
+separates sleeves, hands and belts far better than distance alone (tested
+on the user's own pictures: front with arms down, side view, hands on
+hips).
+
+**Consequences:** see KI-066 — cut-out joints show at large angles, the
+hidden body is a plain fill, front views walk with legs swinging sideways.
+Old versions keep `joints` and `facing` inside the picture data and switch
+pictures as before.

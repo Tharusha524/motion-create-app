@@ -81,6 +81,16 @@ Design the characters of your cartoon (**Ctrl+2**).
   uses a free AI upscaler when one is in the `upscale` folder of the
   drawing folder (for example `RealESRGAN_x4plus_anime_6B.pth`); without
   one the pictures are enlarged the simple way, which is softer.
+  **Smooth moves:** on the standing picture choose *Click on the picture
+  to → Mark the joints* and click the 13 joints the window names (neck,
+  shoulders, elbows, hands, hips, knees, feet). Set *Drawn from* to the
+  front or the side; for a side view, click a hidden far arm or leg on the
+  same places as the near one. The picture is then cut into parts that
+  bend with every motion — no more jumping between pictures. *Try a move*
+  shows it walking, waving or bending its knees. If background was left
+  inside the picture (for example between an arm and the body), choose
+  *Erase background left inside* and click it. A sitting picture is still
+  used for sitting.
 
 **Change the look** (characters built from parts) with the tabs on the
 right:
